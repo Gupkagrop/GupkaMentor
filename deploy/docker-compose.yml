@@ -26,7 +26,12 @@ services:
     volumes:
       - backend_data:/data
       # Сертификат Минцифры для живого GigaChat в prod (режим только чтение):
-      - ${GIGACHAT_CA_HOST_PATH:-/etc/ssl/certs/russian_trusted_root_ca.pem}:${GIGACHAT_CA_BUNDLE:-/etc/ssl/certs/russian_trusted_root_ca.pem}:ro
+      - type: bind
+        source: ${GIGACHAT_CA_HOST_PATH:-/etc/ssl/certs/russian_trusted_root_ca.pem}
+        target: ${GIGACHAT_CA_BUNDLE:-/etc/ssl/certs/russian_trusted_root_ca.pem}
+        read_only: true
+        bind:
+          create_host_path: false
     environment:
       - LLM_ENV=${LLM_ENV:-prod}
       - LLM_PROVIDER=${LLM_PROVIDER:-gigachat}
@@ -104,7 +109,6 @@ services:
     volumes:
       - caddy_data:/data
       - caddy_config:/config
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
     restart: unless-stopped
     logging:
       driver: json-file
