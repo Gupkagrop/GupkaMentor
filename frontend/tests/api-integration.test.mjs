@@ -165,7 +165,7 @@ test('client: таймаут выбрасывает LLM_TIMEOUT, а 401 на /au
   assert.equal(clientMod.getAccessToken(), null)
 })
 
-test('account + members: login сохраняет токен, stubs бросают 405, membersApi работает с REST', async () => {
+test('account + members: вход, сохранение профиля с новым токеном и управление участниками', async () => {
   mockFetch((url, init) => {
     assert.equal(url, '/api/v1/auth/login')
     assert.equal(init.headers.Authorization, undefined)
@@ -178,17 +178,20 @@ test('account + members: login сохраняет токен, stubs бросаю
   const authRes = await accountMod.accountApi.login({ email: 'anna@example.com', password: 'secret-password' })
   assert.equal(authRes.access_token, 'fresh-jwt')
   assert.equal(accountMod.accountApi.hasToken(), true)
-  assert.equal(accountMod.accountCapabilities.editProfile, false)
-
-  await assert.rejects(
-    () => accountMod.accountApi.updateProfile('u1', { name: 'Новое имя' }),
-    err => err instanceof clientMod.ApiError && err.status === 405 && err.code === 'METHOD_NOT_ALLOWED',
-  )
+  mockFetch((url, init) => {
+    assert.equal(url, '/api/v1/auth/me')
+    assert.equal(init.method, 'PATCH')
+    assert.deepEqual(JSON.parse(init.body), { name: 'Новое имя', avatar_url: null })
+    return jsonResponse({ ...authRes, access_token: 'changed-jwt', user: { ...authRes.user, name: 'Новое имя' } })
+  })
+  const updated = await accountMod.accountApi.updateProfile({ name: 'Новое имя', avatar_url: null })
+  assert.equal(updated.user.name, 'Новое имя')
+  assert.equal(clientMod.getAccessToken(), 'changed-jwt')
 
   mockFetch((url, init) => {
     assert.equal(url, '/api/v1/projects/p1/members')
     assert.equal(init.method, 'POST')
-    assert.equal(init.headers.Authorization, 'Bearer fresh-jwt')
+    assert.equal(init.headers.Authorization, 'Bearer changed-jwt')
     return jsonResponse({
       user_id: 'u2',
       name: 'Борис',
