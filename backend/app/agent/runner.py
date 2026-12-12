@@ -192,6 +192,13 @@ def _build_safe_repair_message(error: AppError, ctx: ToolContext, active_field: 
         )
 
     if error.code == "SOURCE_NOT_IN_PROJECT":
+        if not ctx.read_source_codes:
+            return (
+                'Верни полный JSON-объект AIEnvelope с "cited_source_ids": [] '
+                'и "evidence_quotes": []. '
+                "Опирайся на факты текущего запроса и результаты инструментов текущего хода. "
+                "Сохрани запрошенный draft и непустой reply."
+            )
         return (
             "Ты сослался на непрочитанный материал. Убери неподтверждённые source_id и цитаты "
             "или используй только коды из уже загруженных фрагментов, вернув валидный JSON."

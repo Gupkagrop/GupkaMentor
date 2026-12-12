@@ -427,17 +427,22 @@ async def test_quote_repair_is_bound_to_read_source(
         assert "R01" not in result.text
 
 
-async def test_team_review_repairs_empty_reply(
+@pytest.mark.parametrize("invalid_fields", [{"reply": ""}, {"cited_source_ids": ["M01"]}])
+async def test_team_review_repairs_invalid_envelope(
     scripted_trainer: tuple[
         AsyncClient, str, list[ChatCompletionResponse], list[ChatCompletionRequest]
     ],
+    invalid_fields: dict[str, object],
 ) -> None:
     from uuid import uuid4
 
     client, route, responses, captured = scripted_trainer
     reply = "На дейли обсудите прогресс, планы и блокеры."
     responses.extend(
-        [_scripted_stop("team_review", reply=""), _scripted_stop("team_review", reply=reply)]
+        [
+            _scripted_stop("team_review", **invalid_fields),
+            _scripted_stop("team_review", reply=reply),
+        ]
     )
 
     result = await client.post(
@@ -452,9 +457,12 @@ async def test_team_review_repairs_empty_reply(
 
     assert len(captured) == 2
     repair = captured[1].messages[-1]["content"]
-    assert 'корневое поле "reply" непустой строкой на русском (1–2 предложения)' in repair
-    assert "Коды нарушений: string_too_short" in repair
-    assert "Поля схемы: reply" in repair
+    if "reply" in invalid_fields:
+        assert 'корневое поле "reply" непустой строкой на русском (1–2 предложения)' in repair
+        assert "Коды нарушений: string_too_short" in repair
+        assert "Поля схемы: reply" in repair
+    else:
+        assert '"cited_source_ids": [] и "evidence_quotes": []' in repair
     assert result.status_code == 200
     assert result.json()["assistant_message"]["reply"] == reply
 
