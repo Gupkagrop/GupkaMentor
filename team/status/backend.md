@@ -373,3 +373,10 @@
   - `0` миграций БД, `0` правок [`contracts/openapi.json`](../../contracts/openapi.json) и `backend/data/prompts/*`.
 - Нужно от других: **`@salkaroo` (`ai`)** — на следующем проходе по `backend/data/prompts/research_plan-v2.txt` перевести чтение ИКР с `get_artifact("ikr")` на серверный `confirmed_ikr` (`null` при неподтверждённом ИКР) для снижения частоты `repair_triggered` на `E02`.
 - Дальше: влив PR `dev/backend -> main` (`confirmed_ikr`) → Шаг `2.4` до `14.12`.
+
+## 2026-12-12 (dev/fullstack: доработка требований 1 и 5) — dev/fullstack — Agent: antigravity (оператор: @denis)
+- Сделано: по аудиту Codex `gpt-6.3-astra` и правкам `gpt-6.2-sol` доработан AI-контур. `AgentRunner` проверяет `DRAFT_REQUIRED` и `DRAFT_TARGET_FIELD_MISMATCH` с узким repair; repair цитат получает короткий дословный фрагмент источника (проверка цитат осталась строгой); в `research_analysis` берутся только проведённые материалы с текстом; в историю ходов добавлен тег `[mode=...]` при смене режима; парсер принимает ровно одну лишнюю `}` после валидного JSON (так отвечал live GigaChat). Обновлены `system-v2.1.txt`, `ikr-v2.txt`, `research_analysis-v2.txt`, `json-first-v2.json`.
+- Проверки: `ruff` и `mypy --strict` без ошибок, `pytest` 192/192, mock-evals 10/10. Live `GigaChat-2-Pro` через API: ИКР (`level_1_self_service`), анализ по `M01` и по `R02` вернули `200` с черновиком и цитатой с первой попытки.
+- Изменены контракты/решения: `contracts/openapi.json` и миграции не менялись.
+- Нужно от других: `@ai` — просмотреть добавленные примеры в промптах `ikr-v2.txt` и `research_analysis-v2.txt`.
+- Дальше: ручная проверка UI на live GigaChat, затем пилот.
