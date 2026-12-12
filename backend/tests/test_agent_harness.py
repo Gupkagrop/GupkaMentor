@@ -331,6 +331,38 @@ async def test_quote_repair_is_bound_to_read_source(
         assert "R01" not in result.text
 
 
+async def test_team_review_repairs_empty_reply(
+    scripted_trainer: tuple[
+        AsyncClient, str, list[ChatCompletionResponse], list[ChatCompletionRequest]
+    ],
+) -> None:
+    from uuid import uuid4
+
+    client, route, responses, captured = scripted_trainer
+    reply = "На дейли обсудите прогресс, планы и блокеры."
+    responses.extend(
+        [_scripted_stop("team_review", reply=""), _scripted_stop("team_review", reply=reply)]
+    )
+
+    result = await client.post(
+        f"{route}/dialogs/first-message",
+        json={
+            "dialog_id": str(uuid4()),
+            "client_message_id": "team-review-repair",
+            "content": "Что обсудить на дейли?",
+            "mode": "team_review",
+        },
+    )
+
+    assert len(captured) == 2
+    repair = captured[1].messages[-1]["content"]
+    assert 'корневое поле "reply" непустой строкой на русском (1–2 предложения)' in repair
+    assert "Коды нарушений: string_too_short" in repair
+    assert "Поля схемы: reply" in repair
+    assert result.status_code == 200
+    assert result.json()["assistant_message"]["reply"] == reply
+
+
 async def test_empty_material_tool_accepts_null_draft(scripted_trainer: Any) -> None:
     from uuid import uuid4
 

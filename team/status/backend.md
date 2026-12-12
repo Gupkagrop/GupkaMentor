@@ -380,3 +380,11 @@
 - Изменены контракты/решения: `contracts/openapi.json` и миграции не менялись.
 - Нужно от других: `@ai` — просмотреть добавленные примеры в промптах `ikr-v2.txt` и `research_analysis-v2.txt`.
 - Дальше: ручная проверка UI на live GigaChat, затем пилот.
+
+## 2026-12-12 (dev/fullstack: мультипроектный live-прогон GigaChat и фикс repair `reply` в `team_review`) — dev/fullstack — Agent: antigravity (оператор: @denis)
+- Сделано:
+  - при мультипроектном стресс-прогоне live `GigaChat` (`«Сканер подписок»` + новый проект `«Тест стабильности GigaChat»`) выявлено падение `502 LLM_INVALID_JSON` (`string_too_short` по полю `reply`) в режиме `team_review`;
+  - через Codex (`gpt-6.2-sol`) обновлены [runner.py](../../backend/app/agent/runner.py) (явное требование непустого корневого `reply` 1–2 предложения в `_build_safe_repair_message` при `schema_validation_error`), промпты [team_review-v2.txt](../../backend/data/prompts/team_review-v2.txt) и [sprint-v2.txt](../../backend/data/prompts/sprint-v2.txt), а также добавлен unit-тест `test_team_review_repairs_empty_reply` в [test_agent_harness.py](../../backend/tests/test_agent_harness.py).
+- Проверки: `ruff format --check` (99), `ruff check`, `mypy` (66), `pytest` `193/193`, `scripts/run_evals.py --provider mock` `10/10 PASS`. В повторном мультипроектном live-прогоне `GigaChat`: Проект 1 (`ikr level_1`, `research_analysis M01` + `apply`, `smarter specific`, `canvas problem`) — 4/4 `200`; Проект 2 (`ikr level_2` + `apply`, `team_review` — `200`, `research_analysis R01` прошёл в первом прогоне с `apply -> 200`, во втором дал стохастический `502 EVIDENCE_QUOTE_MISMATCH` при строгом сохранении дословности цитат).
+- Изменены контракты/решения: `contracts/openapi.json` и миграции не менялись.
+- Дальше: push/PR `dev/fullstack -> main` по команде, выкладка `deploy/` на VPS и пилот на 3 командах 5–7 чел. (`14–18.12`).

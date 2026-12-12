@@ -164,8 +164,15 @@ def _build_safe_repair_message(error: AppError, ctx: ToolContext, active_field: 
             if clean_locs:
                 summary_parts.append("Поля схемы: " + ", ".join(clean_locs))
         details_text = f" ({'; '.join(summary_parts)})" if summary_parts else ""
+        reply_hint = ""
+        if error.details.get("reason") == "schema_validation_error":
+            reply_hint = (
+                'Обязательно заполни корневое поле "reply" непустой строкой на русском '
+                "(1–2 предложения), даже если возвращаешь draft. "
+            )
         return (
             f"Предыдущий ответ нарушил формат JSON-конверта или проверку цитат{details_text}. "
+            f"{reply_hint}"
             "Верни строго один валидный JSON-объект AIEnvelope с дословными цитатами "
             "из уже прочитанных фрагментов и без лишнего текста."
         )
