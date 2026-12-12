@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     auth_argon2_wait_timeout_s: float = Field(default=2.0, gt=0.0, le=30.0)
     registration_invite_code: str | None = Field(default=None, max_length=128)
     registration_allowed_email_domains: str = ""
+    admin_user_ids: str = ""
     rate_limit_enabled: bool = True
     auth_register_rate_limit_per_min: int = Field(default=30, ge=1, le=10000)
     auth_login_rate_limit_per_min: int = Field(default=60, ge=1, le=10000)
@@ -202,6 +203,10 @@ class Settings(BaseSettings):
             if cleaned:
                 domains.add(cleaned)
         return frozenset(domains)
+
+    @property
+    def admin_user_id_set(self) -> frozenset[str]:
+        return frozenset(value.strip() for value in self.admin_user_ids.split(",") if value.strip())
 
 
 @lru_cache(maxsize=1)

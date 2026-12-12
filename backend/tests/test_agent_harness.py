@@ -1560,12 +1560,14 @@ async def test_trainer_agent_run_metrics_json_logs_and_phase2_reconciliation(
             orig_begin_immediate = trainer_mod.begin_immediate
             begin_calls = 0
             release_stall = asyncio.Event()
+            phase2_entered = asyncio.Event()
 
             @asynccontextmanager
             async def _stalled_phase2_begin(*args: Any, **kwargs: Any) -> Any:
                 nonlocal begin_calls
                 begin_calls += 1
                 if begin_calls >= 2:
+                    phase2_entered.set()
                     await release_stall.wait()
                 async with orig_begin_immediate(*args, **kwargs) as sess:
                     yield sess
@@ -1612,7 +1614,7 @@ async def test_trainer_agent_run_metrics_json_logs_and_phase2_reconciliation(
                                 },
                             )
                         )
-                        await asyncio.sleep(0.08)
+                        await asyncio.wait_for(phase2_entered.wait(), timeout=1.5)
                         post_task.cancel()
                         await post_task
 
