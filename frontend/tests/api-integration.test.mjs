@@ -123,6 +123,15 @@ test('client: отправляет Bearer-токен, парсит ErrorResponse
   )
 })
 
+test('client: пустой 200 и JSON-скаляр считаются ошибкой протокола, 204 допускается', async () => {
+  for (const body of [undefined, null, false, 'текст']) {
+    mockFetch(() => jsonResponse(body))
+    await assert.rejects(clientMod.apiRequest('/projects'), { code: 'INTERNAL_ERROR', status: 200 })
+  }
+  mockFetch(() => jsonResponse(undefined, 204))
+  assert.equal(await clientMod.apiRequest('/projects/p1/backlog/item', { method: 'DELETE' }), undefined)
+})
+
 test('client: таймаут выбрасывает LLM_TIMEOUT, а 401 на /auth/me и /auth/login обрабатываются по-разному', async () => {
   mockFetch((_url, init) => new Promise((_resolve, reject) => {
     init.signal.addEventListener('abort', () => {
@@ -1098,11 +1107,19 @@ test('research: текст отслеживается до сохранения,
   assert.equal(hasMaterialChanges(null, original), false)
   const html = renderToStaticMarkup(createElement(ResearchMaterialsView, {
     materials: [original, { ...original, id: 'material2', code: 'R02', status: 'planned' }],
+    editor: { draft: null, initial: null, saving: false },
+    setEditor: () => {},
     onAnalyze: () => {},
   }))
   assert.equal((html.match(/Анализировать с тренером/g) ?? []).length, 1)
   assert.match(html, /Код присваивается автоматически по типу материала/)
   assert.match(html, /При редактировании код сохраняется/)
+  const reopened = renderToStaticMarkup(createElement(ResearchMaterialsView, {
+    materials: [original],
+    editor: { draft: { ...original, content: 'Несохранённый текст' }, initial: original, saving: false },
+    setEditor: () => {},
+  }))
+  assert.match(reopened, /<textarea[^>]*>Несохранённый текст<\/textarea>/)
 })
 
 test('trainer: диалог и polling допускают пропущенные массивы в ответе', async () => {

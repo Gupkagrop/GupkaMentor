@@ -32,11 +32,10 @@ CORS_ORIGINS=https://<vps-ip>.sslip.io
 # Живой GigaChat PERS (обязательно для LLM_PROVIDER=gigachat):
 GIGACHAT_AUTH_KEY=<ключ_авторизации_GigaChat_PERS>
 GIGACHAT_SCOPE=GIGACHAT_API_PERS
-GIGACHAT_MODEL=GigaChat-2-Pro
 GIGACHAT_CA_HOST_PATH=/etc/ssl/certs/russian_trusted_root_ca.pem
 GIGACHAT_CA_BUNDLE=/etc/ssl/certs/russian_trusted_root_ca.pem
 
-# Обязательно включите на публичном VPS до подключения живой LLM (инвайт и/или домены):
+# Задайте инвайт до публичного запуска. Allowlist проверяет домен, а подтверждения адреса по почте пока нет.
 REGISTRATION_INVITE_CODE=<секретный_код_команды>
 # REGISTRATION_ALLOWED_EMAIL_DOMAINS=urfu.ru,urfu.me
 
@@ -59,7 +58,7 @@ FORWARDED_ALLOW_IPS=172.28.0.10,127.0.0.1
 ```
 
 > [!WARNING]
-> Порт `8000` у `backend` не публикуется наружу (`expose: ["8000"]`). Весь внешний трафик идёт через `caddy` (`80`/`443`). На VPS при `LLM_ENV=prod` маршруты `/docs`, `/redoc` и `/openapi.json` отключены — для отладки используйте локальный стенд или SSH-туннель на изолированном dev-контуре.
+> Порт `8000` у `backend` не публикуется наружу (`expose: ["8000"]`). Весь внешний трафик идёт через `caddy` (`80`/`443`). Приложение и Compose фиксируют `GigaChat-2-Pro`. При `LLM_ENV=prod` и `LLM_PROVIDER=gigachat` без ключа `GIGACHAT_AUTH_KEY` backend не запустится. Маршруты `/docs`, `/redoc` и `/openapi.json` отключены в production.
 
 ## 2. Резервная копия, миграции Alembic и запуск
 

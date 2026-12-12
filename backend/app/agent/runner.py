@@ -215,11 +215,8 @@ def _build_strict_envelope_response_format() -> dict[str, Any]:
     """Формирует JSON-schema формат для опционального response_format на шаге синтеза."""
     return {
         "type": "json_schema",
-        "json_schema": {
-            "name": "ai_envelope",
-            "strict": True,
-            "schema": AIEnvelope.model_json_schema(),
-        },
+        "strict": True,
+        "schema": AIEnvelope.model_json_schema(),
     }
 
 

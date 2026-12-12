@@ -11,6 +11,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 _ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 _FORBIDDEN_SECRET_PREFIXES = ("change-me", "replace-me", "placeholder", "changeme")
 _GIGACHAT_MODEL_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+GIGACHAT_PRO_MODEL = "GigaChat-2-Pro"
 
 
 class Settings(BaseSettings):
@@ -31,7 +32,7 @@ class Settings(BaseSettings):
 
     gigachat_auth_key: str | None = Field(default=None, max_length=2048)
     gigachat_scope: str = Field(default="GIGACHAT_API_PERS", min_length=1, max_length=128)
-    gigachat_model: str = Field(default="GigaChat-2-Pro", min_length=1, max_length=64)
+    gigachat_model: str = Field(default=GIGACHAT_PRO_MODEL, min_length=1, max_length=64)
     gigachat_oauth_url: str = Field(
         default="https://ngw.devices.sberbank.ru:9443/api/v2/oauth",
         min_length=1,
@@ -162,8 +163,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_gigachat_prod_security(self) -> Self:
-        """Запрещает отключение TLS и не-https URL GigaChat в production."""
+        """Проверяет TLS и наличие ключа для живого GigaChat в production."""
         if self.llm_env == "prod":
+            if self.llm_provider == "gigachat" and self.gigachat_auth_key is None:
+                raise ValueError("Для GigaChat в production требуется GIGACHAT_AUTH_KEY")
             if not self.gigachat_verify_ssl:
                 raise ValueError("GIGACHAT_VERIFY_SSL=false запрещён при LLM_ENV=prod")
             if not (
@@ -204,4 +207,4 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Возвращает кэшированный экземпляр настроек приложения."""
-    return Settings()  # type: ignore[call-arg]
+    return Settings(gigachat_model=GIGACHAT_PRO_MODEL)  # type: ignore[call-arg]
