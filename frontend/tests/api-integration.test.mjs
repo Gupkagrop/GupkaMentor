@@ -1131,6 +1131,23 @@ test('trainer: диалог и polling допускают пропущенные
   assert.equal(fetchCalls.length, 2)
 })
 
+test('trainer: polling ждёт конечный статус нужного хода', async () => {
+  const pending = { user_message: { client_message_id: 'target' }, assistant_message: null, run_status: null }
+  const other = { user_message: { client_message_id: 'other' }, run_status: 'succeeded' }
+  const failed = { ...pending, run_status: 'failed' }
+  mockFetch(() => jsonResponse({ turns: [other] }))
+  mockFetch(() => jsonResponse({ turns: [pending, other] }))
+  mockFetch(() => jsonResponse({ turns: [failed, other] }))
+
+  const detail = await trainerMod.pollDialogUntilSettled('p1', 'd1', 'target', {
+    intervalMs: 1,
+    timeoutMs: 1000,
+    requireExactMatch: true,
+  })
+  assert.deepEqual(detail.turns[0], failed)
+  assert.equal(fetchCalls.length, 3)
+})
+
 test('backlog: прямой вызов API ограничивает длину q до 200 символов', async () => {
   const query = 'я'.repeat(200)
   mockFetch(url => {

@@ -181,6 +181,20 @@ def _ikr_field_draft(field: str) -> dict[str, object]:
             {"draft": _ikr_field_draft("level_2_no_system")},
             True,
         ),
+        (
+            "Уточни первый уровень",
+            "ikr",
+            {
+                "draft": {
+                    **_ikr_field_draft("level_1_self_service"),
+                    "patch": {
+                        "level_1_self_service": "Первый уровень",
+                        "level_2_no_system": "Лишнее поле",
+                    },
+                }
+            },
+            True,
+        ),
         ("Подготовь черновик", "general", {"reply": "Черновик готов."}, False),
         ("Подготовь черновик", "ikr", {"questions": ["Кто пользователь?"]}, False),
         ("Подготовь черновик", "ikr", {"reply": "Не хватает сведений о пользователе."}, False),
@@ -241,6 +255,7 @@ async def test_draft_post_validation_and_mode_tagged_history(
         assert captured[-1].function_call == "none"
         repair_message = captured[-1].messages[-1]["content"]
         assert f'target_field="{field}"' in repair_message
+        assert "ровно один ключ patch" in repair_message
         assert "AIEnvelope" in repair_message
         assert "reply" in repair_message
         assert "без свободного текста" not in repair_message
@@ -248,6 +263,87 @@ async def test_draft_post_validation_and_mode_tagged_history(
         assert assistant["draft"] is None
         assert len(captured) == 2
     assert responses == []
+
+
+@pytest.mark.parametrize(
+    ("content", "repair"),
+    [
+        ("Проанализируй проведённый материал R01 и сформируй выводы исследования", True),
+        ("Объясни, как сформулировать выводы по материалу R01", False),
+        ("Сформируй выводы по материалу R01 без черновика", False),
+    ],
+)
+async def test_research_analysis_repairs_missing_conclusions_draft(
+    scripted_trainer: Any, content: str, repair: bool
+) -> None:
+    from uuid import uuid4
+
+    client, route, responses, captured = scripted_trainer
+    quote = 'Чёткий сигнал — "подписка продлена".'
+    material = await client.post(
+        f"{route}/materials",
+        json={"title": "Интервью", "kind": "interview", "status": "conducted", "content": quote},
+    )
+    assert material.status_code == 201
+    assert material.json()["code"] == "R01"
+    evidence = {
+        "cited_source_ids": ["R01"],
+        "evidence_quotes": [{"source_id": "R01", "quote": quote}],
+    }
+    responses.extend(
+        [
+            _scripted_tool("get_materials", source_ids=["R01"]),
+            _scripted_stop("research_analysis", **evidence),
+        ]
+    )
+    if repair:
+        responses.append(
+            _scripted_stop(
+                "research_analysis",
+                **evidence,
+                draft={
+                    "artifact_type": "research_analysis",
+                    "scope": "full",
+                    "summary": "Сигнал автопродления",
+                    "patch": {
+                        "summary": "Респондент заметил продление после списания.",
+                        "findings": [
+                            {
+                                "id": "fnd_01",
+                                "text": "Сигнал пришёл поздно.",
+                                "cited_source_ids": ["R01"],
+                            }
+                        ],
+                    },
+                },
+            )
+        )
+
+    result = await client.post(
+        f"{route}/dialogs/first-message",
+        json={
+            "dialog_id": str(uuid4()),
+            "client_message_id": "research-conclusions",
+            "content": content,
+            "mode": "research_analysis",
+            "material_ids": ["R01"],
+        },
+    )
+    assert result.status_code == 200
+    assistant = result.json()["assistant_message"]
+    assert assistant["evidence_quotes"] == evidence["evidence_quotes"]
+    assert len(captured) == (3 if repair else 2)
+    assert responses == []
+    if not repair:
+        assert assistant["draft"] is None
+        return
+    draft = assistant["draft"]
+    assert draft["scope"] == "full"
+    assert draft["patch"]["findings"][0]["cited_source_ids"] == ["R01"]
+    assert captured[-1].function_call == "none"
+    applied = await client.post(f"{route}/drafts/{draft['id']}/apply")
+    assert applied.status_code == 200
+    assert applied.json()["draft_status"] == "applied"
 
 
 @pytest.mark.parametrize(

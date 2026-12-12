@@ -175,12 +175,14 @@ docker compose --env-file /etc/dreamforge/test.env -f deploy/docker-compose.yml 
 
 ## 3. Верификация после деплоя
 
+Для live-проверки перед выкладкой укажите целевую модель явно. Из `backend/` запустите `python scripts/run_evals.py --provider gigachat --models GigaChat-2-Pro` в виртуальном окружении с настроенной авторизацией. Проверьте E03 и повторите в UI анализ проведённого материала с дословной цитатой и применением черновика.
+
 Подставьте свой домен и выполните проверку в оболочке, где задана переменная `COMPOSE` из шага 2.
 
 ```bash
 DOMAIN='203.0.113.10.sslip.io'
 
-# 1. HTTPS и healthcheck API (ожидается 200 OK и JSON {"status":"ok",...})
+# 1. HTTPS и healthcheck API (для live-стенда ожидается status=ok, db=ok, llm_provider=gigachat)
 curl -fsS "https://${DOMAIN}/api/v1/health"
 
 # 2. SPA deep link должен отдавать index.html с Cache-Control: no-cache и CSP/HSTS
