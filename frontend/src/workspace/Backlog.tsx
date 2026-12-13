@@ -639,7 +639,17 @@ export function Backlog({
                         </div>
                       </td>
                       <td>
-                        <details className="backlog-action-menu">
+                        <details
+                          className="backlog-action-menu"
+                          onKeyDown={event => {
+                            if (event.key !== 'Escape' || !event.currentTarget.open) return
+                            event.preventDefault()
+                            event.stopPropagation()
+                            if (confirmDeleteId === item.id) setConfirmDeleteId(null)
+                            event.currentTarget.open = false
+                            event.currentTarget.querySelector('summary')?.focus()
+                          }}
+                        >
                           <summary aria-label={`Действия для «${item.title}»`}>Действия</summary>
                           <div className="backlog-actions">
                           <button
