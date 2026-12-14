@@ -2,10 +2,12 @@ import type { ToolId } from '../workspace/panels'
 import { ApiError, apiRequest } from './client'
 import type {
   OnboardingPayload,
+  OverviewModuleOut,
   OverviewModuleStatus,
   ProjectCreate,
   ProjectOut,
   ProjectOverviewOut,
+  ProjectRecapOut,
   ProjectStatus,
   ProjectUpdate,
 } from './types'
@@ -54,6 +56,59 @@ export interface OverviewReviewAlert {
   toolId: ToolId | null
   reason: string
   actionLabel: string
+}
+
+export interface OverviewModuleDisplay {
+  badgeKind: 'review' | 'status'
+  badgeLabel: string
+  statusClass: OverviewModuleStatus
+  note: string | null
+  triggerTitle: string | null
+}
+
+/** Определяет приоритетный бейдж строки маршрута на Обзоре без конфликта «Готово» и «Нужно пересмотреть». */
+export function getOverviewModuleDisplay(mod: OverviewModuleOut): OverviewModuleDisplay {
+  if (!mod.needs_review) {
+    return {
+      badgeKind: 'status',
+      badgeLabel: OVERVIEW_STATUS_LABELS[mod.status],
+      statusClass: mod.status,
+      note: null,
+      triggerTitle: null,
+    }
+  }
+
+  const rawTrigger = mod.review_trigger
+  const triggerKey =
+    typeof rawTrigger === 'string' &&
+    rawTrigger !== mod.key &&
+    Object.hasOwn(OVERVIEW_MODULE_TITLES, rawTrigger)
+      ? (rawTrigger as ProjectOverviewModuleKey)
+      : null
+  const triggerTitle = triggerKey ? OVERVIEW_MODULE_TITLES[triggerKey] : null
+
+  let note: string
+  if (mod.status === 'done') {
+    note = triggerTitle
+      ? `Заполнено ранее — обновился «${triggerTitle}»`
+      : 'Заполнено ранее — обновился предыдущий этап'
+  } else if (mod.status === 'in_progress') {
+    note = triggerTitle
+      ? `В работе — обновился «${triggerTitle}»`
+      : 'В работе — обновился предыдущий этап'
+  } else {
+    note = triggerTitle
+      ? `Обновился «${triggerTitle}»`
+      : 'Обновился предыдущий этап'
+  }
+
+  return {
+    badgeKind: 'review',
+    badgeLabel: 'Нужно пересмотреть',
+    statusClass: mod.status,
+    note,
+    triggerTitle,
+  }
 }
 
 const RECOMMENDED_STEP_DETAILS: Record<
@@ -209,6 +264,13 @@ export function getRecommendedStepCopy(overview: ProjectOverviewOut): Recommende
   }
 }
 
+/** Возвращает человекочитаемое название модуля для персонального recap. */
+export function getRecapModuleTitle(moduleKey: string): string {
+  return Object.hasOwn(OVERVIEW_MODULE_TITLES, moduleKey)
+    ? OVERVIEW_MODULE_TITLES[moduleKey as ProjectOverviewModuleKey]
+    : moduleKey
+}
+
 /** HTTP-клиент проектов, онбординга и обзора фаз PDLC. */
 export const projectApi = {
   /** Загружает список доступных текущему пользователю проектов. */
@@ -283,5 +345,10 @@ export const projectApi = {
   /** Загружает вычисляемый обзор фаз PDLC и рекомендованный шаг. */
   getOverview(projectId: string, signal?: AbortSignal): Promise<ProjectOverviewOut> {
     return apiRequest<ProjectOverviewOut>(`/projects/${projectId}/overview`, { signal })
+  },
+
+  /** Загружает персональную сводку «Что изменилось для меня» без истории визитов и LLM. */
+  getRecap(projectId: string, signal?: AbortSignal): Promise<ProjectRecapOut> {
+    return apiRequest<ProjectRecapOut>(`/projects/${projectId}/recap`, { signal })
   },
 }

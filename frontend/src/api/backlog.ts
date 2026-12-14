@@ -1,4 +1,4 @@
-import { apiRequest } from './client'
+import { ApiError, apiRequest, errorMessage } from './client'
 import type {
   AgentBriefOut,
   BacklogExecutor,
@@ -99,6 +99,76 @@ export function reorderBacklogItems(
   return next.map((item, position) => (item.position === position ? item : { ...item, position }))
 }
 
+export const AGENT_BRIEF_CYCLE_STEPS = [
+  'Скопируйте задание и передайте внешнему ИИ-агенту вне DreamForge',
+  'Проверьте результат по критериям приёмки',
+  'Подтвердите выполнение задачи',
+] as const
+
+export const AGENT_BRIEF_CONFLICT_MESSAGE =
+  'Задача обновилась после открытия задания. Актуальная версия подгружена — проверьте статус и повторите действие.'
+
+export interface AgentBriefAcceptanceState {
+  canStartWork: boolean
+  canConfirmDone: boolean
+  isDone: boolean
+  hint: string
+}
+
+/** Определяет доступность шагов приёмки владельцем по статусу и отмеченным критериям. */
+export function getAgentBriefAcceptanceState(
+  status: BacklogStatus,
+  criteriaCount: number,
+  checkedCount: number,
+): AgentBriefAcceptanceState {
+  const safeTotal = Math.max(0, criteriaCount)
+  const safeChecked = Math.max(0, Math.min(safeTotal, checkedCount))
+  if (status === 'done') {
+    return {
+      canStartWork: false,
+      canConfirmDone: false,
+      isDone: true,
+      hint: 'Выполнение подтверждено владельцем. При необходимости статус можно изменить в редактировании задачи.',
+    }
+  }
+  const canConfirmDone = safeTotal === 0 || safeChecked > 0
+  return {
+    canStartWork: status === 'todo',
+    canConfirmDone,
+    isDone: false,
+    hint:
+      safeTotal === 0
+        ? 'Критерии приёмки не заданы: убедитесь в результате и зафиксируйте выполнение.'
+        : canConfirmDone
+          ? `Проверено критериев: ${safeChecked} из ${safeTotal}. Можно подтвердить выполнение задачи.`
+          : 'Отметьте минимум 1 проверенный критерий приёмки, чтобы подтвердить выполнение задачи.',
+  }
+}
+
+export type BriefStatusUpdateResult =
+  | { ok: true; item: BacklogItemOut }
+  | { ok: false; conflict: boolean; message: string }
+
+/** Обновляет статус задачи из модалки задания с проверкой expected_version и обработкой 409. */
+export async function updateBacklogStatusFromBrief(
+  item: Pick<BacklogItemOut, 'id' | 'version'>,
+  nextStatus: BacklogStatus,
+  onUpdate: (id: string, data: BacklogItemUpdate) => Promise<BacklogItemOut>,
+): Promise<BriefStatusUpdateResult> {
+  try {
+    const updated = await onUpdate(item.id, {
+      status: nextStatus,
+      expected_version: item.version,
+    })
+    return { ok: true, item: updated }
+  } catch (err) {
+    if (err instanceof ApiError && err.code === 'BACKLOG_VERSION_CONFLICT') {
+      return { ok: false, conflict: true, message: AGENT_BRIEF_CONFLICT_MESSAGE }
+    }
+    return { ok: false, conflict: false, message: errorMessage(err, 'Не удалось обновить статус задачи.') }
+  }
+}
+
 /** Собирает локальный предпросмотр brief-карточки для задачи (резервный хелпер UI). */
 export function buildAgentBrief(
   item: BacklogItemOut,
@@ -142,6 +212,10 @@ export function buildAgentBrief(
     '',
     '## Критерии приёмки',
     criteriaLines,
+    '',
+    '## Передача внешнему агенту и приёмка',
+    '- Внешний ИИ-агент запускается вне DreamForge; результат проверяет владелец задачи.',
+    '- После выполнения проверьте критерии приёмки и подтвердите статус задачи в бэклоге DreamForge.',
   ].join('\n')
 
   return {

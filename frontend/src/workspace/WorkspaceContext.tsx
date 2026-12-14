@@ -13,7 +13,7 @@ import {
   type RefObject,
 } from 'react'
 import type { Profile } from '../api/account'
-import { backlogApi, type BacklogFilters } from '../api/backlog'
+import { DEFAULT_BACKLOG_FILTERS, backlogApi, type BacklogFilters } from '../api/backlog'
 import { ApiError, apiRequest, errorMessage } from '../api/client'
 import { projectApi, type Project } from '../api/projects'
 import type {
@@ -46,7 +46,8 @@ import type { MaterialEditorDispatch, MaterialEditorState } from './ResearchMate
 import type { SprintsSubtab } from './Sprints'
 import type { PromptId } from './Trainer'
 import type { Layout, LayoutAction, Panel, PanelId, StageId, ToolId } from './panels'
-import { useSaveQueue } from './useSaveQueue'
+import type { WorkspaceSearchTarget } from './workspaceSearchModel'
+import { useSaveQueue, type SaveStatus } from './useSaveQueue'
 import { useWorkspaceArtifacts } from './hooks/useWorkspaceArtifacts'
 import type { WorkspaceInitialData } from './hooks/useWorkspaceData'
 import { useWorkspaceLayout, useWorkspaceSync } from './hooks/useWorkspaceLayout'
@@ -77,7 +78,9 @@ export interface EditorBinding<T> extends ConflictController {
   value: T
   version?: number
   error: string
+  saveStatus?: SaveStatus
   change: (next: T) => void
+  confirmCurrent?: () => Promise<void>
 }
 
 export interface WorkspaceState {
@@ -110,6 +113,9 @@ export interface WorkspaceState {
   members: ProjectMemberOut[]
   materials: MaterialOut[]
   materialEditor: MaterialEditorState
+  focusedMaterialId: string | null
+  focusedReviewId: string | null
+  searchAnchor: { key: number; elementId?: string; fieldSelector?: string } | null
   researchTab: ResearchSubtab
   ikrEditor: EditorBinding<IkrValue>
   smarterEditor: EditorBinding<SmarterDraft>
@@ -177,6 +183,12 @@ export interface WorkspaceActions {
   updateProject: (next: { title?: string; description?: string }) => Promise<void>
   restoreArtifactVersion: (module: ArtifactModule, version: number, expected: number) => Promise<void>
   setResearchTab: (tab: ResearchSubtab) => void
+  openMaterial: (materialId: string, panel?: PanelId) => void
+  clearFocusedMaterial: () => void
+  clearFocusedReview: () => void
+  navigateToSearchTarget: (target: WorkspaceSearchTarget) => void
+  clearSearchAnchor: () => void
+  confirmCanvasReviewed: () => Promise<void>
   setMaterialEditor: MaterialEditorDispatch
   saveMaterial: (id: string | null, payload: MaterialCreate & MaterialUpdate) => Promise<MaterialOut | undefined>
   setBacklogFilters: (next: BacklogFilters) => void
@@ -351,6 +363,110 @@ export function WorkspaceProvider({
   const closeArtifactHistory = useCallback(() => {
     setArtifactHistoryModule(null)
   }, [])
+  const [focusedMaterialId, setFocusedMaterialId] = useState<string | null>(null)
+  const [focusedReviewId, setFocusedReviewId] = useState<string | null>(null)
+  const searchAnchorSeqRef = useRef(0)
+  const [searchAnchor, setSearchAnchor] = useState<{
+    key: number
+    elementId?: string
+    fieldSelector?: string
+  } | null>(null)
+  const openMaterial = useCallback(
+    (materialId: string, panel?: PanelId) => {
+      setFocusedMaterialId(materialId)
+      artifacts.setResearchTab('materials')
+      layoutState.openTool('research', panel)
+    },
+    [artifacts.setResearchTab, layoutState.openTool],
+  )
+  const clearFocusedMaterial = useCallback(() => {
+    setFocusedMaterialId(null)
+  }, [])
+  const clearFocusedReview = useCallback(() => {
+    setFocusedReviewId(null)
+  }, [])
+  const clearSearchAnchor = useCallback(() => {
+    setSearchAnchor(null)
+  }, [])
+  const navigateToSearchTarget = useCallback(
+    (target: WorkspaceSearchTarget) => {
+      if (target.kind === 'section') {
+        if (target.openTheoryDrawer) {
+          layoutState.openTheory()
+          return
+        }
+        if (target.researchTab) artifacts.setResearchTab(target.researchTab)
+        if (target.sprintsTab) planning.setSprintsTab(target.sprintsTab)
+        layoutState.openTool(target.tool)
+        return
+      }
+      if (target.kind === 'artifact') {
+        if (target.researchTab) artifacts.setResearchTab(target.researchTab)
+        layoutState.openTool(target.tool)
+        if (target.fieldKey) {
+          setSearchAnchor({
+            key: ++searchAnchorSeqRef.current,
+            fieldSelector: `[data-search-field="${target.module}:${target.fieldKey}"]`,
+          })
+        }
+        return
+      }
+      if (target.kind === 'material') {
+        setFocusedMaterialId(target.itemId)
+        artifacts.setResearchTab('materials')
+        layoutState.openTool('research')
+        setSearchAnchor({
+          key: ++searchAnchorSeqRef.current,
+          elementId: `search-item-${target.itemId}`,
+        })
+        return
+      }
+      if (target.kind === 'task') {
+        if (
+          planning.filteredBacklogItems &&
+          !planning.filteredBacklogItems.some(item => item.id === target.itemId)
+        ) {
+          planning.setBacklogFilters(DEFAULT_BACKLOG_FILTERS)
+        }
+        layoutState.openTool('backlog')
+        setSearchAnchor({
+          key: ++searchAnchorSeqRef.current,
+          elementId: `search-item-${target.itemId}`,
+        })
+        return
+      }
+      if (target.kind === 'sprint') {
+        planning.setSprintsTab('plan')
+        planning.setActiveSprintId(target.sprintId)
+        layoutState.openTool('sprints')
+        setSearchAnchor({
+          key: ++searchAnchorSeqRef.current,
+          elementId: `search-item-${target.sprintId}`,
+        })
+        return
+      }
+      setFocusedReviewId(target.reviewId)
+      planning.setSprintsTab('reviews')
+      layoutState.openTool('sprints')
+      setSearchAnchor({
+        key: ++searchAnchorSeqRef.current,
+        elementId: `search-item-${target.reviewId}`,
+      })
+    },
+    [
+      artifacts.setResearchTab,
+      layoutState.openTheory,
+      layoutState.openTool,
+      planning.filteredBacklogItems,
+      planning.setActiveSprintId,
+      planning.setBacklogFilters,
+      planning.setSprintsTab,
+    ],
+  )
+  const confirmCanvasReviewed = useCallback(async () => {
+    await artifacts.canvasEditor.confirmCurrent?.()
+    await refreshOverview()
+  }, [artifacts.canvasEditor, refreshOverview])
 
   const trainer = useWorkspaceTrainer({
     projectId,
@@ -571,6 +687,9 @@ export function WorkspaceProvider({
         members: planning.members,
         materials: artifacts.materials,
         materialEditor,
+        focusedMaterialId,
+        focusedReviewId,
+        searchAnchor,
         researchTab: artifacts.researchTab,
         ikrEditor: artifacts.ikrEditor,
         smarterEditor: artifacts.smarterEditor,
@@ -644,6 +763,12 @@ export function WorkspaceProvider({
           void refreshOverview()
         },
         setResearchTab: artifacts.setResearchTab,
+        openMaterial,
+        clearFocusedMaterial,
+        clearFocusedReview,
+        navigateToSearchTarget,
+        clearSearchAnchor,
+        confirmCanvasReviewed,
         setMaterialEditor,
         saveMaterial: artifacts.saveMaterial,
         setBacklogFilters: planning.setBacklogFilters,
@@ -691,7 +816,16 @@ export function WorkspaceProvider({
       artifacts.flushArtifact,
       artifacts.ikrEditor,
       artifacts.materials,
+      focusedMaterialId,
+      focusedReviewId,
+      searchAnchor,
       materialEditor,
+      openMaterial,
+      clearFocusedMaterial,
+      clearFocusedReview,
+      navigateToSearchTarget,
+      clearSearchAnchor,
+      confirmCanvasReviewed,
       artifacts.researchEditor,
       artifacts.researchTab,
       artifacts.reloadArtifact,

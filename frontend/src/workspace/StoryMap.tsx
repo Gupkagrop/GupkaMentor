@@ -250,7 +250,7 @@ export function StoryMap({ value: data, onChange, error, onFieldFocus, decisionT
         </div>
       ) : (
         <>
-          <div className="story-map-role-section">
+          <div className="story-map-role-section" data-search-field="story_map:roles" tabIndex={-1}>
             {value.roles.length > 1 && (
               <div className="story-map-role-tabs" role="group" aria-label="Роли пользователей">
                 {value.roles.map((role, index) => {

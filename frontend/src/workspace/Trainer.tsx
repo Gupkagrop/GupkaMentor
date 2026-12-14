@@ -22,6 +22,7 @@ import type {
 } from '../api/types'
 import { PrimaryButton } from '../ui'
 import { Icon, IconButton } from './Icon'
+import { renderTrainerMarkdown } from './trainerMarkdown'
 import './trainer.css'
 
 const PROMPT_ICONS: Record<PromptId, string> = {
@@ -134,6 +135,31 @@ export function quickReplySourceIds(
     .filter(item => mode !== 'research_analysis' || item.status === 'conducted')
     .map(item => item.code))
   return [...new Set(candidates)].filter(code => eligibleCodes.has(code))
+}
+
+export function formatEvidenceQuote(rawQuote: string): string {
+  const text = rawQuote.trim()
+  if (!text) return ''
+  const withoutTrailingPunct = text.replace(/[.!?…,;]+$/u, '')
+  const pairs: ReadonlyArray<readonly [string, string]> = [
+    ['«', '»'],
+    ['"', '"'],
+    ['„', '“'],
+    ['“', '”'],
+  ]
+  for (const [open, close] of pairs) {
+    if (
+      text.length >= 2 &&
+      text.startsWith(open) &&
+      (text.endsWith(close) ||
+        (withoutTrailingPunct.length >= 2 && withoutTrailingPunct.endsWith(close)) ||
+        (open !== close && text.slice(open.length).includes(close)))
+    ) {
+      return text
+    }
+  }
+  if (text.startsWith('«')) return text
+  return `«${text}»`
 }
 
 export function failedAnalysisRequest(messages: Message[], index: number): Message | undefined {
@@ -459,35 +485,11 @@ export function Trainer({
                   <span className="trainer-mode-pill">{TRAINER_MODE_LABELS[message.mode]}</span>
                 )}
 
-                {message.role === 'trainer' && Boolean(message.agent_steps?.length) && (
-                  <details className="trainer-steps">
-                    <summary>
-                      <svg className="trainer-steps-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                        <path d="M4 6L8 10L12 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                      <span>Шаги агента ({message.agent_steps?.length})</span>
-                    </summary>
-                    <ul className="trainer-steps-list">
-                      {message.agent_steps?.map(step => (
-                        <li key={`${step.seq}-${step.type}`} className="trainer-step-item">
-                          <span>{step.label_ru ?? step.tool_name ?? step.type}</span>
-                          {step.tool_name && <code className="trainer-step-tool">{step.tool_name}</code>}
-                          {step.source_codes?.map(code => (
-                            <span key={code} className="trainer-source-pill">
-                              {code}
-                            </span>
-                          ))}
-                          {step.status && <span className="trainer-step-status">{step.status}</span>}
-                          {typeof step.duration_ms === 'number' && (
-                            <span className="trainer-step-duration">{step.duration_ms} мс</span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
+                {message.role === 'trainer' ? (
+                  renderTrainerMarkdown(message.text)
+                ) : (
+                  <p className="trainer-message-text">{message.text}</p>
                 )}
-
-                <p className="trainer-message-text">{message.text}</p>
                 {message.material_ids?.length ? <small>{message.material_ids.join(', ')}</small> : message.attachment && <small>{message.attachment}</small>}
                 {message.role === 'user' && message.run_status === 'failed' && (
                   <small className="field-error" role="status">
@@ -513,7 +515,7 @@ export function Trainer({
                         <ul className="trainer-quotes-list">
                           {message.evidence_quotes?.map((quote, idx) => (
                             <li key={idx} className="trainer-quote-item">
-                              <strong>[{quote.source_id}]</strong> «{quote.quote}»
+                              <strong>[{quote.source_id}]</strong> {formatEvidenceQuote(quote.quote)}
                             </li>
                           ))}
                         </ul>
@@ -552,6 +554,34 @@ export function Trainer({
                     </div>
                   </div>
                 })()}
+
+                {message.role === 'trainer' && Boolean(message.agent_steps?.length) && (
+                  <details className="trainer-steps">
+                    <summary>
+                      <svg className="trainer-steps-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="M4 6L8 10L12 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                      <span>Технические шаги агента ({message.agent_steps?.length})</span>
+                    </summary>
+                    <ul className="trainer-steps-list">
+                      {message.agent_steps?.map(step => (
+                        <li key={`${step.seq}-${step.type}`} className="trainer-step-item">
+                          <span>{step.label_ru ?? step.tool_name ?? step.type}</span>
+                          {step.tool_name && <code className="trainer-step-tool">{step.tool_name}</code>}
+                          {step.source_codes?.map(code => (
+                            <span key={code} className="trainer-source-pill">
+                              {code}
+                            </span>
+                          ))}
+                          {step.status && <span className="trainer-step-status">{step.status}</span>}
+                          {typeof step.duration_ms === 'number' && (
+                            <span className="trainer-step-duration">{step.duration_ms} мс</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
 
                 {message.role === 'trainer' && Boolean(message.questions?.length) && (
                   <div className="trainer-questions">

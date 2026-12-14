@@ -1221,6 +1221,8 @@ def test_live_gigachat_prompt_and_envelope_ratchet() -> None:
     canvas_prompt = load_mode_prompt("canvas")
     assert 'artifact_type="canvas"' in canvas_prompt
     assert 'scope="field"' in canvas_prompt
+    assert "обязательно положи его в объект draft" in canvas_prompt
+    assert '"target_field":"problem"' in canvas_prompt
 
     usm_prompt = load_mode_prompt("story_map")
     assert 'artifact_type="story_map"' in usm_prompt
@@ -2867,6 +2869,9 @@ def test_smarter_hint_ladder_prompt_and_consecutive_turns() -> None:
         "ДРУГОЙ предметной области",
         "НЕ повышает уровень помощи",
         "smarter_consecutive_turns: 0",
+        "без дублирования разных вопросов",
+        "без канцелярских шаблонов",
+        "без готовых чисел, процентов, сроков",
     ):
         assert ladder_token in smarter_prompt
 
@@ -2990,3 +2995,43 @@ def test_smarter_hint_ladder_prompt_and_consecutive_turns() -> None:
         assert other_msgs[0] == {"role": "system", "content": sys_prompt}
         assert "smarter_consecutive_turns:" not in other_msgs[-1]["content"]
         assert "smarter_ladder_step:" not in other_msgs[-1]["content"]
+
+
+def test_parser_allows_raw_newline_in_reply_and_general_prompt_defines_ikr() -> None:
+    """Парсер принимает буквальный перевод строки в reply, не ослабляя цитаты и схему."""
+    raw_with_newline = (
+        '{"mode":"general","reply":"ИКР — это Идеальный конечный результат.\n'
+        'SMARTER задаёт измеримую цель.","questions":[],"quick_replies":[],'
+        '"cited_source_ids":[],"evidence_quotes":[],"draft":null}'
+    )
+    envelope = parse_and_validate_envelope(
+        raw_with_newline,
+        requested_mode="general",
+        read_source_codes=set(),
+        current_artifact_data={},
+    )
+    assert "Идеальный конечный результат" in envelope.reply
+    assert "\n" in envelope.reply
+
+    # Проверка цитат и строгая схема остаются без ослаблений.
+    bad_quote = (
+        '{"mode":"research_analysis","reply":"Вывод.","questions":[],"quick_replies":[],'
+        '"cited_source_ids":["M01"],"evidence_quotes":['
+        '{"source_id":"M01","quote":"выдуманная фраза"}],'
+        '"draft":null}'
+    )
+    with pytest.raises(AppError) as exc_info:
+        parse_and_validate_envelope(
+            bad_quote,
+            requested_mode="research_analysis",
+            read_source_codes={"M01"},
+            read_source_slices={"M01": "Студент теряет форму при случайном клике."},
+            current_artifact_data={},
+        )
+    assert exc_info.value.code == "LLM_INVALID_JSON"
+
+    # В general-v2.txt зафиксированы расшифровка ИКР и запрет внутренних кодов/непрочитанных ссылок.
+    general_prompt = load_mode_prompt("general")
+    assert "Идеальный конечный результат" in general_prompt
+    assert "cited_source_ids" in general_prompt
+    assert "research_analysis" in general_prompt

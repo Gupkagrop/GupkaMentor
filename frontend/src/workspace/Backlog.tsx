@@ -1,6 +1,8 @@
 import { ApiError, errorMessage } from '../api/client'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { forwardRef, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import {
+  AGENT_BRIEF_CONFLICT_MESSAGE,
+  AGENT_BRIEF_CYCLE_STEPS,
   BACKLOG_EXECUTOR_LABELS,
   BACKLOG_PRIORITY_LABELS,
   BACKLOG_STATUS_LABELS,
@@ -9,7 +11,9 @@ import {
   MAX_BACKLOG_QUERY_LENGTH,
   buildAgentBrief,
   filterBacklogItems,
+  getAgentBriefAcceptanceState,
   reorderBacklogItems,
+  updateBacklogStatusFromBrief,
   type BacklogFilters,
 } from '../api/backlog'
 import type {
@@ -109,6 +113,226 @@ function parseStoryPoints(raw: string): { ok: true; value: number | null } | { o
   return { ok: true, value: num }
 }
 
+export interface AgentBriefModalContentProps {
+  item: BacklogItemOut
+  brief: AgentBriefOut | null
+  loading: boolean
+  loadError: string
+  checkedCriteria: readonly number[]
+  copied: boolean
+  updating: boolean
+  actionError: string
+  actionNotice: string
+  onToggleCriterion: (index: number) => void
+  onStatusChange: (status: 'in_progress' | 'done') => void
+  onCopy: (markdown: string) => void
+  onRetryLoad: () => void
+  onClose: () => void
+}
+
+/** Содержимое диалога «Задание для агента» (цикл внешнего выполнения и приёмка владельцем). */
+export const AgentBriefModalContent = forwardRef<HTMLButtonElement, AgentBriefModalContentProps>(
+  function AgentBriefModalContent(
+    {
+      item,
+      brief,
+      loading,
+      loadError,
+      checkedCriteria,
+      copied,
+      updating,
+      actionError,
+      actionNotice,
+      onToggleCriterion,
+      onStatusChange,
+      onCopy,
+      onRetryLoad,
+      onClose,
+    },
+    closeButtonRef,
+  ) {
+    const criteria = brief?.acceptance_criteria ?? item.acceptance_criteria
+    const validCheckedCount = checkedCriteria.filter(idx => idx >= 0 && idx < criteria.length).length
+    const acceptance = getAgentBriefAcceptanceState(item.status, criteria.length, validCheckedCount)
+    const cycleStepStates: Array<'done' | 'active' | 'pending'> = acceptance.isDone
+      ? ['done', 'done', 'done']
+      : validCheckedCount > 0 || (criteria.length === 0 && (item.status === 'in_progress' || copied))
+        ? ['done', 'done', 'active']
+        : item.status === 'in_progress' || copied
+          ? ['done', 'active', 'pending']
+          : ['active', 'pending', 'pending']
+
+    return (
+      <div className="backlog-modal">
+        <div className="backlog-modal-header backlog-modal-header--brief">
+          <div className="backlog-brief-heading">
+            <h2 id="backlog-brief-title">Задание для агента: {brief?.title ?? item.title}</h2>
+            <div className="backlog-brief-meta">
+              <span className={`backlog-pill backlog-pill--status-${item.status}`}>
+                {BACKLOG_STATUS_LABELS[item.status]}
+              </span>
+              <span className={`backlog-executor-badge backlog-executor-badge--${brief?.executor ?? item.executor}`}>
+                {BACKLOG_EXECUTOR_LABELS[brief?.executor ?? item.executor]}
+              </span>
+              <span className="backlog-brief-subtitle">Формат AgentBrief</span>
+            </div>
+          </div>
+          <IconButton
+            ref={closeButtonRef}
+            icon="close"
+            label="Закрыть «Задание для агента»"
+            disabled={updating}
+            onClick={onClose}
+          />
+        </div>
+
+        {loading ? (
+          <>
+            <div className="backlog-modal-scroll">
+              <p role="status">Загрузка задания…</p>
+            </div>
+            <div className="backlog-modal-actions">
+              <button type="button" className="backlog-ghost-btn" disabled={updating} onClick={onClose}>
+                Закрыть
+              </button>
+            </div>
+          </>
+        ) : loadError ? (
+          <>
+            <div className="backlog-modal-scroll">
+              <p className="field-error" role="alert">{loadError}</p>
+            </div>
+            <div className="backlog-modal-actions">
+              <button
+                type="button"
+                className="backlog-secondary-btn"
+                disabled={updating}
+                onClick={onRetryLoad}
+              >
+                Повторить
+              </button>
+              <button type="button" className="backlog-ghost-btn" disabled={updating} onClick={onClose}>
+                Закрыть
+              </button>
+            </div>
+          </>
+        ) : brief && (
+          <>
+            <div className="backlog-modal-scroll">
+              <section className="backlog-brief-cycle-box" aria-label="Порядок работы с внешним агентом">
+                <p className="backlog-brief-external-note">
+                  Внешний ИИ-агент запускается <strong>вне DreamForge</strong>: здесь вы копируете задание и фиксируете проверку результата.
+                </p>
+                <ol className="backlog-brief-cycle">
+                  {AGENT_BRIEF_CYCLE_STEPS.map((label, index) => (
+                    <li key={index} className="backlog-brief-step" data-step-state={cycleStepStates[index]}>
+                      <span className="backlog-brief-step-num" aria-hidden="true">{index + 1}</span>
+                      <span>{label}</span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+
+              <div className="backlog-brief-section">
+                <h3>Что сделать</h3>
+                <p>{brief.title}</p>
+              </div>
+
+              <div className="backlog-brief-section">
+                <h3>Критерии приёмки</h3>
+                {criteria.length > 0 ? (
+                  !acceptance.isDone || checkedCriteria.length > 0 ? (
+                    <ul className="backlog-brief-checklist">
+                      {criteria.map((criterion, index) => {
+                        const checked = checkedCriteria.includes(index)
+                        return (
+                          <li key={index}>
+                            <label className="backlog-brief-check">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                disabled={updating || acceptance.isDone}
+                                onChange={() => onToggleCriterion(index)}
+                              />
+                              <span>{criterion}</span>
+                            </label>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  ) : (
+                    <ul className="backlog-brief-list">
+                      {criteria.map((criterion, index) => (
+                        <li key={index}>{criterion}</li>
+                      ))}
+                    </ul>
+                  )
+                ) : (
+                  <p>Критерии приёмки пока не заданы.</p>
+                )}
+              </div>
+
+              <section className="backlog-brief-section backlog-brief-acceptance" aria-labelledby="backlog-brief-acceptance-title">
+                <h3 id="backlog-brief-acceptance-title">Приёмка результата владельцем</h3>
+                <p className="backlog-brief-acceptance-hint">{acceptance.hint}</p>
+                {actionNotice && (
+                  <p className="backlog-brief-notice" role="status">{actionNotice}</p>
+                )}
+                {actionError && (
+                  <p className="field-error backlog-form-error" role="alert">{actionError}</p>
+                )}
+                {!acceptance.isDone && (
+                  <div className="backlog-brief-acceptance-actions">
+                    {acceptance.canStartWork && (
+                      <button
+                        type="button"
+                        className="backlog-secondary-btn"
+                        disabled={updating}
+                        onClick={() => onStatusChange('in_progress')}
+                      >
+                        Перевести в работу
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="backlog-primary-btn"
+                      disabled={updating || !acceptance.canConfirmDone}
+                      onClick={() => onStatusChange('done')}
+                    >
+                      Критерии проверены — закрыть задачу
+                    </button>
+                  </div>
+                )}
+              </section>
+
+              <details className="backlog-brief-section backlog-brief-details">
+                <summary>Контекст и полный Markdown (формат AgentBrief)</summary>
+                <p>{brief.context_summary}</p>
+                <pre className="backlog-brief-markdown">{brief.brief_markdown}</pre>
+              </details>
+            </div>
+
+            <div className="backlog-modal-actions">
+              <button
+                type="button"
+                className="backlog-secondary-btn"
+                disabled={updating}
+                onClick={() => onCopy(brief.brief_markdown)}
+              >
+                <Icon name="proposal-copy" />
+                {copied ? 'Скопировано' : 'Копировать задание (Markdown)'}
+              </button>
+              <button type="button" className="backlog-ghost-btn" disabled={updating} onClick={onClose}>
+                Закрыть
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    )
+  },
+)
+
 export function Backlog({
   items,
   visibleItems,
@@ -168,7 +392,13 @@ export function Backlog({
   const [loadedBrief, setLoadedBrief] = useState<AgentBriefOut | null>(null)
   const [briefLoading, setBriefLoading] = useState(false)
   const [briefError, setBriefError] = useState('')
+  const [checkedCriteria, setCheckedCriteria] = useState<number[]>([])
+  const [briefUpdating, setBriefUpdating] = useState(false)
+  const [briefActionError, setBriefActionError] = useState('')
+  const [briefActionNotice, setBriefActionNotice] = useState('')
   const briefRequestIdRef = useRef(0)
+  const briefUpdateLock = useRef(false)
+  const briefPendingSyncRef = useRef(false)
   const [copiedBrief, setCopiedBrief] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -181,6 +411,7 @@ export function Backlog({
   const briefOpenerRef = useRef<HTMLElement | null>(null)
   const createBtnRef = useRef<HTMLButtonElement | null>(null)
   const lastSavedIdRef = useRef<string | null>(null)
+  const briefClosedItemIdRef = useRef<string | null>(null)
   const tableWrapRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -234,15 +465,38 @@ export function Backlog({
     if (briefItem !== null) {
       if (!dialog.open) {
         briefOpenerRef.current = captureOpener()
+        briefClosedItemIdRef.current = briefItem.id
         dialog.showModal()
         focusInsideDialog(dialog, briefCloseRef.current)
       }
     } else if (dialog.open) {
       dialog.close()
-      restoreOpenerFocus(briefOpenerRef.current, () => createBtnRef.current)
+      const closedId = briefClosedItemIdRef.current
+      restoreOpenerFocus(
+        briefOpenerRef.current,
+        () => (
+          closedId
+            ? document
+              .getElementById(`search-item-${closedId}`)
+              ?.querySelector<HTMLElement>('details.backlog-action-menu > summary')
+              ?? document.getElementById(`search-item-${closedId}`)
+            : null
+        ) ?? createBtnRef.current,
+      )
       briefOpenerRef.current = null
+      briefClosedItemIdRef.current = null
     }
   }, [briefItem])
+
+  useEffect(() => {
+    if (!briefPendingSyncRef.current || !briefItem) return
+    const latest = findCurrentItem(briefItem.id)
+    if (latest && latest.version > briefItem.version) {
+      setBriefItem(latest)
+      briefPendingSyncRef.current = false
+      refreshBriefFromServer(latest.id)
+    }
+  }, [briefItem, items, visibleItems])
 
   const hasActiveFilters = Boolean(
     filters.search.trim() || filters.item_type || filters.priority || filters.status || filters.executor,
@@ -251,9 +505,37 @@ export function Backlog({
 
   const memberNameById = new Map(members.map(member => [member.user_id, member.name]))
 
-  function closeRowMenu(element: HTMLElement | null) {
+  function closeRowMenu(element: HTMLElement | null): HTMLElement | null {
     const menu = element?.closest('details.backlog-action-menu')
-    if (menu instanceof HTMLDetailsElement) menu.open = false
+    if (!(menu instanceof HTMLDetailsElement)) return null
+    menu.open = false
+    return menu.querySelector('summary')
+  }
+
+  function handleRowMenuKeyDown(event: KeyboardEvent<HTMLDetailsElement>, itemId: string) {
+    const menu = event.currentTarget
+    if (!menu.open) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      if (confirmDeleteId === itemId) setConfirmDeleteId(null)
+      menu.open = false
+      menu.querySelector('summary')?.focus()
+      return
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    const buttons = Array.from(
+      menu.querySelectorAll<HTMLButtonElement>('.backlog-actions button:not([disabled])'),
+    )
+    if (!buttons.length) return
+    event.preventDefault()
+    const currentIndex = buttons.findIndex(btn => btn === event.target)
+    if (currentIndex < 0) {
+      (event.key === 'ArrowDown' ? buttons[0] : buttons[buttons.length - 1]).focus()
+      return
+    }
+    const delta = event.key === 'ArrowDown' ? 1 : -1
+    buttons[(currentIndex + delta + buttons.length) % buttons.length].focus()
   }
 
   function handleMenuToggle(currentMenu: HTMLDetailsElement, itemId: string) {
@@ -317,8 +599,13 @@ export function Backlog({
   }
 
   function openBrief(item: BacklogItemOut) {
+    const current = findCurrentItem(item.id) ?? item
     setCopiedBrief(false)
-    setBriefItem(item)
+    setCheckedCriteria([])
+    setBriefActionError('')
+    setBriefActionNotice('')
+    briefPendingSyncRef.current = false
+    setBriefItem(current)
     setBriefError('')
     setLoadedBrief(null)
     if (!onLoadAgentBrief) {
@@ -327,7 +614,7 @@ export function Backlog({
     }
     const requestId = ++briefRequestIdRef.current
     setBriefLoading(true)
-    void onLoadAgentBrief(item.id)
+    void onLoadAgentBrief(current.id)
       .then(brief => {
         if (mountedRef.current && briefRequestIdRef.current === requestId) {
           setLoadedBrief(brief)
@@ -335,7 +622,7 @@ export function Backlog({
       })
       .catch(err => {
         if (mountedRef.current && briefRequestIdRef.current === requestId) {
-          setBriefError(errorMessage(err, 'Не удалось загрузить AgentBrief.'))
+          setBriefError(errorMessage(err, 'Не удалось загрузить задание для агента.'))
         }
       })
       .finally(() => {
@@ -346,11 +633,84 @@ export function Backlog({
   }
 
   function closeBrief() {
+    if (briefUpdateLock.current) return
     briefRequestIdRef.current += 1
+    briefPendingSyncRef.current = false
     setBriefItem(null)
     setLoadedBrief(null)
     setBriefError('')
     setBriefLoading(false)
+    setCheckedCriteria([])
+    setBriefActionError('')
+    setBriefActionNotice('')
+  }
+
+  function toggleBriefCriterion(index: number) {
+    setBriefActionError('')
+    setBriefActionNotice('')
+    setCheckedCriteria(prev => (
+      prev.includes(index) ? prev.filter(entry => entry !== index) : [...prev, index]
+    ))
+  }
+
+  function refreshBriefFromServer(itemId: string) {
+    if (!onLoadAgentBrief) return
+    const requestId = ++briefRequestIdRef.current
+    void onLoadAgentBrief(itemId)
+      .then(brief => {
+        if (mountedRef.current && briefRequestIdRef.current === requestId) {
+          setLoadedBrief(brief)
+        }
+      })
+      .catch(() => undefined)
+  }
+
+  async function handleBriefStatusChange(nextStatus: 'in_progress' | 'done') {
+    if (!briefItem || briefUpdateLock.current) return
+    const current = findCurrentItem(briefItem.id)
+    if (!current) {
+      setBriefActionNotice('')
+      setBriefActionError('Задача была удалена другим пользователем.')
+      return
+    }
+    if (current.version !== briefItem.version) {
+      setBriefItem(current)
+      setBriefActionNotice('')
+      setBriefActionError(AGENT_BRIEF_CONFLICT_MESSAGE)
+      refreshBriefFromServer(current.id)
+      return
+    }
+    briefUpdateLock.current = true
+    setBriefUpdating(true)
+    setBriefActionError('')
+    setBriefActionNotice('')
+    try {
+      const result = await updateBacklogStatusFromBrief(current, nextStatus, onUpdate)
+      if (!mountedRef.current) return
+      if (result.ok) {
+        setBriefItem(result.item)
+        setBriefActionNotice(
+          nextStatus === 'done'
+            ? 'Выполнение подтверждено владельцем и сохранено в бэклоге.'
+            : 'Задача переведена в статус «В работе».',
+        )
+        refreshBriefFromServer(result.item.id)
+      } else {
+        setBriefActionError(result.message)
+        if (result.conflict) {
+          const latest = findCurrentItem(current.id)
+          if (latest && latest.version > current.version) {
+            setBriefItem(latest)
+            refreshBriefFromServer(latest.id)
+          } else {
+            briefPendingSyncRef.current = true
+          }
+        }
+      }
+    } finally {
+      briefUpdateLock.current = false
+      if (mountedRef.current) setBriefUpdating(false)
+    }
   }
 
   async function handleSaveForm(event: FormEvent) {
@@ -457,8 +817,9 @@ export function Backlog({
     }
   }
 
-  const activeBrief = briefItem
-    ? loadedBrief ?? (onLoadAgentBrief ? null : buildAgentBrief(briefItem, members))
+  const liveBriefItem = briefItem ? findCurrentItem(briefItem.id) ?? briefItem : null
+  const activeBrief = liveBriefItem
+    ? loadedBrief ?? (onLoadAgentBrief ? null : buildAgentBrief(liveBriefItem, members))
     : null
 
   return (
@@ -703,14 +1064,7 @@ export function Backlog({
                         <details
                           className="backlog-action-menu"
                           onToggle={event => handleMenuToggle(event.currentTarget, item.id)}
-                          onKeyDown={event => {
-                            if (event.key !== 'Escape' || !event.currentTarget.open) return
-                            event.preventDefault()
-                            event.stopPropagation()
-                            if (confirmDeleteId === item.id) setConfirmDeleteId(null)
-                            event.currentTarget.open = false
-                            event.currentTarget.querySelector('summary')?.focus()
-                          }}
+                          onKeyDown={event => handleRowMenuKeyDown(event, item.id)}
                         >
                           <summary aria-label={`Действия для «${item.title}»`}>
                             <span>Действия</span>
@@ -726,8 +1080,9 @@ export function Backlog({
                               title="Выше"
                               disabled={visibleIndex === 0}
                               onClick={event => {
-                                closeRowMenu(event.currentTarget)
+                                const summary = closeRowMenu(event.currentTarget)
                                 moveRelative(item.id, -1)
+                                summary?.focus()
                               }}
                             >
                               Поднять выше
@@ -739,8 +1094,9 @@ export function Backlog({
                               title="Ниже"
                               disabled={visibleIndex === filteredItems.length - 1}
                               onClick={event => {
-                                closeRowMenu(event.currentTarget)
+                                const summary = closeRowMenu(event.currentTarget)
                                 moveRelative(item.id, 1)
+                                summary?.focus()
                               }}
                             >
                               Опустить ниже
@@ -748,20 +1104,22 @@ export function Backlog({
                             <button
                               type="button"
                               className="backlog-action-btn backlog-action-btn--brief"
-                              aria-label={`AgentBrief для «${item.title}»`}
+                              aria-label={`Задание для агента для «${item.title}»`}
                               onClick={event => {
-                                closeRowMenu(event.currentTarget)
+                                const summary = closeRowMenu(event.currentTarget)
+                                summary?.focus()
                                 openBrief(item)
                               }}
                             >
-                              AgentBrief
+                              Задание для агента
                             </button>
                             <button
                               type="button"
                               className="backlog-action-btn"
                               aria-label={`Редактировать «${item.title}»`}
                               onClick={event => {
-                                closeRowMenu(event.currentTarget)
+                                const summary = closeRowMenu(event.currentTarget)
+                                summary?.focus()
                                 openEditModal(item)
                               }}
                             >
@@ -785,7 +1143,11 @@ export function Backlog({
                                   type="button"
                                   className="backlog-action-btn"
                                   disabled={deletingId !== null}
-                                  onClick={() => setConfirmDeleteId(null)}
+                                  onClick={event => {
+                                    const menu = event.currentTarget.closest('details.backlog-action-menu')
+                                    setConfirmDeleteId(null)
+                                    menu?.querySelector('summary')?.focus()
+                                  }}
                                 >
                                   Нет
                                 </button>
@@ -1060,103 +1422,34 @@ export function Backlog({
 
       <dialog
         ref={briefDialogRef}
-        className="backlog-dialog"
+        className="backlog-dialog backlog-dialog--brief"
         aria-labelledby="backlog-brief-title"
         onCancel={event => {
           event.preventDefault()
-          closeBrief()
+          if (!briefUpdating) closeBrief()
         }}
         onClick={event => {
-          if (event.target === event.currentTarget) closeBrief()
+          if (!briefUpdating && event.target === event.currentTarget) closeBrief()
         }}
       >
-        {briefItem && (
-          <div className="backlog-modal">
-            <div className="backlog-modal-header">
-              <h2 id="backlog-brief-title">AgentBrief: {activeBrief?.title ?? briefItem.title}</h2>
-              <div className="backlog-actions">
-                {activeBrief && (
-                  <span className={`backlog-executor-badge backlog-executor-badge--${activeBrief.executor}`}>
-                    {BACKLOG_EXECUTOR_LABELS[activeBrief.executor]}
-                  </span>
-                )}
-                <IconButton ref={briefCloseRef} icon="close" label="Закрыть AgentBrief" onClick={closeBrief} />
-              </div>
-            </div>
-
-            {briefLoading ? (
-              <>
-                <div className="backlog-modal-scroll">
-                  <p role="status">Загрузка брифа…</p>
-                </div>
-                <div className="backlog-modal-actions">
-                  <button type="button" className="backlog-ghost-btn" onClick={closeBrief}>
-                    Закрыть
-                  </button>
-                </div>
-              </>
-            ) : briefError ? (
-              <>
-                <div className="backlog-modal-scroll">
-                  <p className="field-error" role="alert">{briefError}</p>
-                </div>
-                <div className="backlog-modal-actions">
-                  <button
-                    type="button"
-                    className="backlog-secondary-btn"
-                    onClick={() => openBrief(briefItem)}
-                  >
-                    Повторить
-                  </button>
-                  <button type="button" className="backlog-ghost-btn" onClick={closeBrief}>
-                    Закрыть
-                  </button>
-                </div>
-              </>
-            ) : activeBrief && (
-              <>
-                <div className="backlog-modal-scroll">
-                  <div className="backlog-brief-section">
-                    <h3>Что сделать</h3>
-                    <p>{activeBrief.title}</p>
-                  </div>
-
-                  <div className="backlog-brief-section">
-                    <h3>Критерии приёмки</h3>
-                    {activeBrief.acceptance_criteria.length > 0 ? (
-                      <ul className="backlog-brief-list">
-                        {activeBrief.acceptance_criteria.map((criterion, index) => (
-                          <li key={index}>{criterion}</li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p>Критерии приёмки пока не заданы.</p>
-                    )}
-                  </div>
-
-                  <details className="backlog-brief-section backlog-brief-details">
-                    <summary>Контекст и полный Markdown</summary>
-                    <p>{activeBrief.context_summary}</p>
-                    <pre className="backlog-brief-markdown">{activeBrief.brief_markdown}</pre>
-                  </details>
-                </div>
-
-                <div className="backlog-modal-actions">
-                  <button
-                    type="button"
-                    className="backlog-secondary-btn"
-                    onClick={() => void handleCopyBrief(activeBrief.brief_markdown)}
-                  >
-                    <Icon name="proposal-copy" />
-                    {copiedBrief ? 'Скопировано' : 'Копировать Markdown'}
-                  </button>
-                  <button type="button" className="backlog-ghost-btn" onClick={closeBrief}>
-                    Закрыть
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
+        {liveBriefItem && (
+          <AgentBriefModalContent
+            ref={briefCloseRef}
+            item={liveBriefItem}
+            brief={activeBrief}
+            loading={briefLoading}
+            loadError={briefError}
+            checkedCriteria={checkedCriteria}
+            copied={copiedBrief}
+            updating={briefUpdating}
+            actionError={briefActionError}
+            actionNotice={briefActionNotice}
+            onToggleCriterion={toggleBriefCriterion}
+            onStatusChange={status => void handleBriefStatusChange(status)}
+            onCopy={markdown => void handleCopyBrief(markdown)}
+            onRetryLoad={() => openBrief(liveBriefItem)}
+            onClose={closeBrief}
+          />
         )}
       </dialog>
     </div>

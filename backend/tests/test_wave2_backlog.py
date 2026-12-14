@@ -528,6 +528,9 @@ async def test_backlog_agent_brief_and_member_removal(
         assert "Запустить пилот сканера CSV среди 50 студентов" in brief["brief_markdown"]
         assert "Спринт 1: Ядро импорта" in brief["brief_markdown"]
         assert item["title"] in brief["brief_markdown"]
+        assert "Передача внешнему агенту и приёмка" in brief["brief_markdown"]
+        assert "вне DreamForge" in brief["brief_markdown"]
+        assert "подтвердите статус задачи в бэклоге DreamForge" in brief["brief_markdown"]
 
     # Удаляем m1 (у него есть задача human_item) -> assignee_user_id сбрасывается,
     # version у human_item становится 2, version у agent_item остаётся 1, backlog_version 2 -> 3.
