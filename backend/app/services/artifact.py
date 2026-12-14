@@ -148,14 +148,16 @@ async def put_artifact(
         )
 
 
-def _clean_optional_text(value: Any) -> str | None:
+def clean_optional_text(value: Any) -> str | None:
+    """Обрезает строковое значение и возвращает None для пустых или нестроковых входов."""
     if not isinstance(value, str):
         return None
     cleaned = value.strip()
     return cleaned or None
 
 
-def _extract_cited_source_ids(draft_cited: Any, message_meta: Any) -> list[str]:
+def extract_cited_source_ids(draft_cited: Any, message_meta: Any) -> list[str]:
+    """Собирает уникальные коды источников материала из applied-черновика и meta сообщения."""
     candidates: list[Any] = []
     if isinstance(draft_cited, list):
         candidates.extend(draft_cited)
@@ -175,6 +177,10 @@ def _extract_cited_source_ids(draft_cited: Any, message_meta: Any) -> list[str]:
     return result
 
 
+_clean_optional_text = clean_optional_text
+_extract_cited_source_ids = extract_cited_source_ids
+
+
 def _version_info(
     row: ArtifactVersion,
     author_user_id: str | None,
@@ -186,12 +192,12 @@ def _version_info(
     return ArtifactVersionInfo(
         version=row.version_number,
         author_user_id=author_user_id,
-        author_name=_clean_optional_text(author_name),
+        author_name=clean_optional_text(author_name),
         source=row.source,
         created_at=row.created_at,
-        rationale=_clean_optional_text(row.rationale),
-        summary=_clean_optional_text(draft_summary),
-        cited_source_ids=_extract_cited_source_ids(draft_cited, message_meta),
+        rationale=clean_optional_text(row.rationale),
+        summary=clean_optional_text(draft_summary),
+        cited_source_ids=extract_cited_source_ids(draft_cited, message_meta),
     )
 
 

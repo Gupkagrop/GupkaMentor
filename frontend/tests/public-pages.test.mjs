@@ -392,3 +392,100 @@ test('deploy/Caddyfile отдаёт все SEO-файлы без ослабле�
     '<url><loc>https://df.urfu.ru/faq</loc></url>',
   )
 })
+
+test('LegalLinks группирует 4 правовых документа и FAQ в два сбалансированных ряда', async () => {
+  const { LegalLinks } = await vite.ssrLoadModule('/src/Legal.tsx')
+  const html = renderToStaticMarkup(createElement(LegalLinks, { active: 'faq' }))
+  assert.match(html, /<nav class="legal-links" aria-label="Правовые документы">/)
+  const rows = [...html.matchAll(/<div class="legal-links-row">([\s\S]*?)<\/div>/g)].map(m => m[1])
+  assert.equal(rows.length, 2)
+  assert.equal((rows[0].match(/<a /g) ?? []).length, 2)
+  assert.equal((rows[1].match(/<a /g) ?? []).length, 3)
+  assert.match(rows[1], /aria-current="page"[^>]*>FAQ</)
+})
+
+test('Registration показывает подсказку по допустимой почте и связывает её с полем email', async () => {
+  const { Registration, formatRegistrationEmailHint, formatRegistrationEmailPlaceholder } =
+    await vite.ssrLoadModule('/src/Registration.tsx')
+  const defaultHint = formatRegistrationEmailHint({})
+  assert.match(defaultHint, /университетская или личная почта/i)
+  const restrictedHint = formatRegistrationEmailHint({ VITE_ALLOWED_EMAIL_DOMAINS: 'urfu.ru, @urfu.me' })
+  assert.match(restrictedHint, /@urfu\.ru, @urfu\.me/)
+  assert.equal(formatRegistrationEmailPlaceholder({}), 'name@urfu.ru или личная почта')
+  assert.equal(formatRegistrationEmailPlaceholder({ VITE_ALLOWED_EMAIL_DOMAINS: '@urfu.ru, urfu.me' }), 'name@urfu.ru')
+
+  const regHtml = renderToStaticMarkup(createElement(Registration, { profile: null, onComplete: () => {} }))
+  assert.match(regHtml, /<input[^>]*aria-describedby="registration-email-hint"[^>]*id="email"/)
+  assert.match(regHtml, /<p class="field-hint" id="registration-email-hint">/)
+})
+
+test('PasswordReset показывает контакт организатора и экранирует кастомный контакт', async () => {
+  const { PasswordReset } = await vite.ssrLoadModule('/src/PasswordReset.tsx')
+  const html = renderToStaticMarkup(
+    createElement(PasswordReset, {
+      initialEmail: '',
+      operator: { name: 'УрФУ', contact: '<img src=x onerror=alert(1)>@curator' },
+      onBack: () => {},
+    }),
+  )
+  assert.ok(!html.includes('<img src=x'))
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;@curator'))
+  assert.match(html, /href="\/faq"[^>]*>Помощь с доступом/)
+})
+
+test('LegalPage добавляет оглавление с рабочими якорями для длинных документов и единый блок возврата', async () => {
+  const { LegalPage, legalDocuments } = await vite.ssrLoadModule('/src/Legal.tsx')
+
+  for (const doc of ['terms', 'privacy', 'consent']) {
+    const anonHtml = renderToStaticMarkup(createElement(LegalPage, { document: doc }))
+    assert.match(anonHtml, /<article id="document-top"/)
+    assert.match(anonHtml, /<nav class="legal-toc" aria-label="Содержание документа">/)
+    const tocTargets = [...anonHtml.matchAll(/class="legal-toc-list"[\s\S]*?<\/nav>/g)][0][0]
+      .match(/href="#([^"]+)"/g)
+      ?.map(item => item.slice(7, -1)) ?? []
+    assert.equal(tocTargets.length, legalDocuments[doc].sections.length)
+    for (const targetId of tocTargets) {
+      assert.ok(anonHtml.includes(`id="${targetId}"`), `${doc}: отсутствует секция id=${targetId}`)
+    }
+    for (const paragraph of legalDocuments[doc].paragraphs) {
+      assert.ok(anonHtml.includes(paragraph), `${doc}: изменился текст абзаца`)
+    }
+    assert.match(anonHtml, /href="\/login"[^>]*>Вернуться к входу/)
+    assert.match(anonHtml, /href="\/register"[^>]*>К регистрации/)
+    assert.match(anonHtml, /href="#document-top"[^>]*>Наверх/)
+
+    const authHtml = renderToStaticMarkup(
+      createElement(LegalPage, {
+        document: doc,
+        profile: {
+          id: 'u1',
+          name: 'Алиса',
+          email: 'a@urfu.ru',
+          created_at: '2026-12-14T00:00:00Z',
+        },
+      }),
+    )
+    assert.match(authHtml, /class="legal-return"[\s\S]*href="\/projects"[^>]*>К проектам/)
+    assert.ok(!authHtml.includes('Вернуться к входу'))
+  }
+
+  const cookiesHtml = renderToStaticMarkup(createElement(LegalPage, { document: 'cookies' }))
+  assert.ok(!cookiesHtml.includes('class="legal-toc"'))
+  assert.ok(!cookiesHtml.includes('href="#document-top"'))
+})
+
+test('Help выносит ключевые практические сценарии наверх, поддерживает клавиатурную навигацию и блок возврата', async () => {
+  const { Help, nextFaqSummaryIndex } = await vite.ssrLoadModule('/src/Help.tsx')
+  assert.equal(nextFaqSummaryIndex(0, 5, 'ArrowDown'), 1)
+  assert.equal(nextFaqSummaryIndex(4, 5, 'ArrowDown'), 0)
+  assert.equal(nextFaqSummaryIndex(0, 5, 'ArrowUp'), 4)
+  assert.equal(nextFaqSummaryIndex(3, 5, 'Home'), 0)
+  assert.equal(nextFaqSummaryIndex(1, 5, 'End'), 4)
+  assert.equal(nextFaqSummaryIndex(0, 5, 'Enter'), null)
+
+  const html = renderToStaticMarkup(createElement(Help))
+  const ids = [...html.matchAll(/<details[^>]*id="(faq-[^"]+)"/g)].map(m => m[1])
+  assert.deepEqual(ids, ['faq-team', 'faq-materials', 'faq-drafts', 'faq-access', 'faq-quotes'])
+  assert.match(html, /class="legal-return"[\s\S]*href="\/login"[^>]*>Вернуться к входу/)
+  assert.match(html, /href="\/register"[^>]*>К регистрации/)
+})

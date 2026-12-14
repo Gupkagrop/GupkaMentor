@@ -178,6 +178,7 @@ export function useWorkspaceTrainer(params: {
   )
   const persistedDialogIdsRef = useRef(new Set(initialDialogs.map(dialog => dialog.id)))
   const pendingNewDialogIdRef = useRef<string | null>(null)
+  const lastFailedDraftRef = useRef('')
   const [activeDialogs, setActiveDialogs] = useState<DialogSelection>(initialActiveDialogs)
   const [draft, setDraft] = useState(params.initialDraft ?? '')
   const [draftMode, setDraftMode] = useState(params.initialDraftMode ?? trainerMode)
@@ -280,6 +281,7 @@ export function useWorkspaceTrainer(params: {
         setPendingDialog(undefined)
       }
       pendingNewDialogIdRef.current = null
+      lastFailedDraftRef.current = ''
       setActiveDialogs(current => ({ ...current, [dialogScope]: id ?? null }))
       setDraft('')
       setMaterialIds([])
@@ -380,6 +382,7 @@ export function useWorkspaceTrainer(params: {
       setSendError(undefined)
       setChatStatusNotice('')
 
+      let resetFailedFirst = false
       try {
         const detail = await enqueue('send', () => pending.accepted
           ? trainerApi.getDialog(projectId, targetDialogId, controller.signal)
@@ -446,7 +449,12 @@ export function useWorkspaceTrainer(params: {
           setSendError({ mode: trainerMode, details: 'Предыдущий ход завершился ошибкой.' })
           return
         }
-        setDraft(previous => (previous === text ? '' : previous))
+        setDraft(previous =>
+          previous === text || (lastFailedDraftRef.current && previous.trim() === lastFailedDraftRef.current)
+            ? ''
+            : previous,
+        )
+        lastFailedDraftRef.current = ''
         setMaterialIds(previous =>
           previous.length === sentMaterialIds.length &&
           previous.every((code, index) => code === sentMaterialIds[index])
@@ -455,6 +463,10 @@ export function useWorkspaceTrainer(params: {
         )
       } catch (error) {
         if (controller.signal.aborted || seq !== sendSeqRef.current) return
+        lastFailedDraftRef.current = content
+        if (isFirst && error instanceof ApiError && error.status >= 400 && error.status < 600) {
+          resetFailedFirst = true
+        }
         setSendError({
           mode: trainerMode,
           details: error instanceof ApiError && error.code === 'LLM_CONTEXT_TOO_LARGE'
@@ -474,6 +486,12 @@ export function useWorkspaceTrainer(params: {
             }
             return { ...current, [targetDialogId]: { ...existing, messages: remaining } }
           })
+          if (resetFailedFirst) {
+            if (pendingNewDialogIdRef.current === targetDialogId) {
+              pendingNewDialogIdRef.current = null
+            }
+            pendingClientMessageIdRef.current.delete(key)
+          }
         }
         if (seq === sendSeqRef.current && sendAbortRef.current === controller) {
           sendingDialogRef.current = undefined
@@ -508,6 +526,7 @@ export function useWorkspaceTrainer(params: {
     async (dialogId: string): Promise<void> => {
       if (sendingDialogRef.current === dialogId) return
       const generation = invalidateDialog(dialogId)
+      let resetFailedFirst = false
       try {
         const fresh = await trainerApi.getDialog(projectId, dialogId, unmountAbortRef.current?.signal)
         if (!mountedRef.current || cacheGeneration.current.get(dialogId) !== generation) return
@@ -532,6 +551,7 @@ export function useWorkspaceTrainer(params: {
       setApplyingModules(new Set(moduleLocks.current))
       setDraftErrors(current => ({ ...current, [draftItem.id]: '' }))
 
+      let resetFailedFirst = false
       try {
         if (draftItem.target_kind === 'sprint') await flushSprints()
         else if (draftItem.target_kind === 'team_review') await flushReviews()
@@ -601,6 +621,7 @@ export function useWorkspaceTrainer(params: {
       setApplyingModules(new Set(moduleLocks.current))
       setDraftErrors(current => ({ ...current, [draftItem.id]: '' }))
 
+      let resetFailedFirst = false
       try {
         await trainerApi.dismissDraft(projectId, draftItem.id)
         invalidateDialog(dialogId)

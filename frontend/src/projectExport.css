@@ -89,9 +89,46 @@
     box-shadow: none;
     border: 0;
     overflow: visible;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    hyphens: auto;
   }
 
-  .project-export h1, .project-export h2, .project-export dt { break-after: avoid-page; }
+  .project-export h1, .project-export h2, .project-export dt {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .project-export p, .project-export dd, .project-export li {
+    orphans: 3;
+    widows: 3;
+  }
+
+  .export-section {
+    margin-top: 14pt;
+    padding-top: 10pt;
+    border-top: 1px solid #cbd5e1;
+  }
+
+  .export-section dl > div,
+  .export-section li,
+  .export-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .export-section dd,
+  .export-table th,
+  .export-table td {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    hyphens: auto;
+  }
+
+  .export-table th, .export-table td {
+    border-color: #475569;
+  }
+
   .project-export .export-layout { width: 100%; }
   .project-export table { width: 100%; table-layout: fixed; }
   .project-export thead { display: table-header-group; }

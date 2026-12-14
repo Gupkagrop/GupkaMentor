@@ -40,6 +40,7 @@ _EXPECTED_ENDPOINTS: set[tuple[str, str]] = {
     ("PATCH", "/api/v1/projects/{project_id}"),
     ("PUT", "/api/v1/projects/{project_id}/onboarding"),
     ("GET", "/api/v1/projects/{project_id}/overview"),
+    ("GET", "/api/v1/projects/{project_id}/recap"),
     ("GET", "/api/v1/projects/{project_id}/backlog"),
     ("POST", "/api/v1/projects/{project_id}/backlog"),
     ("POST", "/api/v1/projects/{project_id}/backlog/reorder"),
@@ -201,5 +202,5 @@ def test_openapi_matches_committed_snapshot(app: FastAPI) -> None:
         for method in methods
         if method.lower() in {"get", "post", "put", "patch", "delete"}
     }
-    assert len(actual_endpoints) == 72
+    assert len(actual_endpoints) == 73
     assert actual_endpoints == _EXPECTED_ENDPOINTS

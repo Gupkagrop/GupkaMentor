@@ -146,6 +146,48 @@ export interface ProjectOverviewOut {
   phases: OverviewPhaseOut[]
 }
 
+export type RecapActionKind = 'backlog' | 'retro_improvement'
+export type RecapTargetTool = 'backlog' | 'team_reviews'
+
+export interface RecapDecisionOut {
+  module: string
+  version: number
+  author_user_id: string
+  author_name: string | null
+  source: string
+  summary: string | null
+  rationale: string | null
+  cited_source_ids: string[]
+  created_at: string
+}
+
+export interface RecapActionItemOut {
+  kind: RecapActionKind
+  id: string
+  title: string
+  target_tool: RecapTargetTool
+  status: string
+  priority: string | null
+  due_date: string | null
+  review_id: string | null
+}
+
+export interface RecapFirstStepOut {
+  target_tool: RecapTargetTool
+  item_kind: RecapActionKind
+  item_id: string
+  item_title: string
+  label: string
+}
+
+export interface ProjectRecapOut {
+  project_id: string
+  has_personal_updates: boolean
+  recent_team_decisions: RecapDecisionOut[]
+  my_action_items: RecapActionItemOut[]
+  first_step: RecapFirstStepOut | null
+}
+
 // --- Members (5–7 человек) ---
 
 export type ProjectMemberRole = 'owner' | 'member'
@@ -648,11 +690,16 @@ export interface SprintDraftPatch {
 // --- Team Reviews (Daily / Demo / Retro) ---
 
 export type TeamReviewKind = 'daily' | 'demo' | 'retro'
+export type ImprovementStatus = 'open' | 'done'
 
 export interface ReviewImprovementItem {
   action: string
   owner_user_id?: string | null
   due_date?: string | null
+  status?: ImprovementStatus
+  outcome_note?: string | null
+  verified_in_review_id?: string | null
+  verified_at?: string | null
 }
 
 export interface TeamReviewItemsData {

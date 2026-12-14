@@ -447,6 +447,18 @@ async def build_agent_brief(
     if sprint_lines:
         md_sections.extend(["", "## Активный спринт", *sprint_lines])
 
+    md_sections.extend(
+        [
+            "",
+            "## Передача внешнему агенту и приёмка",
+            "- Внешний ИИ-агент запускается вне DreamForge; результат проверяет владелец задачи.",
+            (
+                "- После выполнения проверьте критерии приёмки и "
+                "подтвердите статус задачи в бэклоге DreamForge."
+            ),
+        ]
+    )
+
     summary_parts = [f"Проект «{project.title}»"]
     if project.description.strip():
         summary_parts.append(project.description.strip())

@@ -31,7 +31,11 @@ from app.schemas.sprint import (
     TeamAvailability,
     compute_sprint_capacity,
 )
-from app.schemas.team_review import TeamReviewDraftPatch
+from app.schemas.team_review import (
+    ReviewImprovementItem,
+    TeamReviewDraftPatch,
+    TeamReviewItemsData,
+)
 from app.services.artifact import persist_artifact_version
 from app.services.membership import get_accessible_project
 from app.services.team_review import to_team_review_out
@@ -719,6 +723,29 @@ async def _apply_team_review_draft(
     }
     await _ensure_project_members(session, project.id, owner_ids, field_label="owner_user_id")
 
+    verified_review_ids = {
+        item.verified_in_review_id
+        for item in patch.items.improvements
+        if item.verified_in_review_id is not None
+    }
+    if verified_review_ids:
+        known_reviews = set(
+            (
+                await session.scalars(
+                    select(TeamReview.id).where(
+                        TeamReview.project_id == project.id,
+                        TeamReview.id.in_(verified_review_ids),
+                    )
+                )
+            ).all()
+        )
+        if verified_review_ids - known_reviews:
+            raise AppError(
+                code="DRAFT_STALE",
+                message="Указанная в черновике встреча проверки не найдена в проекте",
+                status_code=409,
+            )
+
     if patch.sprint_id is not None:
         sprint_exists = await session.scalar(
             select(Sprint.id).where(Sprint.id == patch.sprint_id, Sprint.project_id == project.id)
@@ -749,6 +776,31 @@ async def _apply_team_review_draft(
                 message="Запись встречи команды была изменена или удалена",
                 status_code=409,
             )
+        existing_items = TeamReviewItemsData.model_validate(
+            (review.data_json or {}).get("items") or {}
+        )
+        prev_by_action: dict[str, list[ReviewImprovementItem]] = {}
+        for prev_imp in existing_items.improvements:
+            prev_by_action.setdefault(prev_imp.action.strip().casefold(), []).append(prev_imp)
+        for imp in patch.items.improvements:
+            bucket = prev_by_action.get(imp.action.strip().casefold())
+            if not bucket:
+                continue
+            prev_imp = bucket.pop(0)
+            if imp.owner_user_id is None and prev_imp.owner_user_id is not None:
+                imp.owner_user_id = prev_imp.owner_user_id
+            if imp.status == "open" and prev_imp.status == "done":
+                imp.status = prev_imp.status
+            if imp.outcome_note is None and prev_imp.outcome_note is not None:
+                imp.outcome_note = prev_imp.outcome_note
+            if imp.verified_in_review_id is None and prev_imp.verified_in_review_id is not None:
+                imp.verified_in_review_id = prev_imp.verified_in_review_id
+            if imp.verified_at is None and prev_imp.verified_at is not None:
+                imp.verified_at = prev_imp.verified_at
+        canonical_data = {
+            "summary": patch.summary,
+            "items": patch.items.model_dump(mode="json"),
+        }
         review.kind = patch.kind
         review.sprint_id = patch.sprint_id
         if patch.review_date is not None:

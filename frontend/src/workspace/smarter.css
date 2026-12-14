@@ -6,18 +6,18 @@
 .smarter-eval-badge {
   display: inline-flex;
   align-items: center;
-  height: 22px;
-  padding: 0 9px;
+  min-height: 22px;
+  padding: 2px 9px;
   border: 1px solid var(--border);
   border-radius: 9999px;
   background: var(--workspace-strip);
   color: var(--workspace-muted);
   font-size: 11.5px;
+  line-height: 16px;
   font-weight: 500;
-  white-space: nowrap;
 }
-.smarter-eval-badge[data-eval="draft"] { border-color: #fde68a; background: #fef3c7; color: #92400e; }
-.smarter-eval-badge[data-eval="ready"] { border-color: #bbf7d0; background: #dcfce7; color: #166534; }
+.smarter-eval-badge[data-eval="team-check"] { border-color: #c7d2fe; background: #eef2ff; color: var(--accent-hover); }
+.smarter-assessment { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 18px; }
 .smarter-progress { display: flex; flex: none; gap: 5px; }
 .smarter-progress span { height: 4px; flex: 1; border-radius: 2px; background: var(--border); transition: background-color var(--dur-fast) ease; }
 .smarter-progress [data-completed="true"] { background: var(--accent); }

@@ -26,28 +26,28 @@ export function Smarter({ value, onChange, error, onFieldFocus, decisionTrail }:
 }) {
   const states = smarterCriteria.map(({ id }) => criterionState(value.criteria[id]))
   const completed = states.filter(state => state !== 'empty').length
-  const allFilled = states.every(state => state === 'filled')
-  const evalStatus = completed === 0 ? 'empty' : allFilled ? 'ready' : 'draft'
-  const evalLabel =
-    evalStatus === 'empty'
-      ? 'Оценка: не начата'
-      : evalStatus === 'ready'
-        ? 'Оценка: готово к проверке тренером'
-        : 'Оценка: черновик — проверьте с тренером'
+  const incompleteCount = states.filter(state => state === 'incomplete').length
+  const qualityTone = completed === 0 ? 'empty' : 'team-check'
+  const qualityLabel =
+    completed === 0
+      ? 'Качество не оценено — заполните критерии (заполненность ≠ оценка)'
+      : 'Качество цели проверяет команда (заполненность ≠ оценка)'
 
   return (
     <div className="artifact smarter">
       <header className="smarter-header">
         <h1>SMARTER-цель проекта</h1>
         <div className="smarter-status-bar" aria-live="polite">
-          <span className="smarter-fill-count">{completed} из {smarterCriteria.length} заполнено</span>
-          <span className="smarter-eval-badge" data-eval={evalStatus}>{evalLabel}</span>
+          <span className="smarter-fill-count">Заполнено {completed} из {smarterCriteria.length} полей</span>
+          <span className="smarter-eval-badge" data-eval={qualityTone}>{qualityLabel}</span>
         </div>
       </header>
       <p className="smarter-assessment" role="status">{completed === 0
-        ? 'Критерии пока не заполнены. После заполнения обсудите их с тренером.'
-        : 'Заполнение показывает наличие текста. Оцените качество критериев вместе с тренером.'}</p>
-      <div className="smarter-progress" role="progressbar" aria-label="Заполненные критерии"
+        ? 'Поля пока пусты. Заполните критерии и обсудите их качество с командой и тренером.'
+        : incompleteCount > 0
+          ? `Шкала отражает только наличие текста (${incompleteCount} требуют конкретики). Качество цели команда проверяет с тренером.`
+          : 'Шкала отражает только наличие текста. Итоговое качество цели команда проверяет вместе с тренером.'}</p>
+      <div className="smarter-progress" role="progressbar" aria-label="Заполненность полей SMARTER"
         aria-valuemin={0} aria-valuemax={smarterCriteria.length} aria-valuenow={completed}>
         {smarterCriteria.map(({ id }, index) => {
           const state = states[index]
@@ -62,6 +62,8 @@ export function Smarter({ value, onChange, error, onFieldFocus, decisionTrail }:
           const hasText = state !== 'empty'
           return (
             <section key={id} data-state={state}
+              data-search-field={`smarter:${id}`}
+              tabIndex={-1}
               className={expanded ? 'smarter-criterion smarter-criterion--open' : 'smarter-criterion'}>
               <button type="button" className="smarter-criterion-toggle" id={`smarter-toggle-${id}`}
                 aria-expanded={expanded} aria-controls={`smarter-field-${id}`}

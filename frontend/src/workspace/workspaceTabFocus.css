@@ -1,6 +1,8 @@
+.workspace-tabs .workspace-tab--active,
 .workspace-tabs .workspace-tab:hover,
 .workspace-tabs .workspace-tab:focus-within {
   flex: 0 0 max-content;
   width: auto;
-  max-width: min(320px, 75%);
+  min-width: max-content;
+  max-width: min(360px, 100%);
 }
