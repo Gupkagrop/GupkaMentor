@@ -1027,7 +1027,9 @@ def test_run_quality_passport_mock_and_markdown_report(
     assert "1/1" in md_text
 
 
-def test_run_quality_passport_evaluators_detect_failures() -> None:
+def test_run_quality_passport_evaluators_detect_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Оценщики фиксируют недословную цитату, отсутствие оговорки, >1 вопрос и утечку цифр."""
     # P1: draft=None без вопроса не проходит.
     p1_no_question = SendMessageResponse.model_validate(
@@ -1165,8 +1167,20 @@ def test_run_quality_passport_evaluators_detect_failures() -> None:
     assert bare_eval.passed is False
     assert bare_eval.no_unsupported_claims is False
 
-    # resolve_build_sha помечает -dirty при нечистой рабочей копии.
-    assert passport_mod.resolve_build_sha().endswith("-dirty")
+    # resolve_build_sha различает чистую и нечистую рабочую копию.
+    def _fake_git_clean(cmd: list[str], **_kwargs: Any) -> Any:
+        stdout = "abc1234\n" if cmd[:2] == ["git", "rev-parse"] else ""
+        return passport_mod.subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(passport_mod.subprocess, "run", _fake_git_clean)
+    assert passport_mod.resolve_build_sha() == "abc1234"
+
+    def _fake_git_dirty(cmd: list[str], **_kwargs: Any) -> Any:
+        stdout = "abc1234\n" if cmd[:2] == ["git", "rev-parse"] else " M backend/app/main.py\n"
+        return passport_mod.subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(passport_mod.subprocess, "run", _fake_git_dirty)
+    assert passport_mod.resolve_build_sha() == "abc1234-dirty"
 
 
 async def test_run_quality_passport_applies_timeout_to_asgi_turn(
