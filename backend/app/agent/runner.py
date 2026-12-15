@@ -460,7 +460,7 @@ def _build_safe_repair_message(
         smarter_scope_hint = (
             "scope='field'"
             if active_field
-            else "scope='artifact' (заполнив подтверждённые поля SMARTER в patch)"
+            else "scope='full' (заполнив подтверждённые поля SMARTER в patch)"
         )
         smarter_hint = (
             " В режиме smarter: если пользователь уже указал конкретные числа, сроки, "

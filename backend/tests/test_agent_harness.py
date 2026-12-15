@@ -7389,3 +7389,9 @@ def test_smarter_draft_violation_without_active_field() -> None:
         draft=None,
     )
     assert _draft_violation(env_step1, req_vague, ctx, skip_required=False) is None
+
+    # 4. Промпт и подсказка Ступени 4 используют только валидный scope ("full"/"field").
+    from app.llm.prompts import _smarter_ladder_step_hint, load_mode_prompt
+
+    assert 'scope="artifact"' not in load_mode_prompt("smarter")
+    assert 'scope="artifact"' not in _smarter_ladder_step_hint(3)

@@ -358,7 +358,7 @@ def _smarter_ladder_step_hint(turns: int) -> str:
     return (
         "4 (четвёртая подряд попытка -> ОБЯЗАТЕЛЬНО верни непустой draft: "
         'при active_field != null используй scope="field" и target_field=active_field, '
-        'при active_field == null используй scope="artifact" с подтверждёнными полями '
+        'при active_field == null используй scope="full" с подтверждёнными полями '
         '(либо scope="field" с нужным ключом SMARTER); '
         "в reply явно напиши «вариант для обсуждения» для предложенных чисел/сроков "
         "и объясни способ проверки)"
