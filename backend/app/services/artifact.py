@@ -16,9 +16,31 @@ from app.schemas.artifact import (
     compute_artifact_status,
     validate_artifact_data,
 )
+from app.schemas.project import ArtifactSnapshot, compute_needs_review_map
 from app.services.membership import get_accessible_project
 from app.storage.database import begin_immediate
 from app.storage.models import AiDraft, Artifact, ArtifactVersion, Message, User, utc_now
+
+
+async def _compute_module_needs_review(
+    session: AsyncSession,
+    project_id: str,
+    module: ArtifactModule,
+) -> bool:
+    """Вычисляет серверный флаг needs_review для модуля по снимкам артефактов проекта."""
+    artifacts = (
+        await session.scalars(select(Artifact).where(Artifact.project_id == project_id))
+    ).all()
+    snapshots = [
+        ArtifactSnapshot(
+            module_type=item.module_type,
+            status=item.status,
+            version=item.current_version,
+            updated_at=item.updated_at,
+        )
+        for item in artifacts
+    ]
+    return bool(compute_needs_review_map(snapshots).get(module, False))
 
 
 async def get_artifact(
@@ -41,13 +63,16 @@ async def get_artifact(
             status="not_started",
             version=0,
             data={},
+            needs_review=False,
         )
+    needs_review = await _compute_module_needs_review(session, project_id, module)
     return ArtifactOut(
         id=artifact.id,
         module_type=module,
         status=artifact.status,
         version=artifact.current_version,
         data=copy.deepcopy(artifact.data_json),
+        needs_review=needs_review,
     )
 
 
@@ -139,12 +164,15 @@ async def put_artifact(
             draft_id=None,
         )
 
+        await session.flush()
+        needs_review = await _compute_module_needs_review(session, project_id, module)
         return ArtifactOut(
             id=artifact.id,
             module_type=module,
             status=artifact.status,
             version=artifact.current_version,
             data=validated_data,
+            needs_review=needs_review,
         )
 
 
@@ -318,10 +346,13 @@ async def restore_version(
             created_by=user_id,
             rationale=f"Восстановлена версия {version}",
         )
+        await session.flush()
+        needs_review = await _compute_module_needs_review(session, project_id, module)
         return ArtifactOut(
             id=artifact.id,
             module_type=module,
             status=artifact.status,
             version=artifact.current_version,
             data=data,
+            needs_review=needs_review,
         )

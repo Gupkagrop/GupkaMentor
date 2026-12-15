@@ -2070,12 +2070,18 @@ class MockLLMProvider:
                 if source_label
                 else "Подготовил "
             )
+            sample_caveat = (
+                " По одному интервью (ограниченная выборка) рано делать общие выводы — "
+                "для проверки стоит провести ещё несколько интервью."
+                if len(cited_ids) == 1 and cited_ids[0].startswith("R")
+                else ""
+            )
             return self._stop_response(
                 {
                     "mode": "research_analysis",
                     "reply": (
                         f"{reply_prefix}полный черновик синтеза исследования "
-                        f"в проекте «{project_title}»."
+                        f"в проекте «{project_title}».{sample_caveat}"
                     ),
                     "questions": [
                         "Применим эти выводы исследования или скорректируем формулировки?"

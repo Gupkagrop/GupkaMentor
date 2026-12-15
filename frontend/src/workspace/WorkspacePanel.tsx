@@ -231,6 +231,7 @@ function WorkspacePanelContent({ panel }: { panel: Panel }) {
       return (
         <Backlog
           items={state.backlog}
+          cycleTime={state.backlogCycleTime}
           visibleItems={state.filteredBacklogItems}
           filters={state.backlogFilters}
           onFiltersChange={actions.setBacklogFilters}
@@ -393,13 +394,18 @@ export function WorkspacePanel({ panel, other }: { panel: Panel; other: Panel | 
   return (
     <section
       className={state.draggedTab ? 'workspace-panel workspace-panel--drop' : 'workspace-panel'}
-      aria-label={panel.id === 'left' ? 'Первая панель' : 'Вторая панель'}
+      aria-label={panel.id === 'left' ? 'Левая панель' : 'Правая панель'}
       onPointerDown={() => actions.dispatchLayout({ type: 'focus', panel: panel.id })}
       onFocusCapture={() => actions.dispatchLayout({ type: 'focus', panel: panel.id })}
       onDragOver={actions.allowDrop}
       onDrop={event => actions.dropTab(event, panel.id)}
     >
       <div className="workspace-toolbar">
+        {other && (
+          <span className="workspace-panel-badge">
+            {panel.id === 'left' ? 'Левая панель' : 'Правая панель'}
+          </span>
+        )}
         <div className="workspace-tab-strip">
           <div className="workspace-tabs" role="tablist" aria-label="Вкладки панели">
             {panel.tabs.map(tool => (
@@ -535,30 +541,70 @@ export function WorkspacePanel({ panel, other }: { panel: Panel; other: Panel | 
             { label: 'Помощь', items: pickerToolIds.filter(tool => tool === 'trainer' || isTheoryTab(tool)) },
           ].map(group => <div key={group.label} role="group" aria-label={group.label}>
             <div className="workspace-menu-group-label" aria-hidden="true">{group.label}</div>
-            {group.items.map(tool => (
-            <button
-              key={tool}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                isTheoryTab(tool) ? actions.openTheory(panel.id) : actions.openTool(tool, panel.id)
-                requestAnimationFrame(() => {
-                  const tab = document.querySelector<HTMLElement>(
-                    isTheoryTab(tool) ? '[role="tab"][aria-selected="true"][id*="-theory-"]'
-                      : `[role="tab"][aria-selected="true"][id$="-${tool}"]`,
-                  )
-                  const focusTarget = tab ?? menuTrigger.current
-                  focusTarget?.focus()
-                })
-              }}
-            >
-              <span aria-hidden="true">
-                <Icon name={`picker-${isTheoryTab(tool) ? 'materials' : tool}`} />
-              </span>
-              {isTheoryTab(tool) ? 'Теория' : tools[tool].label}
-            </button>
-            ))}
+            {group.items.map(tool => {
+              const existingInOther = other
+                ? (isTheoryTab(tool)
+                    ? other.tabs.find(isTheoryTab)
+                    : other.tabs.includes(tool)
+                      ? tool
+                      : undefined)
+                : undefined
+              if (existingInOther) {
+                return (
+                  <div key={tool} className="workspace-menu-other-item" role="presentation">
+                    <div className="workspace-menu-other-info">
+                      <span className="workspace-menu-other-title">
+                        <span aria-hidden="true">
+                          <Icon name={`picker-${isTheoryTab(tool) ? 'materials' : tool}`} />
+                        </span>
+                        <span>{isTheoryTab(tool) ? 'Теория' : tools[tool].label}</span>
+                      </span>
+                      <span className="workspace-menu-other-note">
+                        {other?.id === 'left' ? 'Открыто в левой панели' : 'Открыто в правой панели'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      tabIndex={-1}
+                      className="workspace-menu-move-btn"
+                      aria-label={`Переместить «${isTheoryTab(tool) ? 'Теория' : tools[tool].label}» сюда`}
+                      onClick={() => {
+                        actions.dispatchLayout({ type: 'move', panel: panel.id, tool: existingInOther })
+                        actions.setMenu(null)
+                        requestAnimationFrame(() => document.getElementById(`tab-${panel.id}-${existingInOther}`)?.focus())
+                      }}
+                    >
+                      Переместить сюда
+                    </button>
+                  </div>
+                )
+              }
+              return (
+                <button
+                  key={tool}
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  onClick={() => {
+                    isTheoryTab(tool) ? actions.openTheory(panel.id) : actions.openTool(tool, panel.id)
+                    requestAnimationFrame(() => {
+                      const tab = document.querySelector<HTMLElement>(
+                        isTheoryTab(tool) ? '[role="tab"][aria-selected="true"][id*="-theory-"]'
+                          : `[role="tab"][aria-selected="true"][id$="-${tool}"]`,
+                      )
+                      const focusTarget = tab ?? menuTrigger.current
+                      focusTarget?.focus()
+                    })
+                  }}
+                >
+                  <span aria-hidden="true">
+                    <Icon name={`picker-${isTheoryTab(tool) ? 'materials' : tool}`} />
+                  </span>
+                  {isTheoryTab(tool) ? 'Теория' : tools[tool].label}
+                </button>
+              )
+            })}
           </div>)}
         </div>
       )}

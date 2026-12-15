@@ -264,6 +264,10 @@ test('TeamReviews SSR отображает открытые и проверен�
   assert.doesNotMatch(openHtml, /team-reviews-promises-box--done/)
   assert.match(openHtml, /<button[^>]*disabled=""[^>]*>Подтвердить выполнение<\/button>/)
 
+  const impIdx = openHtml.indexOf('Улучшения и договорённости')
+  const toggleIdx = openHtml.indexOf('Показать все секции встречи')
+  assert.ok(impIdx >= 0 && toggleIdx > impIdx, 'Для Retro блок «Улучшения и договорённости» должен идти выше переключателя секций')
+
   const retro1Verified = makeReview({
     ...retro1Open,
     version: 2,

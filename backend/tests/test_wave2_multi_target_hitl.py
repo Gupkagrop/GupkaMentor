@@ -1397,3 +1397,178 @@ async def test_all_10_modes_end_to_end_draft_and_apply(tmp_path: Path) -> None:
                 )
                 assert apply_resp.status_code == 200, (req_spec["mode"], apply_resp.text)
                 assert apply_resp.json()["draft_status"] == "applied"
+
+
+async def test_backlog_apply_preserves_result_url_and_cycle_timestamps_and_stale_details(
+    tmp_path: Path,
+) -> None:
+    """Apply бэклога сохраняет result_url/started_at/completed_at; 409 DRAFT_STALE имеет details."""
+    from datetime import UTC, datetime
+
+    from app.storage.database import begin_immediate
+    from app.storage.models import BacklogItem
+
+    app = create_app(settings=_make_settings(tmp_path))
+    async with app.router.lifespan_context(app):
+        asgi = ASGITransport(app=app)
+        async with AsyncClient(transport=asgi, base_url="http://test") as client:
+            token, _owner_id, pid, did = await _setup_owner_project_and_dialog(
+                client, email="draft-stale-details@example.com", module_type=None
+            )
+            hdrs = {"Authorization": f"Bearer {token}"}
+
+            # 1. Создаём задачу в in_progress с result_url.
+            created = await client.post(
+                f"/api/v1/projects/{pid}/backlog",
+                headers=hdrs,
+                json={
+                    "title": "Интеграция оплаты",
+                    "status": "in_progress",
+                    "result_url": "https://example.com/pr/7",
+                },
+            )
+            assert created.status_code == 201, created.text
+            item = created.json()
+            assert item["started_at"] is not None
+            old_started_at = datetime(2026, 12, 14, 9, 0, tzinfo=UTC)
+            async with begin_immediate(app.state.session_factory) as session:
+                row = await session.get(BacklogItem, item["id"])
+                assert row is not None
+                row.started_at = old_started_at
+
+            # 2. Черновик переводит существующую задачу в done и создаёт новую сразу в in_progress.
+            await _insert_pending_draft(
+                app.state.session_factory,
+                draft_id="d-bl-cycle-ok",
+                project_id=pid,
+                dialog_id=did,
+                mode="backlog",
+                artifact_type="backlog",
+                target_kind="backlog",
+                target_id=None,
+                base_revisions={"backlog_version": 1, "items": {item["id"]: 1}},
+                patch={
+                    "operation": "upsert_items",
+                    "base_item_versions": {item["id"]: 1},
+                    "items": [
+                        {
+                            "id": item["id"],
+                            "title": "Интеграция оплаты v2",
+                            "item_type": "story",
+                            "priority": "high",
+                            "status": "done",
+                        },
+                        {
+                            "id": None,
+                            "title": "Новая задача сразу в работе",
+                            "item_type": "task",
+                            "priority": "medium",
+                            "status": "in_progress",
+                        },
+                    ],
+                },
+            )
+            ap_bl = await client.post(
+                f"/api/v1/projects/{pid}/drafts/d-bl-cycle-ok/apply", headers=hdrs
+            )
+            assert ap_bl.status_code == 200, ap_bl.text
+            bl_items = {it["id"]: it for it in ap_bl.json()["updated_data"]["items"]}
+            updated_existing = bl_items[item["id"]]
+            assert updated_existing["result_url"] == "https://example.com/pr/7"
+            assert updated_existing["started_at"] == "2026-12-14T09:00:00Z"
+            assert updated_existing["completed_at"] is not None
+            new_id = ap_bl.json()["updated_data"]["created_ids"][0]
+            assert bl_items[new_id]["started_at"] is not None
+            assert bl_items[new_id]["completed_at"] is None
+
+            # 3. Детали 409 DRAFT_STALE для backlog, sprint, team_review и artifact.
+            await _insert_pending_draft(
+                app.state.session_factory,
+                draft_id="d-bl-stale-det",
+                project_id=pid,
+                dialog_id=did,
+                mode="backlog",
+                artifact_type="backlog",
+                target_kind="backlog",
+                target_id=None,
+                base_revisions={"backlog_version": 1, "items": {}},
+                patch={
+                    "operation": "upsert_items",
+                    "items": [{"title": "Устаревшая задача"}],
+                },
+            )
+            bl_stale = await client.post(
+                f"/api/v1/projects/{pid}/drafts/d-bl-stale-det/apply", headers=hdrs
+            )
+            assert bl_stale.status_code == 409
+            bl_err = ErrorResponse.model_validate(bl_stale.json()).error
+            assert bl_err.code == "DRAFT_STALE"
+            assert bl_err.details["base_revisions"] == {"backlog_version": 1, "items": {}}
+            assert bl_err.details["current_revisions"] == {"backlog_version": 2}
+
+            await _insert_pending_draft(
+                app.state.session_factory,
+                draft_id="d-sp-stale-det",
+                project_id=pid,
+                dialog_id=did,
+                mode="sprint",
+                artifact_type="sprint",
+                target_kind="sprint",
+                target_id="missing-sprint-id",
+                base_revisions={"sprint": 1, "backlog_version": 2},
+                patch={
+                    "sprint_title": "Устаревший спринт",
+                    "capacity_unit": "hours",
+                    "capacity_limit": 10.0,
+                },
+            )
+            sp_stale = await client.post(
+                f"/api/v1/projects/{pid}/drafts/d-sp-stale-det/apply", headers=hdrs
+            )
+            assert sp_stale.status_code == 409
+            sp_err = ErrorResponse.model_validate(sp_stale.json()).error
+            assert sp_err.code == "DRAFT_STALE"
+            assert sp_err.details["base_revisions"] == {"sprint": 1, "backlog_version": 2}
+            assert sp_err.details["current_revisions"] == {"backlog_version": 2, "sprint": None}
+
+            await _insert_pending_draft(
+                app.state.session_factory,
+                draft_id="d-tr-stale-det",
+                project_id=pid,
+                dialog_id=did,
+                mode="team_review",
+                artifact_type="team_review",
+                target_kind="team_review",
+                target_id="missing-review-id",
+                base_revisions={"team_review": 1},
+                patch={"kind": "retro", "summary": "Устаревшее ретро", "items": {}},
+            )
+            tr_stale = await client.post(
+                f"/api/v1/projects/{pid}/drafts/d-tr-stale-det/apply", headers=hdrs
+            )
+            assert tr_stale.status_code == 409
+            tr_err = ErrorResponse.model_validate(tr_stale.json()).error
+            assert tr_err.code == "DRAFT_STALE"
+            assert tr_err.details["base_revisions"] == {"team_review": 1}
+            assert tr_err.details["current_revisions"] == {"team_review": None}
+
+            await _insert_pending_draft(
+                app.state.session_factory,
+                draft_id="d-art-stale-det",
+                project_id=pid,
+                dialog_id=did,
+                mode="ikr",
+                artifact_type="ikr",
+                target_kind="artifact",
+                target_id=None,
+                base_revisions={"artifact": 3},
+                patch={"level_1_self_service": "Проверка"},
+            )
+            art_stale = await client.post(
+                f"/api/v1/projects/{pid}/drafts/d-art-stale-det/apply", headers=hdrs
+            )
+            assert art_stale.status_code == 409
+            art_err = ErrorResponse.model_validate(art_stale.json()).error
+            assert art_err.code == "DRAFT_STALE"
+            assert art_err.details["base_revisions"] == {"artifact": 3}
+            assert art_err.details["current_revisions"] == {"artifact": 0}

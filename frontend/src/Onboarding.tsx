@@ -126,7 +126,7 @@ export function Onboarding({
       <main className="onboarding-main" id="main-content" tabIndex={-1}>
         <div className="onboarding-layout">
           <div className="onboarding-progress" aria-label="Прогресс онбординга">
-            <p aria-live="polite">Шаг {stepIndex + 1} из {steps.length}</p>
+            <p className="onboarding-step-pill" aria-live="polite">Шаг {stepIndex + 1} из {steps.length}</p>
             <ol>
               {steps.map(({ label }, index) => (
                 <li
@@ -134,7 +134,7 @@ export function Onboarding({
                   aria-current={index === stepIndex ? 'step' : undefined}
                   className={index <= stepIndex ? 'onboarding-step-reached' : undefined}
                 >
-                  {label}
+                  {index + 1}. {label}
                 </li>
               ))}
             </ol>
@@ -147,7 +147,11 @@ export function Onboarding({
               <textarea
                 id="onboarding-answer"
                 aria-labelledby="onboarding-title"
-                aria-describedby={ideaError ? 'onboarding-description onboarding-error' : 'onboarding-description'}
+                aria-describedby={[
+                  'onboarding-description',
+                  stepIndex === 1 ? 'onboarding-team-note' : undefined,
+                  ideaError ? 'onboarding-error' : undefined,
+                ].filter(Boolean).join(' ')}
                 aria-invalid={ideaError}
                 disabled={saving}
                 maxLength={[2000, 500, 1000][stepIndex]}
@@ -160,6 +164,12 @@ export function Onboarding({
                   setAnswers(current => ({ ...current, [step.field]: value }))
                 }}
               />
+              {stepIndex === 1 && (
+                <p className="onboarding-team-note" id="onboarding-team-note" role="note">
+                  Текст о составе команды помогает ИИ-тренеру учитывать ваши роли, но сам по себе не добавляет участников в проект.
+                  Пригласить коллег можно сразу после создания проекта в разделе «Команда проекта» → «Участники».
+                </p>
+              )}
               {stepIndex === 0 && (
                 <label className="onboarding-checkbox">
                   <input

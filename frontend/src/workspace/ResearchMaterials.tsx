@@ -625,38 +625,41 @@ export function ResearchAnalysisView({
               const citedMaterials = materials.filter(item => finding.cited_source_ids.includes(item.code))
               return (
                 <div key={finding.id} className="research-finding-card">
-                  <div className="research-finding-row">
-                    <span className="research-finding-num" aria-hidden="true">{index + 1}</span>
-                    <textarea
-                      ref={element => {
-                        findingInputRefs.current[index] = element
-                      }}
-                      rows={2}
-                      maxLength={4000}
-                      className="artifact-textarea"
-                      aria-label={`Вывод ${index + 1}`}
-                      placeholder="Опишите вывод из интервью, опроса или заметок…"
-                      value={finding.text}
-                      onChange={event =>
-                        commit({
-                          ...analysis,
-                          findings: analysis.findings.map(item =>
-                            item.id === finding.id ? { ...item, text: event.target.value } : item,
-                          ),
-                        })
-                      }
-                    />
-                    <IconButton
-                      icon="research-remove"
-                      label={`Удалить вывод ${index + 1}`}
+                  <div className="research-finding-header">
+                    <span className="research-finding-num">Вывод {index + 1}</span>
+                    <button
+                      type="button"
+                      className="research-finding-delete"
+                      aria-label={`Удалить вывод ${index + 1}`}
                       onClick={() =>
                         commit({
                           ...analysis,
                           findings: analysis.findings.filter(item => item.id !== finding.id),
                         })
                       }
-                    />
+                    >
+                      Удалить
+                    </button>
                   </div>
+                  <textarea
+                    ref={element => {
+                      findingInputRefs.current[index] = element
+                    }}
+                    rows={3}
+                    maxLength={4000}
+                    className="artifact-textarea research-finding-textarea"
+                    aria-label={`Вывод ${index + 1}`}
+                    placeholder="Опишите вывод из интервью, опроса или заметок…"
+                    value={finding.text}
+                    onChange={event => {
+                      commit({
+                        ...analysis,
+                        findings: analysis.findings.map(item =>
+                          item.id === finding.id ? { ...item, text: event.target.value } : item,
+                        ),
+                      })
+                    }}
+                  />
                   <div className="research-citation-bar research-finding-sources">
                     <span>Источники:</span>
                     {allCodes.length === 0 ? (

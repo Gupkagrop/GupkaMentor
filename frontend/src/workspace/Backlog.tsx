@@ -9,15 +9,21 @@ import {
   BACKLOG_TYPE_LABELS,
   DEFAULT_BACKLOG_FILTERS,
   MAX_BACKLOG_QUERY_LENGTH,
+  MAX_BACKLOG_RESULT_URL,
   buildAgentBrief,
   filterBacklogItems,
+  formatBacklogCycleTime,
   getAgentBriefAcceptanceState,
   reorderBacklogItems,
+  resolveBriefStatusResultUrl,
+  safeExternalHttpUrl,
   updateBacklogStatusFromBrief,
+  validateResultUrl,
   type BacklogFilters,
 } from '../api/backlog'
 import type {
   AgentBriefOut,
+  BacklogCycleTimeOut,
   BacklogExecutor,
   BacklogItemOut,
   BacklogItemCreate,
@@ -51,6 +57,7 @@ interface BacklogFormState {
   executor_reason: string
   estimate_hours: string
   story_points: string
+  result_url: string
   acceptance_criteria: string[]
 }
 
@@ -67,6 +74,7 @@ function toFormState(item?: BacklogItemOut | null): BacklogFormState {
       executor_reason: '',
       estimate_hours: '',
       story_points: '',
+      result_url: '',
       acceptance_criteria: [''],
     }
   }
@@ -81,6 +89,7 @@ function toFormState(item?: BacklogItemOut | null): BacklogFormState {
     executor_reason: item.executor_reason,
     estimate_hours: item.estimate_hours !== null ? String(item.estimate_hours) : '',
     story_points: item.story_points !== null ? String(item.story_points) : '',
+    result_url: item.result_url ?? '',
     acceptance_criteria: item.acceptance_criteria.length > 0 ? [...item.acceptance_criteria] : [''],
   }
 }
@@ -123,6 +132,9 @@ export interface AgentBriefModalContentProps {
   updating: boolean
   actionError: string
   actionNotice: string
+  resultUrl?: string
+  onResultUrlChange?: (value: string) => void
+  onSaveResultUrl?: () => void
   onToggleCriterion: (index: number) => void
   onStatusChange: (status: 'in_progress' | 'done') => void
   onCopy: (markdown: string) => void
@@ -143,6 +155,9 @@ export const AgentBriefModalContent = forwardRef<HTMLButtonElement, AgentBriefMo
       updating,
       actionError,
       actionNotice,
+      resultUrl,
+      onResultUrlChange,
+      onSaveResultUrl,
       onToggleCriterion,
       onStatusChange,
       onCopy,
@@ -151,6 +166,7 @@ export const AgentBriefModalContent = forwardRef<HTMLButtonElement, AgentBriefMo
     },
     closeButtonRef,
   ) {
+    const savedResultUrl = safeExternalHttpUrl(item.result_url ?? brief?.result_url)
     const criteria = brief?.acceptance_criteria ?? item.acceptance_criteria
     const validCheckedCount = checkedCriteria.filter(idx => idx >= 0 && idx < criteria.length).length
     const acceptance = getAgentBriefAcceptanceState(item.status, criteria.length, validCheckedCount)
@@ -275,6 +291,44 @@ export const AgentBriefModalContent = forwardRef<HTMLButtonElement, AgentBriefMo
               <section className="backlog-brief-section backlog-brief-acceptance" aria-labelledby="backlog-brief-acceptance-title">
                 <h3 id="backlog-brief-acceptance-title">Приёмка результата владельцем</h3>
                 <p className="backlog-brief-acceptance-hint">{acceptance.hint}</p>
+                {savedResultUrl && (
+                  <p className="backlog-brief-saved-link">
+                    Сохранённый результат:{' '}
+                    <a
+                      href={savedResultUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="backlog-result-link"
+                    >
+                      {savedResultUrl} ↗
+                    </a>
+                  </p>
+                )}
+                {onResultUrlChange && (
+                  <div className="backlog-brief-result-field">
+                    <label className="backlog-field">
+                      Ссылка на результат (https://…)
+                      <input
+                        type="url"
+                        maxLength={MAX_BACKLOG_RESULT_URL}
+                        disabled={updating}
+                        placeholder="https://github.com/... или ссылка на PR/макет"
+                        value={resultUrl ?? ''}
+                        onChange={event => onResultUrlChange(event.target.value)}
+                      />
+                    </label>
+                    {onSaveResultUrl && (
+                      <button
+                        type="button"
+                        className="backlog-secondary-btn"
+                        disabled={updating || (resultUrl ?? '').trim() === (item.result_url ?? '').trim()}
+                        onClick={onSaveResultUrl}
+                      >
+                        Сохранить ссылку
+                      </button>
+                    )}
+                  </div>
+                )}
                 {actionNotice && (
                   <p className="backlog-brief-notice" role="status">{actionNotice}</p>
                 )}
@@ -335,6 +389,7 @@ export const AgentBriefModalContent = forwardRef<HTMLButtonElement, AgentBriefMo
 
 export function Backlog({
   items,
+  cycleTime,
   visibleItems,
   members,
   onCreate,
@@ -350,6 +405,7 @@ export function Backlog({
   error,
 }: {
   items: BacklogItemOut[]
+  cycleTime?: BacklogCycleTimeOut | null
   visibleItems?: BacklogItemOut[]
   members: ProjectMemberOut[]
   onCreate: (data: BacklogItemCreate) => Promise<BacklogItemOut>
@@ -396,6 +452,8 @@ export function Backlog({
   const [briefUpdating, setBriefUpdating] = useState(false)
   const [briefActionError, setBriefActionError] = useState('')
   const [briefActionNotice, setBriefActionNotice] = useState('')
+  const [briefResultUrl, setBriefResultUrl] = useState('')
+  const [briefResultUrlDirty, setBriefResultUrlDirty] = useState(false)
   const briefRequestIdRef = useRef(0)
   const briefUpdateLock = useRef(false)
   const briefPendingSyncRef = useRef(false)
@@ -493,10 +551,11 @@ export function Backlog({
     const latest = findCurrentItem(briefItem.id)
     if (latest && latest.version > briefItem.version) {
       setBriefItem(latest)
+      if (!briefResultUrlDirty) setBriefResultUrl(latest.result_url ?? '')
       briefPendingSyncRef.current = false
       refreshBriefFromServer(latest.id)
     }
-  }, [briefItem, items, visibleItems])
+  }, [briefItem, briefResultUrlDirty, items, visibleItems])
 
   const hasActiveFilters = Boolean(
     filters.search.trim() || filters.item_type || filters.priority || filters.status || filters.executor,
@@ -604,6 +663,8 @@ export function Backlog({
     setCheckedCriteria([])
     setBriefActionError('')
     setBriefActionNotice('')
+    setBriefResultUrl(current.result_url ?? '')
+    setBriefResultUrlDirty(false)
     briefPendingSyncRef.current = false
     setBriefItem(current)
     setBriefError('')
@@ -643,6 +704,8 @@ export function Backlog({
     setCheckedCriteria([])
     setBriefActionError('')
     setBriefActionNotice('')
+    setBriefResultUrl('')
+    setBriefResultUrlDirty(false)
   }
 
   function toggleBriefCriterion(index: number) {
@@ -675,20 +738,30 @@ export function Backlog({
     }
     if (current.version !== briefItem.version) {
       setBriefItem(current)
+      if (!briefResultUrlDirty) setBriefResultUrl(current.result_url ?? '')
       setBriefActionNotice('')
       setBriefActionError(AGENT_BRIEF_CONFLICT_MESSAGE)
       refreshBriefFromServer(current.id)
       return
     }
+    const urlResolved = resolveBriefStatusResultUrl(briefResultUrlDirty, briefResultUrl, current.result_url)
+    if (!urlResolved.ok) {
+      setBriefActionNotice('')
+      setBriefActionError(urlResolved.error)
+      return
+    }
+    const nextUrl = urlResolved.value
     briefUpdateLock.current = true
     setBriefUpdating(true)
     setBriefActionError('')
     setBriefActionNotice('')
     try {
-      const result = await updateBacklogStatusFromBrief(current, nextStatus, onUpdate)
+      const result = await updateBacklogStatusFromBrief(current, nextStatus, onUpdate, nextUrl)
       if (!mountedRef.current) return
       if (result.ok) {
         setBriefItem(result.item)
+        setBriefResultUrl(result.item.result_url ?? '')
+        setBriefResultUrlDirty(false)
         setBriefActionNotice(
           nextStatus === 'done'
             ? 'Выполнение подтверждено владельцем и сохранено в бэклоге.'
@@ -701,11 +774,70 @@ export function Backlog({
           const latest = findCurrentItem(current.id)
           if (latest && latest.version > current.version) {
             setBriefItem(latest)
+            if (!briefResultUrlDirty) setBriefResultUrl(latest.result_url ?? '')
             refreshBriefFromServer(latest.id)
           } else {
             briefPendingSyncRef.current = true
           }
         }
+      }
+    } finally {
+      briefUpdateLock.current = false
+      if (mountedRef.current) setBriefUpdating(false)
+    }
+  }
+
+  async function handleSaveBriefResultUrl() {
+    if (!briefItem || briefUpdateLock.current) return
+    const current = findCurrentItem(briefItem.id)
+    if (!current) {
+      setBriefActionNotice('')
+      setBriefActionError('Задача была удалена другим пользователем.')
+      return
+    }
+    const urlParsed = validateResultUrl(briefResultUrl)
+    if (!urlParsed.ok) {
+      setBriefActionNotice('')
+      setBriefActionError(urlParsed.error)
+      return
+    }
+    if (current.version !== briefItem.version) {
+      setBriefItem(current)
+      if (!briefResultUrlDirty) setBriefResultUrl(current.result_url ?? '')
+      setBriefActionNotice('')
+      setBriefActionError(AGENT_BRIEF_CONFLICT_MESSAGE)
+      refreshBriefFromServer(current.id)
+      return
+    }
+    briefUpdateLock.current = true
+    setBriefUpdating(true)
+    setBriefActionError('')
+    setBriefActionNotice('')
+    try {
+      const updated = await onUpdate(current.id, {
+        expected_version: current.version,
+        result_url: urlParsed.value,
+      })
+      if (!mountedRef.current) return
+      setBriefItem(updated)
+      setBriefResultUrl(updated.result_url ?? '')
+      setBriefResultUrlDirty(false)
+      setBriefActionNotice(urlParsed.value ? 'Ссылка на результат сохранена.' : 'Ссылка на результат очищена.')
+      refreshBriefFromServer(updated.id)
+    } catch (err) {
+      if (!mountedRef.current) return
+      if (err instanceof ApiError && err.code === 'BACKLOG_VERSION_CONFLICT') {
+        setBriefActionError(AGENT_BRIEF_CONFLICT_MESSAGE)
+        const latest = findCurrentItem(current.id)
+        if (latest && latest.version > current.version) {
+          setBriefItem(latest)
+          if (!briefResultUrlDirty) setBriefResultUrl(latest.result_url ?? '')
+          refreshBriefFromServer(latest.id)
+        } else {
+          briefPendingSyncRef.current = true
+        }
+      } else {
+        setBriefActionError(errorMessage(err, 'Не удалось сохранить ссылку на результат.'))
       }
     } finally {
       briefUpdateLock.current = false
@@ -733,6 +865,11 @@ export function Backlog({
     const spParsed = parseStoryPoints(form.story_points)
     if (!spParsed.ok) {
       setFormError(spParsed.error)
+      return
+    }
+    const resultUrlParsed = validateResultUrl(form.result_url)
+    if (!resultUrlParsed.ok) {
+      setFormError(resultUrlParsed.error)
       return
     }
     const cleanCriteria = form.acceptance_criteria.map(c => c.trim()).filter(Boolean)
@@ -764,6 +901,7 @@ export function Backlog({
         epic: form.epic.trim().slice(0, MAX_BACKLOG_EPIC), assignee_user_id: form.assignee_user_id || null,
         executor: form.executor, executor_reason: form.executor_reason.trim().slice(0, MAX_BACKLOG_REASON),
         estimate_hours: hoursParsed.value, story_points: spParsed.value, acceptance_criteria: cleanCriteria,
+        result_url: resultUrlParsed.value,
       }
       const saved = current
         ? await onUpdate(current.id, { ...payload, expected_version: current.version })
@@ -825,7 +963,10 @@ export function Backlog({
   return (
     <div className="artifact backlog">
       <header className="backlog-header">
-        <h1>Бэклог продукта</h1>
+        <div className="backlog-header-info">
+          <h1>Бэклог продукта</h1>
+          <p className="backlog-cycle-time">{formatBacklogCycleTime(cycleTime)}</p>
+        </div>
         <button ref={createBtnRef} type="button" className="backlog-primary-btn" onClick={openCreateModal}>
           + Новая задача
         </button>
@@ -977,6 +1118,7 @@ export function Backlog({
                     ? memberNameById.get(item.assignee_user_id) ?? 'Участник'
                     : 'Не назначен'
                   const targetFullIndex = items.findIndex(entry => entry.id === item.id)
+                  const safeRowResultUrl = safeExternalHttpUrl(item.result_url)
 
                   return (
                     <tr
@@ -1019,11 +1161,14 @@ export function Backlog({
                             <button
                               type="button"
                               className="backlog-title-btn"
-                              onClick={() => selectRow(selectedId === item.id ? null : item.id)}
+                              onClick={() => {
+                                selectRow(item.id)
+                                openEditModal(item)
+                              }}
                             >
                               {item.title}
                             </button>
-                            {(item.epic || item.estimate_hours !== null || item.story_points !== null) && (
+                            {(item.epic || item.estimate_hours !== null || item.story_points !== null || safeRowResultUrl) && (
                               <div className="backlog-meta-row">
                                 {item.epic && <span className="backlog-meta-chip">{item.epic}</span>}
                                 {item.estimate_hours !== null && (
@@ -1031,6 +1176,16 @@ export function Backlog({
                                 )}
                                 {item.story_points !== null && (
                                   <span className="backlog-meta-chip">{item.story_points} SP</span>
+                                )}
+                                {safeRowResultUrl && (
+                                  <a
+                                    href={safeRowResultUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="backlog-result-link"
+                                  >
+                                    Результат ↗
+                                  </a>
                                 )}
                               </div>
                             )}
@@ -1125,44 +1280,46 @@ export function Backlog({
                             >
                               Редактировать
                             </button>
-                            {confirmDeleteId === item.id ? (
-                              <>
+                            <div className="backlog-actions-danger-group">
+                              {confirmDeleteId === item.id ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="backlog-action-btn backlog-action-btn--danger"
+                                    aria-label={`Подтвердить удаление «${item.title}»`}
+                                    disabled={deletingId !== null}
+                                    onClick={event => {
+                                      closeRowMenu(event.currentTarget)
+                                      void handleDelete(item.id)
+                                    }}
+                                  >
+                                    Да
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="backlog-action-btn"
+                                    disabled={deletingId !== null}
+                                    onClick={event => {
+                                      const menu = event.currentTarget.closest('details.backlog-action-menu')
+                                      setConfirmDeleteId(null)
+                                      menu?.querySelector('summary')?.focus()
+                                    }}
+                                  >
+                                    Нет
+                                  </button>
+                                </>
+                              ) : (
                                 <button
                                   type="button"
                                   className="backlog-action-btn backlog-action-btn--danger"
-                                  aria-label={`Подтвердить удаление «${item.title}»`}
+                                  aria-label={`Удалить «${item.title}»`}
                                   disabled={deletingId !== null}
-                                  onClick={event => {
-                                    closeRowMenu(event.currentTarget)
-                                    void handleDelete(item.id)
-                                  }}
+                                  onClick={() => void handleDelete(item.id)}
                                 >
-                                  Да
+                                  Удалить
                                 </button>
-                                <button
-                                  type="button"
-                                  className="backlog-action-btn"
-                                  disabled={deletingId !== null}
-                                  onClick={event => {
-                                    const menu = event.currentTarget.closest('details.backlog-action-menu')
-                                    setConfirmDeleteId(null)
-                                    menu?.querySelector('summary')?.focus()
-                                  }}
-                                >
-                                  Нет
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                className="backlog-action-btn backlog-action-btn--danger"
-                                aria-label={`Удалить «${item.title}»`}
-                                disabled={deletingId !== null}
-                                onClick={() => void handleDelete(item.id)}
-                              >
-                                Удалить
-                              </button>
-                            )}
+                              )}
+                            </div>
                           </div>
                         </details>
                       </td>
@@ -1340,6 +1497,35 @@ export function Backlog({
                       />
                     </label>
 
+                    <div className="backlog-field backlog-field--full">
+                      <label className="backlog-field">
+                        Ссылка на результат (https://…)
+                        <input
+                          type="url"
+                          maxLength={MAX_BACKLOG_RESULT_URL}
+                          placeholder="https://github.com/... или ссылка на PR/макет"
+                          value={form.result_url}
+                          onChange={event => {
+                            setFormError('')
+                            setForm(prev => ({ ...prev, result_url: event.target.value }))
+                          }}
+                        />
+                      </label>
+                      {(() => {
+                        const safeFormResultUrl = safeExternalHttpUrl(form.result_url)
+                        return safeFormResultUrl ? (
+                          <a
+                            href={safeFormResultUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="backlog-result-link"
+                          >
+                            Открыть ссылку ↗
+                          </a>
+                        ) : null
+                      })()}
+                    </div>
+
                     <label className="backlog-field backlog-field--full">
                       Обоснование выбора исполнителя
                       <textarea
@@ -1444,6 +1630,14 @@ export function Backlog({
             updating={briefUpdating}
             actionError={briefActionError}
             actionNotice={briefActionNotice}
+            resultUrl={briefResultUrl}
+            onResultUrlChange={value => {
+              setBriefActionError('')
+              setBriefActionNotice('')
+              setBriefResultUrl(value)
+              setBriefResultUrlDirty(true)
+            }}
+            onSaveResultUrl={() => void handleSaveBriefResultUrl()}
             onToggleCriterion={toggleBriefCriterion}
             onStatusChange={status => void handleBriefStatusChange(status)}
             onCopy={markdown => void handleCopyBrief(markdown)}

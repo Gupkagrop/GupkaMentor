@@ -12,6 +12,7 @@ export interface DecisionCardExportInput {
   version: ArtifactVersionDetail
   previousVersion?: ArtifactVersionDetail | null
   includeAuthorName?: boolean
+  includeHandoffExercise?: boolean
   needsReview?: boolean
   reviewTrigger?: string | null
 }
@@ -300,7 +301,8 @@ function buildPendingChecks(
 
 /**
  * Формирует приватную Markdown-карточку подтверждённой версии решения («Память решений»)
- * строго из 5 смысловых секций без email, токенов и сырых текстов интервью.
+ * из 5 смысловых секций (и опционального 6-го блока упражнения «Передай решение»)
+ * без email, токенов и сырых текстов интервью.
  */
 export function buildDecisionCardMarkdown(input: DecisionCardExportInput): string {
   const {
@@ -310,6 +312,7 @@ export function buildDecisionCardMarkdown(input: DecisionCardExportInput): strin
     version,
     previousVersion = null,
     includeAuthorName = false,
+    includeHandoffExercise = false,
     needsReview = false,
     reviewTrigger = null,
   } = input
@@ -394,6 +397,16 @@ export function buildDecisionCardMarkdown(input: DecisionCardExportInput): strin
   // 5. Что ещё требует проверки
   const section5Lines = buildPendingChecks(module, version.data, needsReview, reviewTrigger)
 
+  // 6. Бонус «Передай решение» (по явному флагу)
+  const section6Lines = includeHandoffExercise
+    ? [
+        '',
+        '## 6. Упражнение «Передай решение» (для напарника)',
+        '- [ ] **Что меняется в продукте после этого решения?** Опишите своими словами в 1–2 предложениях.',
+        '- [ ] **Какое новое свидетельство из интервью или метрик заставило бы пересмотреть это решение?**',
+      ]
+    : []
+
   return [
     `# Карточка решения: ${resolvedModuleLabel} (v${version.version})`,
     '',
@@ -413,6 +426,7 @@ export function buildDecisionCardMarkdown(input: DecisionCardExportInput): strin
     '',
     '## 5. Что ещё требует проверки',
     ...section5Lines,
+    ...section6Lines,
     '',
   ].join('\n')
 }

@@ -1217,6 +1217,12 @@ def test_live_gigachat_prompt_and_envelope_ratchet() -> None:
     assert "current_artifact" in ra_prompt
     assert "уже сохран" in ra_prompt
     assert "get_materials" in ra_prompt
+    assert "ограниченность выборки" in ra_prompt
+    ra_example = json.loads(ra_prompt.splitlines()[-1])
+    assert "предварительн" in ra_example["reply"].lower()
+    assert "дополнительные интервью" in ra_example["reply"].lower()
+    assert "предварительн" in ra_example["draft"]["patch"]["summary"].lower()
+    assert "дополнительные интервью" in ra_example["draft"]["patch"]["summary"].lower()
 
     canvas_prompt = load_mode_prompt("canvas")
     assert 'artifact_type="canvas"' in canvas_prompt

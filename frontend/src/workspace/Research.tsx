@@ -33,6 +33,30 @@ export function resolveResearchNextStep(
   }
 }
 
+/** Считает сводку свёрнутых секций плана исследования и признак незаполненных полей, блокирующих «Готово». */
+export function summarizeResearchCollapsedSections(plan: ResearchPlan) {
+  const hypothesesCount = plan.hypotheses.length
+  const hasBlankHypothesisStub = plan.hypotheses.some(
+    item => !item.text.trim() && !item.method.trim() && !item.criterion.trim(),
+  )
+  const methodsCount = (plan.methods ?? []).filter(item => item.trim().length > 0).length
+  const tasksCount = plan.tasks.filter(
+    task => task.text.trim() || task.deadline.trim() || task.owner.trim(),
+  ).length
+  const hasOutcomes = plan.outcomes.trim().length > 0
+  const extraNeedsFill = tasksCount === 0 || !hasOutcomes
+  const extraSummary = `методов: ${methodsCount} · задач: ${tasksCount} · результаты: ${hasOutcomes ? 'есть' : 'нет'}`
+  return {
+    hypothesesCount,
+    hasBlankHypothesisStub,
+    methodsCount,
+    tasksCount,
+    hasOutcomes,
+    extraNeedsFill,
+    extraSummary,
+  }
+}
+
 function addItem() {
   return { id: crypto.randomUUID(), text: '' }
 }
@@ -133,13 +157,7 @@ export function Research({
   const planStatus = formatArtifactSaveStatus(saveStatus, error)
   const analysisStatus = formatArtifactSaveStatus(analysisSaveStatus, analysisError)
   const nextStep = resolveResearchNextStep(plan, materials.length)
-  const extraCountText = [
-    plan.methods?.length ? `методов: ${plan.methods.length}` : '',
-    plan.tasks.length ? `задач: ${plan.tasks.length}` : '',
-    plan.outcomes.trim() ? 'ожидаемые результаты заполнены' : '',
-  ]
-    .filter(Boolean)
-    .join(', ')
+  const collapsed = summarizeResearchCollapsedSections(plan)
   function changeTab(tab: ResearchSubtab) {
     if (tab !== activeTab) onTabChange?.(tab)
   }
@@ -273,7 +291,10 @@ export function Research({
             <path d="M4 6L8 10L12 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <span>Гипотезы <small>необязательно</small></span>
-          <span className="research-collapsible-count">{plan.hypotheses.length}</span>
+          {collapsed.hasBlankHypothesisStub && (
+            <span className="research-collapsible-required">нужно заполнить</span>
+          )}
+          <span className="research-collapsible-count">{collapsed.hypothesesCount}</span>
         </summary>
         <section className="research-section" data-search-field="research_plan:hypotheses" tabIndex={-1}>
           <header>
@@ -336,7 +357,10 @@ export function Research({
             <path d="M4 6L8 10L12 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <span>Методы, план проведения и ожидаемые результаты</span>
-          {extraCountText && <span className="research-collapsible-meta">{extraCountText}</span>}
+          {collapsed.extraNeedsFill && (
+            <span className="research-collapsible-required">нужно заполнить</span>
+          )}
+          <span className="research-collapsible-meta">{collapsed.extraSummary}</span>
         </summary>
       <ResearchList title="Методы исследования" label="Метод"
         searchField="research_plan:methods"

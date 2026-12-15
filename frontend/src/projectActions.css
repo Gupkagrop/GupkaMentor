@@ -220,6 +220,17 @@
   line-height: 19px;
 }
 
+.onboarding-team-note {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #f8fafc;
+  color: #334155;
+  font-size: 13px;
+  line-height: 19px;
+}
+
 .onboarding-finish-card {
   display: grid;
   gap: 8px;

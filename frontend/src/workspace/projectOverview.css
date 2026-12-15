@@ -143,11 +143,12 @@
   width: 100%;
 }
 
-.overview-team-strip--review .overview-team-info {
+.overview-team-strip--review .overview-team-info,
+.overview-readiness-info {
   flex: 1 1 220px;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 6px;
 }
 
 .overview-readiness-meta {
@@ -155,7 +156,54 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 8px;
+}
+
+.overview-team-strip--review .overview-readiness-meta {
   color: #78350f;
+}
+
+.overview-readiness-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-readiness-metric {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-readiness-label {
+  color: #475569;
+  font-weight: 500;
+}
+
+.overview-readiness-fresh {
+  color: #047857;
+  font-weight: 600;
+}
+
+.overview-readiness-stale {
+  color: #92400e;
+  font-weight: 600;
+}
+
+.overview-readiness-cycle {
+  color: #475569;
+  font-size: 12px;
+  line-height: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-readiness-note {
+  color: #475569;
+  font-size: 12px;
+  line-height: 17px;
 }
 
 .overview-review-reason {
@@ -456,7 +504,8 @@
   .overview-recommendation, .overview-team-strip, .overview-recap { padding: 11px 12px; gap: 10px; }
   .overview-header { padding: 0 0 12px; gap: 10px; }
   .overview-header button,
-  .overview-team-strip button,
+  .overview-team-strip > button,
+  .overview-review-action,
   .overview-recap-cta,
   .overview-recommendation .primary-button {
     width: 100%;

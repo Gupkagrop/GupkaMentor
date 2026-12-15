@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { cloneElement, isValidElement, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { formatBacklogCycleTime } from '../api/backlog'
 import { MAX_PROJECT_MEMBERS, RECOMMENDED_TEAM_MIN } from '../api/members'
 import {
   getOverviewModuleDisplay,
@@ -106,8 +107,16 @@ export function ProjectOverview({
   const stepCopy = getRecommendedStepCopy(overview)
   const modules = overview.phases.flatMap(phase => phase.modules)
   const completed = overview.phases.reduce((count, phase) => count + phase.done, 0)
+  const needsReviewCount = modules.filter(mod => mod.needs_review).length
+  const cycleTimeText = formatBacklogCycleTime(overview.cycle_time)
   const reviewAlert = getOverviewReviewAlert(overview)
   const reviewToolId = reviewAlert?.toolId ?? null
+  const resolvedImpactMap =
+    reviewAlert && impactMap
+      ? isValidElement<{ onOpenAnalysis?: () => void }>(impactMap) && onOpenModule
+        ? cloneElement(impactMap, { onOpenAnalysis: () => onOpenModule('research_analysis') })
+        : impactMap
+      : null
 
   function handleOpenRecapModule(moduleKey: string) {
     if (onOpenModule) {
@@ -274,21 +283,27 @@ export function ProjectOverview({
         aria-label="Готовность проекта"
       >
         <div className="overview-review-top">
-          <div className="overview-team-info">
-            {reviewAlert ? (
-              <>
-                <div className="overview-readiness-meta">
-                  <strong>Готовность проекта</strong>
-                  <span>Заполнено {completed} из {modules.length} разделов.</span>
-                </div>
-                <p className="overview-review-reason">{reviewAlert.reason}</p>
-              </>
-            ) : (
-              <>
-                <strong>Готовность проекта</strong>
+          <div className="overview-team-info overview-readiness-info">
+            <div className="overview-readiness-meta">
+              <strong>Готовность проекта</strong>
+            </div>
+            <div className="overview-readiness-metrics">
+              <span className="overview-readiness-metric">
+                <span className="overview-readiness-label">Заполненность:</span>
                 <span>Заполнено {completed} из {modules.length} разделов.</span>
-                <span>Качество заполненных разделов проверяет команда.</span>
-              </>
+              </span>
+              <span className="overview-readiness-metric">
+                <span className="overview-readiness-label">Актуальность:</span>
+                <span className={needsReviewCount > 0 ? 'overview-readiness-stale' : 'overview-readiness-fresh'}>
+                  {needsReviewCount > 0 ? `Требуют пересмотра: ${needsReviewCount}` : 'Все разделы актуальны'}
+                </span>
+              </span>
+              <span className="overview-readiness-cycle">{cycleTimeText}</span>
+            </div>
+            {reviewAlert ? (
+              <p className="overview-review-reason">{reviewAlert.reason}</p>
+            ) : (
+              <span className="overview-readiness-note">Качество заполненных разделов проверяет команда.</span>
             )}
           </div>
           {reviewAlert && reviewToolId ? (
@@ -301,7 +316,7 @@ export function ProjectOverview({
             </button>
           ) : null}
         </div>
-        {reviewAlert ? impactMap : null}
+        {resolvedImpactMap}
       </section>
       <section className="overview-team-strip" aria-label="Команда проекта">
         <div className="overview-team-info">

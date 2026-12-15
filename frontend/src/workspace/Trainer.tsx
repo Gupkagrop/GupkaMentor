@@ -21,6 +21,7 @@ import type {
   MaterialOut,
 } from '../api/types'
 import { PrimaryButton } from '../ui'
+import { formatStaleRevisions, type StaleDraftInfo } from './hooks/useWorkspaceTrainer'
 import { Icon, IconButton } from './Icon'
 import { renderTrainerMarkdown } from './trainerMarkdown'
 import './trainer.css'
@@ -59,6 +60,7 @@ type TrainerProps = {
   materials: MaterialOut[]
   materialIds: string[]
   draftErrors: Record<string, string>
+  staleDrafts?: Record<string, StaleDraftInfo>
   draftOperations: ReadonlyMap<string, DraftOperation>
   busy: boolean
   statusNotice?: string
@@ -74,10 +76,11 @@ type TrainerProps = {
   onSend: (text: string, topic?: PromptId, quickReplySourceIds?: string[], useOriginalSources?: boolean) => void
   onApplyDraft: (dialogId: string, draft: DraftOut, rationale?: string) => Promise<void>
   onDismissDraft: (dialogId: string, draft: DraftOut) => Promise<void>
+  onRebuildDraft?: (draft: DraftOut) => Promise<void> | void
   onManualFinding: () => void
 }
 
-const PATCH_FIELD_LABELS: Record<string, string> = {
+export const PATCH_FIELD_LABELS: Record<string, string> = {
   level_1_self_service: 'Уровень 1 (система сама решает задачу)',
   level_2_no_system: 'Уровень 2 (результат без системы)',
   level_3_no_need: 'Уровень 3 (функция не нужна)',
@@ -116,6 +119,37 @@ function reviewTargetLabel(id: string | null | undefined, reviews: TeamReviewOut
   if (!id) return 'Новая встреча'
   const review = reviews.find(item => item.id === id)
   return review ? `Изменение встречи · ${TEAM_REVIEW_KIND_LABELS[review.kind]} · ${review.review_date}` : 'Изменение существующей встречи'
+}
+
+/** Возвращает точное описание раздела и поля назначения черновика до подтверждения. */
+export function resolveDraftDestination(draft: DraftOut, reviews: TeamReviewOut[]): string {
+  const sectionLabel = ARTIFACT_TYPE_LABELS[draft.artifact_type]
+  if (draft.target_kind === 'backlog') {
+    return 'Бэклог · список задач'
+  }
+  if (draft.target_kind === 'sprint') {
+    const rawPatch = (draft.patch ?? {}) as Record<string, unknown>
+    const patchTitle = typeof rawPatch.sprint_title === 'string'
+      ? rawPatch.sprint_title.trim()
+      : ''
+    return patchTitle ? `Спринт · ${patchTitle}` : (draft.target_label?.trim() || sectionLabel)
+  }
+  if (draft.target_kind === 'team_review') {
+    return `Встреча · ${reviewTargetLabel(draft.target_id, reviews)}`
+  }
+  const patchKeys = Object.entries(draft.patch ?? {})
+    .filter(([, value]) => value !== undefined && value !== null)
+    .map(([key]) => PATCH_FIELD_LABELS[key] ?? key)
+  if (patchKeys.length > 0) {
+    const visible = patchKeys.slice(0, 3).join(', ')
+    const extra = patchKeys.length > 3 ? ` и ещё ${patchKeys.length - 3}` : ''
+    return `${sectionLabel} · ${visible}${extra}`
+  }
+  if (draft.target_field) {
+    return `${sectionLabel} · ${PATCH_FIELD_LABELS[draft.target_field] ?? draft.target_field}`
+  }
+  const extraLabel = draft.target_label?.trim()
+  return extraLabel && extraLabel !== sectionLabel ? `${sectionLabel} · ${extraLabel}` : sectionLabel
 }
 
 export function quickReplySourceIds(
@@ -298,9 +332,12 @@ function ProposalCard({
   operation,
   appliedRationale,
   error,
+  staleInfo,
+  busy,
   reviews,
   onApply,
   onDismiss,
+  onRebuild,
 }: {
   dialogId: string
   draft: DraftOut
@@ -308,15 +345,21 @@ function ProposalCard({
   operation?: DraftOperation
   appliedRationale?: string | null
   error?: string
+  staleInfo?: StaleDraftInfo
+  busy?: boolean
   onApply: (dialogId: string, draft: DraftOut, rationale?: string) => Promise<void>
   onDismiss: (dialogId: string, draft: DraftOut) => Promise<void>
+  onRebuild?: (draft: DraftOut) => Promise<void> | void
 }) {
   const [rationaleOpen, setRationaleOpen] = useState(false)
   const [rationale, setRationale] = useState('')
   const [copyStatus, setCopyStatus] = useState('')
 
   const status = operation ?? draft.status
-  const statusLabel = PROPOSAL_STATUS_LABELS.get(status)
+  const isStale = Boolean(staleInfo) && status === 'pending'
+  const statusLabel = isStale ? 'Устарел' : PROPOSAL_STATUS_LABELS.get(status)
+  const statusModifier = isStale ? 'stale' : status
+  const destinationLabel = resolveDraftDestination(draft, reviews)
 
   async function copy() {
     try {
@@ -339,12 +382,15 @@ function ProposalCard({
           {showDetailLabel && <span className="trainer-proposal-label">{resolvedLabel}</span>}
         </div>
         {statusLabel && (
-          <span className={`trainer-proposal-state trainer-proposal-state--${status}`}>
+          <span className={`trainer-proposal-state trainer-proposal-state--${statusModifier}`}>
             {statusLabel}
           </span>
         )}
       </div>
 
+      <p className="trainer-proposal-destination">
+        Куда применится: <strong>{destinationLabel}</strong>
+      </p>
       <p className="trainer-proposal-summary">{draft.summary}</p>
       {renderPatchSummary(draft, reviews)}
 
@@ -352,7 +398,7 @@ function ProposalCard({
         <p className="trainer-rationale-note">Комментарий: {appliedRationale}</p>
       )}
 
-      {status === 'pending' && rationaleOpen && (
+      {status === 'pending' && !isStale && rationaleOpen && (
         <label className="trainer-rationale-field">
           Причина / комментарий к решению (необязательно)
           <input
@@ -364,12 +410,29 @@ function ProposalCard({
         </label>
       )}
 
+      {isStale && staleInfo && (
+        <div className="trainer-proposal-stale" role="alert">
+          <p className="trainer-proposal-stale-title">{staleInfo.message}</p>
+          <p className="trainer-proposal-stale-versions">{formatStaleRevisions(staleInfo)}</p>
+          {onRebuild && (
+            <button
+              type="button"
+              className="trainer-rebuild-btn"
+              disabled={busy}
+              onClick={() => { void onRebuild(draft) }}
+            >
+              Пересобрать по последней версии
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="trainer-proposal-actions">
         {(status === 'pending' || status === 'applying' || status === 'dismissing') && (
           <>
             <PrimaryButton
               type="button"
-              disabled={status !== 'pending'}
+              disabled={status !== 'pending' || isStale}
               onClick={() => { void onApply(dialogId, draft, rationale.trim() || undefined) }}
             >
               <Icon name="proposal-apply" />
@@ -386,7 +449,7 @@ function ProposalCard({
             <button
               type="button"
               className="trainer-copy"
-              disabled={status !== 'pending'}
+              disabled={status !== 'pending' || isStale}
               onClick={() => setRationaleOpen(open => !open)}
             >
               {rationaleOpen ? 'Скрыть комментарий' : '+ Причина'}
@@ -416,6 +479,7 @@ export function Trainer({
   materials,
   materialIds,
   draftErrors,
+  staleDrafts = {},
   draftOperations,
   busy,
   statusNotice,
@@ -431,6 +495,7 @@ export function Trainer({
   onSend,
   onApplyDraft,
   onDismissDraft,
+  onRebuildDraft,
   onManualFinding,
 }: TrainerProps) {
   const stage = stagePrompt(mode)
@@ -529,10 +594,13 @@ export function Trainer({
                     draft={message.draft}
                     operation={draftOperations.get(message.draft.id)}
                     error={draftErrors[message.draft.id]}
+                    staleInfo={staleDrafts[message.draft.id]}
+                    busy={busy}
                     reviews={reviews}
                     appliedRationale={message.applied_rationale}
                     onApply={onApplyDraft}
                     onDismiss={onDismissDraft}
+                    onRebuild={onRebuildDraft}
                   />
                 )}
 

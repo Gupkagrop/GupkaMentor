@@ -11,6 +11,20 @@
   gap: 8px;
 }
 
+.backlog-header-info {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.backlog-cycle-time {
+  margin: 0;
+  color: #475569;
+  font-size: 12.5px;
+  line-height: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
 .backlog-header h1 {
   font-size: 20.81px;
   line-height: 26px;
@@ -268,15 +282,44 @@
 .backlog-title-btn {
   padding: 0;
   border: 0;
+  border-radius: 4px;
   background: transparent;
   color: var(--workspace-text);
   font-weight: 500;
   text-align: left;
+  cursor: pointer;
   overflow-wrap: anywhere;
 }
 
 .backlog-title-btn:hover {
   color: var(--accent);
+}
+
+.backlog-title-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.backlog-result-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.backlog-result-link:hover {
+  color: var(--accent-hover);
+}
+
+.backlog-result-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .backlog-meta-row {
@@ -865,6 +908,24 @@ dialog.backlog-dialog--brief {
   gap: 8px;
 }
 
+.backlog-brief-saved-link {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--workspace-text);
+  overflow-wrap: anywhere;
+}
+
+.backlog-brief-result-field {
+  display: grid;
+  gap: 8px;
+  justify-items: stretch;
+}
+
+.backlog-brief-result-field .backlog-secondary-btn {
+  justify-self: start;
+}
+
 .backlog-brief-details summary {
   cursor: pointer;
   color: var(--workspace-muted);
@@ -1021,6 +1082,14 @@ dialog.backlog-dialog--brief {
   background: var(--accent-soft);
 }
 
+.backlog-actions-danger-group {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
 .backlog-action-menu summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -1160,7 +1229,8 @@ dialog.backlog-dialog--brief {
   .backlog-action-menu summary { min-height: 44px; height: auto; }
   .backlog-action-menu .backlog-action-btn { min-height: 44px; }
   .backlog-modal-header .workspace-icon-button { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
-  .backlog-field select { min-height: 44px; height: auto; }
+  .backlog-field :is(input, select) { min-height: 44px; height: auto; }
+  .backlog-title-btn, .backlog-result-link { min-height: 44px; display: inline-flex; align-items: center; }
   .backlog-brief-check { min-height: 44px; align-items: center; }
 }
 

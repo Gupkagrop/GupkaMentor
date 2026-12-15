@@ -63,22 +63,20 @@ export function PasswordReset({
   return (
     <AccountLayout title="Восстановление пароля">
       {!done && (
-        <div className="reset-help-group">
-          <p className="reset-help">
-            {codeSent
-              ? 'Код отправляется только на подтверждённый адрес почты и действует 10 минут.'
-              : 'Введите подтверждённый адрес почты вашего аккаунта — код восстановления отправляется только на подтверждённый адрес.'}{' '}
-            <a href="/faq">Помощь с доступом</a>
-          </p>
-          <p className="reset-help reset-help--contact">
-            Если почта ещё не подтверждена или письмо не пришло, обратитесь к организатору пилота — {activeOperator.contact}.
-          </p>
-        </div>
+        <p className="reset-help">
+          {codeSent
+            ? 'Код действует 10 минут.'
+            : 'Введите подтверждённый адрес почты вашего аккаунта для сброса пароля.'}{' '}
+          <a href="/faq">Помощь с доступом</a>
+        </p>
       )}
       {!done && <form className="registration-form" onSubmit={submit}>
-        <Field id="reset-email" name="email" label="Электронная почта" type="email" autoComplete="email"
-          value={email} required disabled={busy || codeSent}
+        <Field id="reset-email" name="email" label="Электронная почта" type="email" autoComplete="email" spellCheck={false}
+          aria-describedby="reset-email-hint" value={email} required disabled={busy || codeSent}
           onChange={event => setEmail(event.target.value)} />
+        <p className="field-hint" id="reset-email-hint">
+          Код отправляется только на подтверждённый адрес почты. Если почта ещё не подтверждена или письмо не пришло, обратитесь к организатору пилота — {activeOperator.contact}.
+        </p>
         {codeSent && <>
           <Field id="reset-code" name="code" label="Шестизначный код" inputMode="numeric"
             autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code}

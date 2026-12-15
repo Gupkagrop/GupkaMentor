@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
@@ -446,4 +448,140 @@ test('Идея 6.1 (edge-cases): ImpactMap не приписывает уста�
   })
   assert.equal(analysisOnlyModel.targets.length, 0)
   assert.equal(renderToStaticMarkup(createElement(ImpactMap, { model: analysisOnlyModel, variant: 'analysis' })), '')
+})
+
+test('Обзор: бейдж backlog, подсказки in_progress, раздельная готовность, cycle_time и компактный ImpactMap', async () => {
+  const { buildImpactMapModel, ImpactMap } = await vite.ssrLoadModule('/src/workspace/ImpactMap.tsx')
+
+  const backlogDone = projectsMod.getOverviewModuleDisplay({
+    key: 'backlog',
+    title: 'Бэклог',
+    status: 'done',
+    needs_review: false,
+    review_trigger: null,
+  })
+  assert.equal(backlogDone.badgeKind, 'status')
+  assert.equal(backlogDone.badgeLabel, 'Есть оценённая задача')
+  assert.equal(backlogDone.note, null)
+
+  for (const key of ['ikr', 'research_plan', 'research_analysis', 'smarter', 'canvas', 'story_map', 'backlog', 'sprint']) {
+    const inProgress = projectsMod.getOverviewModuleDisplay({
+      key,
+      title: key,
+      status: 'in_progress',
+      needs_review: false,
+      review_trigger: null,
+    })
+    assert.equal(inProgress.badgeLabel, 'В работе')
+    assert.ok(inProgress.note && inProgress.note.length > 0, `Ожидается подсказка in_progress для ${key}`)
+  }
+
+  const freshOverview = {
+    project_id: baseProject.id,
+    title: baseProject.title,
+    onboarding_completed: true,
+    recommended_step: 'Перейти к задачам',
+    current_stage: 'backlog',
+    project_status: 'in_progress',
+    cycle_time: { median_hours: 4.5, sample_size: 3 },
+    phases: [
+      {
+        key: 'design',
+        title: 'Проектирование',
+        done: 2,
+        total: 3,
+        modules: [
+          { key: 'smarter', title: 'SMARTER', status: 'done', needs_review: false, review_trigger: null },
+          { key: 'canvas', title: 'Lean Canvas', status: 'in_progress', needs_review: false, review_trigger: null },
+          { key: 'backlog', title: 'Бэклог', status: 'done', needs_review: false, review_trigger: null },
+        ],
+      },
+    ],
+  }
+
+  const freshHtml = renderToStaticMarkup(createElement(ProjectOverview, {
+    project: baseProject,
+    members: [],
+    overview: freshOverview,
+    onOpenTeam: () => {},
+    onOpen: () => {},
+    onSave: async () => {},
+  }))
+
+  assert.match(freshHtml, /Заполненность:/)
+  assert.match(freshHtml, /Заполнено 2 из 3 разделов\./)
+  assert.match(freshHtml, /Актуальность:/)
+  assert.match(freshHtml, /Все разделы актуальны/)
+  assert.match(freshHtml, /Медиана выполнения: 4,5 ч \(3 задачи\)/)
+  assert.match(freshHtml, /Есть оценённая задача/)
+  assert.match(freshHtml, /Для завершения заполните основные блоки Lean Canvas\./)
+
+  const staleOverview = {
+    ...freshOverview,
+    cycle_time: { median_hours: null, sample_size: 0 },
+    phases: [
+      {
+        key: 'design',
+        title: 'Проектирование',
+        done: 2,
+        total: 2,
+        modules: [
+          { key: 'smarter', title: 'SMARTER', status: 'done', needs_review: true, review_trigger: 'research_analysis' },
+          { key: 'canvas', title: 'Lean Canvas', status: 'done', needs_review: true, review_trigger: 'research_analysis' },
+        ],
+      },
+    ],
+  }
+
+  const staleHtml = renderToStaticMarkup(createElement(ProjectOverview, {
+    project: baseProject,
+    members: [],
+    overview: staleOverview,
+    onOpenTeam: () => {},
+    onOpen: () => {},
+    onSave: async () => {},
+  }))
+  assert.match(staleHtml, /Требуют пересмотра: 2/)
+  assert.match(staleHtml, /Медиана выполнения: нет данных/)
+
+  const model = buildImpactMapModel({
+    overview: staleOverview,
+    latestAnalysisVersion: {
+      version: 2,
+      author_user_id: 'u1',
+      author_name: 'Анна',
+      source: 'ai_draft',
+      created_at: '2026-12-14T08:00:00Z',
+      summary: 'Краткий вывод',
+      rationale: 'Причина пересмотра',
+      cited_source_ids: ['R01'],
+    },
+    analysis: null,
+    materials: [],
+  })
+
+  const overviewImpactHtml = renderToStaticMarkup(createElement(ImpactMap, {
+    model,
+    onOpenTool: () => {},
+    variant: 'overview',
+  }))
+  assert.match(overviewImpactHtml, /Подробнее в Анализе/)
+  assert.doesNotMatch(overviewImpactHtml, /impact-map-target-hint/)
+  assert.doesNotMatch(overviewImpactHtml, />Критерии цели и измеримость</)
+
+  const analysisImpactHtml = renderToStaticMarkup(createElement(ImpactMap, {
+    model,
+    onOpenTool: () => {},
+    variant: 'analysis',
+  }))
+  assert.doesNotMatch(analysisImpactHtml, /Подробнее в Анализе/)
+  assert.match(analysisImpactHtml, /impact-map-target-hint/)
+  assert.match(analysisImpactHtml, /Критерии цели и измеримость/)
+
+  const overviewCss = readFileSync(join(root, 'src', 'workspace', 'projectOverview.css'), 'utf8')
+  assert.match(overviewCss, /@container \(max-width:\s*380px\)[\s\S]*\.overview-team-strip > button,\s*\r?\n\s*\.overview-review-action/)
+  assert.doesNotMatch(overviewCss, /@container \(max-width:\s*380px\)[\s\S]*\.overview-team-strip button\s*,/)
+
+  const overviewSrc = readFileSync(join(root, 'src', 'workspace', 'ProjectOverview.tsx'), 'utf8')
+  assert.match(overviewSrc, /onOpenAnalysis:\s*\(\)\s*=>\s*onOpenModule\('research_analysis'\)/)
 })

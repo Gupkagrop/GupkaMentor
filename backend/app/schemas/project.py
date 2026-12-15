@@ -248,6 +248,13 @@ class OverviewPhaseOut(BaseModel):
     modules: list[OverviewModuleOut]
 
 
+class BacklogCycleTimeOut(BaseModel):
+    """Серверная медиана времени выполнения задач бэклога in_progress -> done."""
+
+    median_hours: float | None = None
+    sample_size: int = Field(default=0, ge=0)
+
+
 class ProjectOverviewOut(BaseModel):
     """Вычисляемый обзор проекта с тремя фазами, статусом и рекомендованным шагом."""
 
@@ -258,6 +265,9 @@ class ProjectOverviewOut(BaseModel):
     current_stage: str | None = None
     project_status: ProjectStatus = "not_started"
     phases: list[OverviewPhaseOut]
+    cycle_time: BacklogCycleTimeOut = Field(
+        default_factory=lambda: BacklogCycleTimeOut(median_hours=None, sample_size=0)
+    )
 
 
 class RecapDecisionOut(BaseModel):
@@ -315,6 +325,7 @@ def build_project_overview(
     onboarding_json: Mapping[str, Any],
     snapshots: Sequence[ArtifactSnapshot],
     extra_statuses: Mapping[str, OverviewModuleStatus] | None = None,
+    cycle_time: BacklogCycleTimeOut | None = None,
 ) -> ProjectOverviewOut:
     """Собирает 3 фазы (2+3+2=7), needs_review, current_stage и project_status."""
     statuses: dict[str, OverviewModuleStatus] = {
@@ -443,4 +454,5 @@ def build_project_overview(
         current_stage=current_stage,
         project_status=project_status,
         phases=phases,
+        cycle_time=cycle_time or BacklogCycleTimeOut(median_hours=None, sample_size=0),
     )

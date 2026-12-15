@@ -21,6 +21,8 @@ export function ArtifactHistory({
   overview,
   currentUserId,
   initialModule = 'ikr',
+  initialVersions = [],
+  initialPreview = null,
   onClose,
   onRestore,
 }: {
@@ -29,6 +31,8 @@ export function ArtifactHistory({
   overview?: ProjectOverviewOut | null
   currentUserId?: string | null
   initialModule?: ArtifactModule
+  initialVersions?: ArtifactVersionInfo[]
+  initialPreview?: ArtifactVersionDetail | null
   onClose: () => void
   onRestore: (module: ArtifactModule, version: number, expected: number) => Promise<void>
 }) {
@@ -38,14 +42,15 @@ export function ArtifactHistory({
   const viewSeqRef = useRef(0)
   const [module, setModule] = useState<ArtifactModule>(initialModule)
   const [scope, setScope] = useState<ContributionScope>('all')
-  const [versions, setVersions] = useState<ArtifactVersionInfo[]>([])
-  const [preview, setPreview] = useState<ArtifactVersionDetail | null>(null)
+  const [versions, setVersions] = useState<ArtifactVersionInfo[]>(initialVersions)
+  const [preview, setPreview] = useState<ArtifactVersionDetail | null>(initialPreview)
   const [previousPreview, setPreviousPreview] = useState<ArtifactVersionDetail | null>(null)
   const [comparison, setComparison] = useState<ArtifactVersionDetail | null>(null)
   const [includeAuthorName, setIncludeAuthorName] = useState(true)
+  const [includeHandoffExercise, setIncludeHandoffExercise] = useState(false)
   const [exportStatus, setExportStatus] = useState('')
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(initialVersions.length === 0)
   const [restoring, setRestoring] = useState(false)
   const [reload, setReload] = useState(0)
   const [hasMore, setHasMore] = useState(false)
@@ -173,6 +178,8 @@ export function ArtifactHistory({
   const visibleVersions = filterContributionVersions(versions, scope, currentUserId)
   const moduleOverview = overview?.phases.flatMap(phase => phase.modules).find(item => item.key === module)
   const hasPreviewAuthor = Boolean(sanitizeAuthorName(preview?.author_name))
+  const previewAuthorName = preview?.author_name?.trim() || null
+  const currentVersionNumber = versions[0]?.version
 
   function currentDecisionMarkdown(): string {
     if (!preview) return ''
@@ -183,6 +190,7 @@ export function ArtifactHistory({
       version: preview,
       previousVersion: previousPreview,
       includeAuthorName,
+      includeHandoffExercise,
       needsReview: Boolean(moduleOverview?.needs_review),
       reviewTrigger: moduleOverview?.review_trigger ?? null,
     })
@@ -281,6 +289,7 @@ export function ArtifactHistory({
       {visibleVersions.length > 0 && <ul className="history-versions" aria-label="Подтверждённый вклад">
         {visibleVersions.map(item => {
           const authorName = item.author_name?.trim() || null
+          const isCurrent = item.version === currentVersionNumber
           const own = isOwnContribution(item, currentUserId)
           const summary = item.summary?.trim() || null
           const rationale = item.rationale?.trim() || null
@@ -289,10 +298,11 @@ export function ArtifactHistory({
             <div className="history-version-meta">
               <button type="button" className="history-version-btn" disabled={loading || restoring}
                 onClick={() => void view(item.version)}>Версия {item.version}</button>
+              {isCurrent && <span className="history-current-badge">Текущая</span>}
               <span className={`history-source-badge history-source-badge--${item.source}`}>
                 {VERSION_SOURCE_LABELS[item.source] ?? item.source}
               </span>
-              {authorName && <span className="history-version-author">{authorName}</span>}
+              {authorName && <span className="history-version-author">Подтвердил(а): {authorName}</span>}
               {own && authorName && <span className="decision-trail-own-badge">Мой вклад</span>}
               <time className="history-version-time" dateTime={item.created_at}>
                 {new Date(item.created_at).toLocaleString('ru-RU')}
@@ -318,25 +328,46 @@ export function ArtifactHistory({
           onClick={() => void loadMore()}>Предыдущие версии</button>
       </div>}
       {preview && <section className="history-preview">
-        <h3>Версия {preview.version}</h3>
+        <div className="history-preview-header">
+          <h3>Версия {preview.version}</h3>
+          {preview.version === currentVersionNumber && (
+            <span className="history-current-badge">Текущая</span>
+          )}
+          {previewAuthorName && (
+            <span className="history-preview-author">Подтвердил(а): {previewAuthorName}</span>
+          )}
+        </div>
         {!comparison && <div className="history-preview-doc"><ProjectDocument value={preview.data} /></div>}
         {!comparison && (
           <div className="history-export-bar">
             <div className="history-export-top">
               <span className="history-export-title">Карточка решения (Markdown)</span>
-              {hasPreviewAuthor && (
+              <div className="history-export-toggles">
+                {hasPreviewAuthor && (
+                  <label className="history-export-toggle">
+                    <input
+                      type="checkbox"
+                      checked={includeAuthorName}
+                      onChange={event => {
+                        setIncludeAuthorName(event.target.checked)
+                        setExportStatus('')
+                      }}
+                    />
+                    <span>Указать имя участника (без email)</span>
+                  </label>
+                )}
                 <label className="history-export-toggle">
                   <input
                     type="checkbox"
-                    checked={includeAuthorName}
+                    checked={includeHandoffExercise}
                     onChange={event => {
-                      setIncludeAuthorName(event.target.checked)
+                      setIncludeHandoffExercise(event.target.checked)
                       setExportStatus('')
                     }}
                   />
-                  <span>Указать имя участника (без email)</span>
+                  <span>Добавить вопросы упражнения «Передай решение»</span>
                 </label>
-              )}
+              </div>
             </div>
             <div className="history-export-actions">
               <button
