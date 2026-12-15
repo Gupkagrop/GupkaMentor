@@ -908,8 +908,8 @@ def test_prompts_injection_scan_ru_en_and_urls() -> None:
 
 
 def test_enforce_input_budget_cascade_and_422_limit() -> None:
-    """Проверяет каскад сжатия <= 16 000 симв. без правки messages[0] и отказ 422."""
-    assert MAX_INPUT_BUDGET_CHARS == 16_000
+    """Проверяет каскад сжатия <= 48 000 симв. без правки messages[0] и отказ 422."""
+    assert MAX_INPUT_BUDGET_CHARS == 48_000
 
     # 1. 100 материалов с длинными заголовками + история + get_artifact + repair + get_materials.
     long_title = "Длинное описание интервью студента об отслеживании регулярных списаний " * 3
@@ -942,7 +942,7 @@ def test_enforce_input_budget_cascade_and_422_limit() -> None:
     system_snapshot = msgs[0]["content"]
 
     raw_slice = (
-        "Студент проверяет банковскую выписку каждый месяц. " * 220
+        "Студент проверяет банковскую выписку каждый месяц. " * 900
     ) + "Финальный хвост за границей усечённого среза."
     msgs.extend(
         [
@@ -1052,12 +1052,12 @@ def test_enforce_input_budget_cascade_and_422_limit() -> None:
     assert trimmed_quote_exc.value.status_code == 502
     assert trimmed_quote_exc.value.code == "LLM_INVALID_JSON"
 
-    # 2. Неужимаемый обязательный минимум > 16 000 симв. -> 422 LLM_CONTEXT_TOO_LARGE.
+    # 2. Неужимаемый обязательный минимум > 48 000 симв. -> 422 LLM_CONTEXT_TOO_LARGE.
     huge_req = LLMRequest(
         project_id="p1",
         dialog_id="d1",
         mode="general",
-        user_message="Длинный текст кириллицы " * 800,
+        user_message="Длинный текст кириллицы " * 2200,
     )
     huge_completion = ChatCompletionRequest(
         messages=build_initial_messages(huge_req, nonce="nonce9999"),

@@ -1,4 +1,4 @@
-"""Сборка промптов v2.1, nonce-изоляция данных, S4-сканирование и контроль бюджета 16k."""
+"""Сборка промптов v2.1, nonce-изоляция данных, S4-сканирование и контроль бюджета 48k."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from app.schemas.artifact import ARTIFACT_TOP_LEVEL_KEYS
 from app.schemas.dialog import TrainerMode
 
 PROMPT_VERSION: Final[str] = "v2.1"
-MAX_INPUT_BUDGET_CHARS: Final[int] = 16_000
+MAX_INPUT_BUDGET_CHARS: Final[int] = 48_000
 
 _PROMPTS_DIR: Final[Path] = Path(__file__).resolve().parents[2] / "data" / "prompts"
 _SYSTEM_PROMPT_PATH: Final[Path] = _PROMPTS_DIR / "system-v2.1.txt"
@@ -356,7 +356,10 @@ def _smarter_ladder_step_hint(turns: int) -> str:
             "questions: [])"
         )
     return (
-        '4 (четвёртая подряд попытка -> ОБЯЗАТЕЛЬНО верни непустой draft со scope="field", '
+        "4 (четвёртая подряд попытка -> ОБЯЗАТЕЛЬНО верни непустой draft: "
+        'при active_field != null используй scope="field" и target_field=active_field, '
+        'при active_field == null используй scope="artifact" с подтверждёнными полями '
+        '(либо scope="field" с нужным ключом SMARTER); '
         "в reply явно напиши «вариант для обсуждения» для предложенных чисел/сроков "
         "и объясни способ проверки)"
     )

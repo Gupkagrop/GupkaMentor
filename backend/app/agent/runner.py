@@ -63,6 +63,14 @@ _SMARTER_READY_DRAFT_RE = re.compile(
     r"\b(?:готов\w+\s+вариант\w*|готов\w+\s+формулировк\w*)",
     re.IGNORECASE,
 )
+_SMARTER_SUFFICIENT_REPLY_RE = re.compile(
+    r"(?:дальнейш\w*\s+)?уточнени[йя]\s+не\s+требу"
+    r"|достаточно\s+конкретн"
+    r"|цель\s+(?:уже\s+)?сформулирована"
+    r"|(?:все\s+)?критери[ия]\s+(?:определен|сформулирован|задан|указан)\w*"
+    r"|можно\s+(?:зафиксировать|сформировать\s+черновик|добавить\s+в\s+черновик)",
+    re.IGNORECASE,
+)
 _NO_DRAFT_REASON = re.compile(
     r"недостаточно|не хватает|нехватк|без (?:данных|материалов|источников)"
     r"|нет\b[^.!?\n]{0,40}\b(?:данных|материалов|источников)"
@@ -300,18 +308,25 @@ def _draft_violation(
     if (
         request.mode == "smarter"
         and smarter_turns >= 3
-        and active_field
         and not _NO_DRAFT_REQUEST.search(request.user_message)
         and not _NO_DRAFT_REASON.search(envelope.reply)
     ):
         return "DRAFT_REQUIRED"
     if (
         request.mode == "smarter"
-        and active_field
         and "?" not in request.user_message
         and not _NO_DRAFT_REQUEST.search(request.user_message)
         and not _NO_DRAFT_REASON.search(envelope.reply)
         and SMARTER_SUFFICIENT_METRIC_RE.search(request.user_message)
+    ):
+        return "DRAFT_REQUIRED"
+    if (
+        request.mode == "smarter"
+        and not envelope.questions
+        and "?" not in envelope.reply
+        and not _NO_DRAFT_REQUEST.search(request.user_message)
+        and not _NO_DRAFT_REASON.search(envelope.reply)
+        and _SMARTER_SUFFICIENT_REPLY_RE.search(envelope.reply)
     ):
         return "DRAFT_REQUIRED"
 
@@ -442,10 +457,16 @@ def _build_safe_repair_message(
             if ctx.read_source_codes and not active_field
             else ""
         )
+        smarter_scope_hint = (
+            "scope='field'"
+            if active_field
+            else "scope='artifact' (заполнив подтверждённые поля SMARTER в patch)"
+        )
         smarter_hint = (
             " В режиме smarter: если пользователь уже указал конкретные числа, сроки, "
             "объём выборки или состав команды, сразу зафиксируй их в применимом draft со "
-            "scope='field' и верни questions: []; если же предлагаешь значения по умолчанию "
+            f"{smarter_scope_hint} и верни questions: []; "
+            "если же предлагаешь значения по умолчанию "
             "на Ступени 4 или по просьбе команды — явно пометь их в reply как "
             "«вариант для обсуждения»."
             if ctx.mode == "smarter"
