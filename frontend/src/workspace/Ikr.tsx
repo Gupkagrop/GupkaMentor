@@ -6,6 +6,44 @@ import './artifact.css'
 
 export { formatArtifactSaveStatus }
 
+export interface IkrImplementationBias {
+  reason: string
+  question: string
+}
+
+const IKR_NO_SYSTEM_PHRASE =
+  /(?:^|[^а-яёa-z0-9-])(?:(?:если\s+)?(?:самой\s+)?систем[а-яё]*\s+(?:нет|не\s+существует)|(?:нет|без)\s+систем[а-яё]*)(?=$|[^а-яёa-z0-9-])/gi
+
+const IKR_ARTIFACT_PATTERN =
+  /(?:^|[^а-яёa-z0-9-])(?:мобильн[а-яё]*\s+приложени[а-яё]*|приложени[а-яё]*|веб-?сервис[а-яё]*|сервис[а-яё]*|телеграм-?бот[а-яё]*|чат-?бот[а-яё]*|бот(?:а|у|ом|е|ы|ов|ам|ами|ах)?|сайт(?:а|у|ом|е|ы|ов|ам|ами|ах)?|платформ[а-яё]*|систем[а-яё]*)(?=$|[^а-яёa-z0-9-])/i
+
+const IKR_USER_EFFECT_PATTERN =
+  /пользовател|клиент|студент|участник|команд|человек|получа|экономи|сокраща|избав|исчеза|автоматически|сам[ао]?\s+(?:напоминает|выполняет|решает)|быстрее|без\s+ручн|без\s+ошибок|меньше\s+времени|ценност/i
+
+const IKR_CONVENIENCE_WITH_USER_PATTERN =
+  /(?:пользовател|клиент|студент|участник|команд|человек)[а-яё]*[^.!?\n]{0,30}удобн|удобн[а-яё]*[^.!?\n]{0,30}(?:пользовател|клиент|студент|участник|команд|человек)/i
+
+/** Проверяет формулировки уровней ИКР на уклон в реализацию вместо пользовательского эффекта. */
+export function checkIkrImplementationBias(value: IkrValue): IkrImplementationBias | null {
+  for (const rawLevel of value.levels) {
+    const trimmed = rawLevel.trim()
+    if (!trimmed) continue
+    const normalized = trimmed.replace(IKR_NO_SYSTEM_PHRASE, ' ').trim()
+    if (!normalized) continue
+    const hasArtifact = IKR_ARTIFACT_PATTERN.test(normalized)
+    if (!hasArtifact) continue
+    const hasUserEffect =
+      IKR_USER_EFFECT_PATTERN.test(normalized) || IKR_CONVENIENCE_WITH_USER_PATTERN.test(normalized)
+    if (!hasUserEffect) {
+      return {
+        reason: 'Формулировка описывает инструмент или реализацию, а не желаемый эффект.',
+        question: 'Что изменится у пользователя, когда эта задача будет решена?',
+      }
+    }
+  }
+  return null
+}
+
 const fields = [
   ['Система сама выполняет функцию', 'Опишите, какую функцию система выполняет самостоятельно'],
   ['Системы нет, а функция выполняется', 'Что должно происходить, если самой системы не существует'],
@@ -26,6 +64,7 @@ export function Ikr({ value, onChange, error, saveStatus, onFieldFocus, decision
   const [dragged, setDragged] = useState<string | null>(null)
   const pendingFunnelId = useRef<string | null>(null)
   const statusInfo = formatArtifactSaveStatus(saveStatus, error)
+  const biasHint = checkIkrImplementationBias(value)
 
   function updateFunnel(funnel: FunnelLevel[]) {
     onChange({ ...value, funnel: funnel.map((row, index) => ({ ...row, order: index + 1 })) })
@@ -75,6 +114,12 @@ export function Ikr({ value, onChange, error, saveStatus, onFieldFocus, decision
             </label>
           ))}
         </div>
+        {biasHint && (
+          <aside className="ikr-soft-hint" role="note">
+            <strong>{biasHint.reason}</strong>
+            <span>{biasHint.question}</span>
+          </aside>
+        )}
       </section>
       <div className="ikr-step-connector">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">

@@ -1,6 +1,7 @@
 import { ApiError, apiRequest, errorMessage } from './client'
 import type {
   AgentBriefOut,
+  BacklogCycleTimeOut,
   BacklogExecutor,
   BacklogItemCreate,
   BacklogItemOut,
@@ -55,6 +56,73 @@ export const DEFAULT_BACKLOG_FILTERS: BacklogFilters = {
 }
 
 export const MAX_BACKLOG_QUERY_LENGTH = 200
+export const MAX_BACKLOG_RESULT_URL = 500
+
+/** Проверяет опциональную ссылку на результат задачи (допускает только http:// и https://). */
+export function validateResultUrl(raw: string): { ok: true; value: string | null } | { ok: false; error: string } {
+  const trimmed = raw.trim()
+  if (!trimmed) return { ok: true, value: null }
+  if (trimmed.length > MAX_BACKLOG_RESULT_URL) {
+    return { ok: false, error: `Ссылка на результат не должна превышать ${MAX_BACKLOG_RESULT_URL} символов.` }
+  }
+  if (/[\s\u0000-\u001F\u007F]/.test(trimmed)) {
+    return { ok: false, error: 'Ссылка на результат не должна содержать пробелы или управляющие символы.' }
+  }
+  if (!/^https?:\/\//i.test(trimmed)) {
+    return { ok: false, error: 'Укажите корректную ссылку, начинающуюся с http:// или https://' }
+  }
+  try {
+    const parsed = new URL(trimmed)
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname.trim()) {
+      return { ok: false, error: 'Укажите корректную ссылку, начинающуюся с http:// или https://' }
+    }
+    return { ok: true, value: trimmed }
+  } catch {
+    return { ok: false, error: 'Укажите корректную ссылку, начинающуюся с http:// или https://' }
+  }
+}
+
+/** Возвращает безопасный внешний URL (strictly http/https) или null для защиты от XSS. */
+export function safeExternalHttpUrl(raw?: string | null): string | null {
+  if (typeof raw !== 'string') return null
+  const result = validateResultUrl(raw)
+  return result.ok ? result.value : null
+}
+
+/** Возвращает result_url для PATCH смены статуса только при реальной правке поля пользователем. */
+export function resolveBriefStatusResultUrl(
+  dirty: boolean,
+  rawUrl: string,
+  serverUrl?: string | null,
+): { ok: true; value: string | null | undefined } | { ok: false; error: string } {
+  if (!dirty) return { ok: true, value: undefined }
+  const parsed = validateResultUrl(rawUrl)
+  if (!parsed.ok) return parsed
+  return {
+    ok: true,
+    value: parsed.value !== (serverUrl ?? null) ? parsed.value : undefined,
+  }
+}
+
+function formatTaskCountNoun(count: number): string {
+  const abs = Math.abs(Math.trunc(count))
+  const mod10 = abs % 10
+  const mod100 = abs % 100
+  if (mod10 === 1 && mod100 !== 11) return 'задача'
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'задачи'
+  return 'задач'
+}
+
+/** Форматирует компактную подпись медианы времени выполнения задач (in_progress -> done). */
+export function formatBacklogCycleTime(cycleTime?: BacklogCycleTimeOut | null): string {
+  if (!cycleTime || cycleTime.sample_size <= 0 || cycleTime.median_hours === null || !Number.isFinite(cycleTime.median_hours)) {
+    return 'Медиана выполнения: нет данных'
+  }
+  const sampleSize = Math.trunc(cycleTime.sample_size)
+  const rounded = Math.round(cycleTime.median_hours * 10) / 10
+  const hoursText = rounded.toLocaleString('ru-RU', { maximumFractionDigits: 1 })
+  return `Медиана выполнения: ${hoursText} ч (${sampleSize} ${formatTaskCountNoun(sampleSize)})`
+}
 
 export function normalizeBacklogQuery(query: string): string {
   return query.trim().slice(0, MAX_BACKLOG_QUERY_LENGTH).trimEnd()
@@ -154,12 +222,15 @@ export async function updateBacklogStatusFromBrief(
   item: Pick<BacklogItemOut, 'id' | 'version'>,
   nextStatus: BacklogStatus,
   onUpdate: (id: string, data: BacklogItemUpdate) => Promise<BacklogItemOut>,
+  resultUrl?: string | null,
 ): Promise<BriefStatusUpdateResult> {
   try {
-    const updated = await onUpdate(item.id, {
+    const payload: BacklogItemUpdate = {
       status: nextStatus,
       expected_version: item.version,
-    })
+      ...(resultUrl !== undefined ? { result_url: resultUrl } : {}),
+    }
+    const updated = await onUpdate(item.id, payload)
     return { ok: true, item: updated }
   } catch (err) {
     if (err instanceof ApiError && err.code === 'BACKLOG_VERSION_CONFLICT') {
@@ -196,6 +267,8 @@ export function buildAgentBrief(
     ? item.acceptance_criteria.map(criterion => `- ${criterion}`).join('\n')
     : '- Критерии приёмки пока не заданы'
 
+  const safeResultUrl = safeExternalHttpUrl(item.result_url)
+
   const brief_markdown = [
     `# ${item.title}`,
     '',
@@ -206,6 +279,7 @@ export function buildAgentBrief(
     `- **Исполнитель:** ${BACKLOG_EXECUTOR_LABELS[item.executor]}`,
     `- **Ответственный:** ${assigneeName}`,
     `- **Оценка:** ${estimateText}`,
+    ...(safeResultUrl ? [`- **Ссылка на результат:** ${safeResultUrl}`] : []),
     '',
     '## Контекст',
     context_summary,
@@ -225,6 +299,7 @@ export function buildAgentBrief(
     brief_markdown,
     acceptance_criteria: [...item.acceptance_criteria],
     context_summary,
+    result_url: safeResultUrl,
   }
 }
 

@@ -159,11 +159,13 @@ export function ImpactMap({
   model,
   onOpenMaterial,
   onOpenTool,
+  onOpenAnalysis,
   variant = 'overview',
 }: {
   model: ImpactMapModel
   onOpenMaterial?: (materialId: string) => void
   onOpenTool?: (toolId: ToolId) => void
+  onOpenAnalysis?: () => void
   variant?: 'overview' | 'analysis'
 }) {
   if (model.targets.length === 0) return null
@@ -178,12 +180,23 @@ export function ImpactMap({
     >
       <div className="impact-map-header">
         <strong className="impact-map-title">Карта последствий</strong>
-        {model.version !== null && (
-          <span className="impact-map-meta">
-            Анализ v{model.version}
-            {model.authorName ? ` · ${model.authorName}` : ''}
-          </span>
-        )}
+        <div className="impact-map-header-actions">
+          {model.version !== null && (
+            <span className="impact-map-meta">
+              Анализ v{model.version}
+              {model.authorName ? ` · ${model.authorName}` : ''}
+            </span>
+          )}
+          {variant === 'overview' && (onOpenAnalysis || onOpenTool) && (
+            <button
+              type="button"
+              className="impact-map-more-link"
+              onClick={() => (onOpenAnalysis ? onOpenAnalysis() : onOpenTool?.('research'))}
+            >
+              Подробнее в Анализе
+            </button>
+          )}
+        </div>
       </div>
 
       <ol className="impact-map-steps">
@@ -247,7 +260,7 @@ export function ImpactMap({
                   onClick={() => onOpenTool(target.toolId!)}
                 >
                   <span className="impact-map-target-name">{target.title}</span>
-                  {target.focusHint && (
+                  {variant !== 'overview' && target.focusHint && (
                     <span className="impact-map-target-hint">{target.focusHint}</span>
                   )}
                   <span aria-hidden="true">→</span>
@@ -274,6 +287,7 @@ export function ProjectImpactMap({
   materials,
   onOpenMaterial,
   onOpenTool,
+  onOpenAnalysis,
   variant = 'overview',
 }: {
   projectId: string
@@ -283,6 +297,7 @@ export function ProjectImpactMap({
   materials: readonly MaterialOut[]
   onOpenMaterial?: (materialId: string) => void
   onOpenTool?: (toolId: ToolId) => void
+  onOpenAnalysis?: () => void
   variant?: 'overview' | 'analysis'
 }) {
   const hasNeedsReview = overview.phases.some(phase => phase.modules.some(mod => mod.needs_review))
@@ -328,6 +343,7 @@ export function ProjectImpactMap({
       model={model}
       onOpenMaterial={onOpenMaterial}
       onOpenTool={onOpenTool}
+      onOpenAnalysis={onOpenAnalysis}
       variant={variant}
     />
   )

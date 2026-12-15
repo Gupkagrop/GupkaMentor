@@ -73,6 +73,17 @@
   color: var(--muted);
   font-size: 12px;
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.research-collapsible-required {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 9999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 11.5px;
+  font-weight: 600;
 }
 .research-collapsible[open] > summary { border-bottom: 1px solid var(--border); }
 .research-collapsible[open] > .research-section { padding: 12px; margin-top: 0; }
@@ -478,18 +489,60 @@
   background: #f8fafc;
 }
 
-.research-finding-row {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  align-items: start;
+.research-finding-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
 
 .research-finding-num {
-  padding-top: 6px;
-  color: var(--muted);
+  color: var(--workspace-muted);
   font-size: 12px;
   font-weight: 600;
+}
+
+.research .research-finding-textarea {
+  width: 100%;
+  min-height: 76px;
+  field-sizing: content;
+  resize: vertical;
+  background: var(--surface);
+}
+
+.research-finding-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--workspace-muted);
+  font-size: 12px;
+  font-weight: 500;
+  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.research-finding-delete:hover:enabled {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: var(--danger);
+}
+
+.research-finding-delete:active:enabled {
+  transform: scale(0.97);
+}
+
+.research-finding-delete:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.research-finding-card .research-citation-bar {
+  padding-left: 0;
 }
 
 .research-citation-bar {
@@ -590,6 +643,19 @@
   }
 }
 
+@container (max-width: 440px) {
+  .research-section > header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .research-collapsible-meta,
+  .research-collapsible-count {
+    margin-left: 0;
+  }
+}
+
 @media (hover: none), (pointer: coarse) {
   .research-list li > button,
   .research-delete-hypothesis,
@@ -609,12 +675,16 @@
 
   .research-hypothesis-row .workspace-icon-button,
   .research-verdict-actions .workspace-icon-button,
-  .research-finding-row .workspace-icon-button,
   .research-list li > button,
   .research .research-delete-task,
   .research .research-delete-hypothesis {
     width: 44px;
     height: 44px;
+  }
+
+  .research-finding-delete {
+    min-height: 44px;
+    padding-inline: 12px;
   }
 }
 

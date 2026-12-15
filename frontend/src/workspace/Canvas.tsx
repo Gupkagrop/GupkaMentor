@@ -141,6 +141,7 @@ export function Canvas({
   const [limitError, setLimitError] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [confirmError, setConfirmError] = useState('')
+  const [expandedReading, setExpandedReading] = useState(false)
   const itemRefs = useRef<Record<string, HTMLTextAreaElement | null>>({})
   const reviewBanner = getCanvasReviewBanner(needsReview, reviewTrigger)
   const priorityBlockSet = new Set<CanvasBlockKey>(reviewBanner?.priorityBlocks ?? [])
@@ -272,9 +273,19 @@ export function Canvas({
   }
 
   return (
-    <div className="artifact canvas">
+    <div className={expandedReading ? 'artifact canvas canvas--expanded-reading' : 'artifact canvas'}>
       <h1>Lean Canvas</h1>
-      <p className="canvas-start">Начните с проблемы и сегментов клиентов, затем опишите решение.</p>
+      <div className="canvas-header-row">
+        <p className="canvas-start">Начните с проблемы и сегментов клиентов, затем опишите решение.</p>
+        <button
+          type="button"
+          className="canvas-reading-toggle"
+          aria-pressed={expandedReading}
+          onClick={() => setExpandedReading((prev) => !prev)}
+        >
+          Развёрнутое чтение
+        </button>
+      </div>
       {reviewBanner && (
         <aside className="canvas-review-banner" aria-label="Требуется пересмотр Lean Canvas">
           <div className="canvas-review-copy">

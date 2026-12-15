@@ -264,6 +264,17 @@
             "title": "Item Id",
             "type": "string"
           },
+          "result_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Url"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -471,6 +482,11 @@
             ],
             "title": "Module Type",
             "type": "string"
+          },
+          "needs_review": {
+            "default": false,
+            "title": "Needs Review",
+            "type": "boolean"
           },
           "status": {
             "title": "Status",
@@ -789,6 +805,30 @@
         "title": "AuthTokenResponse",
         "type": "object"
       },
+      "BacklogCycleTimeOut": {
+        "description": "Серверная медиана времени выполнения задач бэклога in_progress -> done.",
+        "properties": {
+          "median_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Hours"
+          },
+          "sample_size": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Sample Size",
+            "type": "integer"
+          }
+        },
+        "title": "BacklogCycleTimeOut",
+        "type": "object"
+      },
       "BacklogItemCreate": {
         "additionalProperties": false,
         "description": "Запрос на создание новой задачи в бэклоге продукта.",
@@ -869,6 +909,18 @@
             "title": "Priority",
             "type": "string"
           },
+          "result_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Url"
+          },
           "status": {
             "default": "todo",
             "enum": [
@@ -925,6 +977,18 @@
               }
             ],
             "title": "Assignee User Id"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
           },
           "created_at": {
             "format": "date-time",
@@ -989,6 +1053,29 @@
           "project_id": {
             "title": "Project Id",
             "type": "string"
+          },
+          "result_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Url"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
           },
           "status": {
             "enum": [
@@ -1123,6 +1210,18 @@
             "title": "Priority",
             "type": "string"
           },
+          "result_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Url"
+          },
           "status": {
             "enum": [
               "todo",
@@ -1164,6 +1263,9 @@
           "backlog_version": {
             "title": "Backlog Version",
             "type": "integer"
+          },
+          "cycle_time": {
+            "$ref": "#/components/schemas/BacklogCycleTimeOut"
           },
           "items": {
             "items": {
@@ -2757,6 +2859,9 @@
               }
             ],
             "title": "Current Stage"
+          },
+          "cycle_time": {
+            "$ref": "#/components/schemas/BacklogCycleTimeOut"
           },
           "onboarding_completed": {
             "title": "Onboarding Completed",

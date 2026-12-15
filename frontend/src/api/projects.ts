@@ -48,6 +48,17 @@ export const OVERVIEW_MODULE_TITLES: Record<ProjectOverviewModuleKey, string> = 
   sprint: 'Спринт',
 }
 
+export const OVERVIEW_IN_PROGRESS_HINTS: Record<ProjectOverviewModuleKey, string> = {
+  ikr: 'Для завершения заполните все три уровня ИКР.',
+  research_plan: 'Для завершения заполните цели, вопросы, аудиторию, план действий и ожидаемые результаты.',
+  research_analysis: 'Для завершения зафиксируйте итог, выводы и следующие действия.',
+  smarter: 'Для завершения заполните все 7 критериев цели.',
+  canvas: 'Для завершения заполните основные блоки Lean Canvas.',
+  story_map: 'Для завершения добавьте роли, цели и задачи на карту.',
+  backlog: 'Для завершения добавьте и оцените хотя бы одну задачу в часах или SP.',
+  sprint: 'Для завершения соберите и запустите спринт с задачами.',
+}
+
 export interface OverviewReviewAlert {
   targetKey: string
   targetTitle: string
@@ -69,11 +80,19 @@ export interface OverviewModuleDisplay {
 /** Определяет приоритетный бейдж строки маршрута на Обзоре без конфликта «Готово» и «Нужно пересмотреть». */
 export function getOverviewModuleDisplay(mod: OverviewModuleOut): OverviewModuleDisplay {
   if (!mod.needs_review) {
+    const badgeLabel =
+      mod.key === 'backlog' && mod.status === 'done'
+        ? 'Есть оценённая задача'
+        : OVERVIEW_STATUS_LABELS[mod.status]
+    const note =
+      mod.status === 'in_progress' && Object.hasOwn(OVERVIEW_IN_PROGRESS_HINTS, mod.key)
+        ? OVERVIEW_IN_PROGRESS_HINTS[mod.key as ProjectOverviewModuleKey]
+        : null
     return {
       badgeKind: 'status',
-      badgeLabel: OVERVIEW_STATUS_LABELS[mod.status],
+      badgeLabel,
       statusClass: mod.status,
-      note: null,
+      note,
       triggerTitle: null,
     }
   }

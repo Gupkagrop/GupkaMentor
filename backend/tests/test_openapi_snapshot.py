@@ -134,8 +134,18 @@ def test_openapi_matches_committed_snapshot(app: FastAPI) -> None:
         assert "anyOf" not in prop
         assert "default" not in prop
         assert prop.get("type") != "null"
-    for nullable_field in ("assignee_user_id", "estimate_hours", "story_points"):
+    for nullable_field in ("assignee_user_id", "estimate_hours", "story_points", "result_url"):
         assert "default" not in backlog_update_schema["properties"][nullable_field]
+
+    assert "BacklogCycleTimeOut" in schemas
+    assert (
+        schemas["BacklogListResponse"]["properties"]["cycle_time"]["$ref"]
+        == "#/components/schemas/BacklogCycleTimeOut"
+    )
+    assert (
+        schemas["ProjectOverviewOut"]["properties"]["cycle_time"]["$ref"]
+        == "#/components/schemas/BacklogCycleTimeOut"
+    )
 
     sprint_update_schema = schemas["SprintUpdate"]
     assert sprint_update_schema.get("required") == ["expected_version"]

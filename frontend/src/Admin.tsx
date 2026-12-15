@@ -23,6 +23,27 @@ export type AdminSectionTab = 'observe' | 'actions'
 
 export const pageSize = 50
 
+type AnnouncementAudienceSummary = {
+  loadedCount: number
+  activeCount: number
+  hasMore: boolean
+}
+
+/** Считает количество загруженных и активных аккаунтов на текущей странице для предпросмотра адресатов объявления. */
+function summarizeAnnouncementAudience(accounts: Account[] | null): AnnouncementAudienceSummary | null {
+  if (accounts === null) return null
+  const visible = accounts.slice(0, pageSize)
+  const now = Date.now()
+  const activeCount = visible.filter(
+    account => !account.banned_until || !(Date.parse(account.banned_until) > now),
+  ).length
+  return {
+    loadedCount: visible.length,
+    activeCount,
+    hasMore: accounts.length > pageSize,
+  }
+}
+
 export type AdminPanelViewProps = HeaderAccountProps & {
   accounts: Account[] | null
   activeTab?: AdminSectionTab
@@ -67,6 +88,7 @@ export function AdminPanelView({
     selected || error || actionError || (accounts && accounts.length > 0) ? 'actions' : 'observe',
   )
   const currentTab = activeTab ?? internalTab
+  const audience = summarizeAnnouncementAudience(accounts)
 
   function selectTab(next: AdminSectionTab) {
     if (onTabChange) onTabChange(next)
@@ -134,6 +156,16 @@ export function AdminPanelView({
             <p className="admin-caution-banner" role="note">
               Раздел влияет на доступ и уведомления пользователей: публикация объявлений видна всем, блокировка и удаление ограничивают доступ к аккаунту.
             </p>
+            <div className="admin-announcement-preview" role="note">
+              <p className="admin-announcement-preview-title">
+                Адресаты объявления: все активные пользователи сервиса
+              </p>
+              <p className="admin-announcement-preview-meta">
+                {audience
+                  ? `Загружено аккаунтов на странице: ${audience.loadedCount}, активных без блокировки: ${audience.activeCount}${audience.hasMore ? ' (есть следующие страницы)' : ''}.`
+                  : 'Список аккаунтов загружается — объявление получат все активные пользователи сервиса.'}
+              </p>
+            </div>
             <AnnouncementEditor />
             <section className="admin-section" aria-labelledby="admin-accounts-heading">
               <h2 id="admin-accounts-heading">Аккаунты участников</h2>

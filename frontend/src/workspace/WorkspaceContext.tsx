@@ -20,6 +20,7 @@ import type {
   AgentBriefOut,
   ArtifactModule,
   AuthTokenResponse,
+  BacklogCycleTimeOut,
   BacklogItemCreate,
   BacklogItemOut,
   BacklogItemUpdate,
@@ -52,7 +53,7 @@ import { useWorkspaceArtifacts } from './hooks/useWorkspaceArtifacts'
 import type { WorkspaceInitialData } from './hooks/useWorkspaceData'
 import { useWorkspaceLayout, useWorkspaceSync } from './hooks/useWorkspaceLayout'
 import { useWorkspacePlanning } from './hooks/useWorkspacePlanning'
-import { useWorkspaceTrainer } from './hooks/useWorkspaceTrainer'
+import { useWorkspaceTrainer, type StaleDraftInfo } from './hooks/useWorkspaceTrainer'
 import { restoreWorkspace } from './workspaceStorage'
 
 export interface WorkspaceProps {
@@ -124,6 +125,7 @@ export interface WorkspaceState {
   canvasEditor: EditorBinding<CanvasData>
   storyMapEditor: EditorBinding<StoryMapData>
   backlog: BacklogItemOut[]
+  backlogCycleTime?: BacklogCycleTimeOut
   filteredBacklogItems: BacklogItemOut[] | undefined
   backlogFilters: BacklogFilters
   backlogFilterStatus: 'idle' | 'loading'
@@ -143,6 +145,7 @@ export interface WorkspaceState {
   draftMode: TrainerMode
   materialIds: string[]
   draftErrors: Record<string, string>
+  staleDrafts: Record<string, StaleDraftInfo>
   draftOperations: ReadonlyMap<string, DraftOperation>
   applyingModules: ReadonlySet<string>
   pendingDialog: string | undefined
@@ -211,6 +214,7 @@ export interface WorkspaceActions {
   send: (text: string, topic?: PromptId, quickReplySourceIds?: string[]) => Promise<void> | void
   applyDraft: (dialogId: string, draft: DraftOut, rationale?: string) => Promise<void>
   dismissDraft: (dialogId: string, draft: DraftOut) => Promise<void>
+  rebuildDraft: (draft: DraftOut) => Promise<void>
 }
 
 export interface WorkspaceMeta {
@@ -698,6 +702,7 @@ export function WorkspaceProvider({
         canvasEditor: artifacts.canvasEditor,
         storyMapEditor: artifacts.storyMapEditor,
         backlog: planning.backlog,
+        backlogCycleTime: planning.backlogCycleTime,
         filteredBacklogItems: planning.filteredBacklogItems,
         backlogFilters: planning.backlogFilters,
         backlogFilterStatus: planning.backlogFilterStatus,
@@ -717,6 +722,7 @@ export function WorkspaceProvider({
         draftMode: trainer.draftMode,
         materialIds: trainer.materialIds,
         draftErrors: trainer.draftErrors,
+        staleDrafts: trainer.staleDrafts,
         draftOperations: trainer.draftOperations,
         applyingModules: trainer.applyingModules,
         pendingDialog: trainer.pendingDialog,
@@ -791,6 +797,7 @@ export function WorkspaceProvider({
         send: trainer.send,
         applyDraft: trainer.applyDraft,
         dismissDraft: trainer.dismissDraft,
+        rebuildDraft: trainer.rebuildDraft,
       },
       meta: {
         tabTransferType: layoutState.tabTransferType,

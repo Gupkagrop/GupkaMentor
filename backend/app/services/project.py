@@ -1,5 +1,7 @@
 """Сервисный слой управления проектами, онбордингом и вычисляемым обзором фаз."""
 
+from dataclasses import dataclass
+from datetime import datetime
 from uuid import NAMESPACE_URL, uuid5
 
 from sqlalchemy import func, select
@@ -7,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
 from app.core.errors import AppError
-from app.schemas.backlog import compute_backlog_overview_status
+from app.schemas.backlog import compute_backlog_cycle_time, compute_backlog_overview_status
 from app.schemas.project import (
     ArtifactSnapshot,
     OnboardingOut,
@@ -49,6 +51,14 @@ from app.storage.models import (
     User,
     utc_now,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class _BacklogCycleSample:
+    status: str
+    started_at: datetime | None
+    completed_at: datetime | None
+
 
 _RECAP_PRIORITY_RANK: dict[str, int] = {
     "critical": 0,
@@ -238,12 +248,22 @@ async def get_project_overview(
     ]
     backlog_rows = (
         await session.execute(
-            select(BacklogItem.estimate_hours, BacklogItem.story_points).where(
-                BacklogItem.project_id == project.id
-            )
+            select(
+                BacklogItem.estimate_hours,
+                BacklogItem.story_points,
+                BacklogItem.status,
+                BacklogItem.started_at,
+                BacklogItem.completed_at,
+            ).where(BacklogItem.project_id == project.id)
         )
     ).all()
-    backlog_estimates = [(est_h, sp) for est_h, sp in backlog_rows]
+    backlog_estimates = [(est_h, sp) for est_h, sp, _st, _sa, _ca in backlog_rows]
+    cycle_time = compute_backlog_cycle_time(
+        [
+            _BacklogCycleSample(status=st, started_at=started_at, completed_at=completed_at)
+            for _eh, _sp, st, started_at, completed_at in backlog_rows
+        ]
+    )
     sprint_statuses = list(
         (await session.scalars(select(Sprint.status).where(Sprint.project_id == project.id))).all()
     )
@@ -256,6 +276,7 @@ async def get_project_overview(
         onboarding_json=project.onboarding_json or {},
         snapshots=snapshots,
         extra_statuses={"backlog": backlog_status, "sprint": sprint_status},
+        cycle_time=cycle_time,
     )
 
 

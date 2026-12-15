@@ -27,6 +27,7 @@ export function Smarter({ value, onChange, error, onFieldFocus, decisionTrail }:
   const states = smarterCriteria.map(({ id }) => criterionState(value.criteria[id]))
   const completed = states.filter(state => state !== 'empty').length
   const incompleteCount = states.filter(state => state === 'incomplete').length
+  const filledCriteria = smarterCriteria.filter((_criterion, index) => states[index] !== 'empty')
   const qualityTone = completed === 0 ? 'empty' : 'team-check'
   const qualityLabel =
     completed === 0
@@ -55,6 +56,31 @@ export function Smarter({ value, onChange, error, onFieldFocus, decisionTrail }:
         })}
       </div>
       {decisionTrail}
+      <details className="smarter-summary">
+        <summary>
+          <span>Сводный просмотр заполненных критериев ({completed} из {smarterCriteria.length})</span>
+          <svg className="smarter-summary-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M4 6L8 10L12 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </summary>
+        {completed === 0 ? (
+          <p className="smarter-summary-empty">
+            Пока не заполнено ни одного критерия — раскройте пункты ниже.
+          </p>
+        ) : (
+          <dl className="smarter-summary-list">
+            {filledCriteria.map(({ id, letter, name, label }) => (
+              <div className="smarter-summary-item" key={id}>
+                <dt>
+                  <span className="smarter-summary-letter" aria-hidden="true">{letter}</span>
+                  <span>{label} <small lang="en">{name}</small></span>
+                </dt>
+                <dd>{(value.criteria[id] ?? '').trim()}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </details>
       <div className="smarter-criteria">
         {smarterCriteria.map(({ id, letter, name, label, prompt }, index) => {
           const expanded = value.expanded === id

@@ -18,8 +18,12 @@ const {
   AGENT_BRIEF_CONFLICT_MESSAGE,
   AGENT_BRIEF_CYCLE_STEPS,
   buildAgentBrief,
+  formatBacklogCycleTime,
   getAgentBriefAcceptanceState,
+  resolveBriefStatusResultUrl,
+  safeExternalHttpUrl,
   updateBacklogStatusFromBrief,
+  validateResultUrl,
 } = await vite.ssrLoadModule('/src/api/backlog.ts')
 const { ApiError } = await vite.ssrLoadModule('/src/api/client.ts')
 const { AgentBriefModalContent, Backlog } = await vite.ssrLoadModule('/src/workspace/Backlog.tsx')
@@ -251,5 +255,103 @@ test('Backlog меню строки и AgentBriefModalContent: «Задание 
   }))
   assert.match(conflictHtml, /role="alert"/)
   assert.ok(conflictHtml.includes(AGENT_BRIEF_CONFLICT_MESSAGE))
+})
+
+test('validateResultUrl, safeExternalHttpUrl и formatBacklogCycleTime валидируют URL и форматируют медиану 0010', () => {
+  assert.deepEqual(validateResultUrl('   '), { ok: true, value: null })
+  assert.deepEqual(validateResultUrl('  https://github.com/org/repo/pull/42  '), {
+    ok: true,
+    value: 'https://github.com/org/repo/pull/42',
+  })
+  assert.equal(validateResultUrl('http://localhost:5173/demo').ok, true)
+  assert.equal(validateResultUrl('javascript:alert(1)').ok, false)
+  assert.equal(validateResultUrl('data:text/html,<script>alert(1)</script>').ok, false)
+  assert.equal(validateResultUrl('file:///etc/passwd').ok, false)
+  assert.equal(validateResultUrl('/relative/path').ok, false)
+  assert.equal(validateResultUrl('https://example.com/with space').ok, false)
+  assert.equal(validateResultUrl(`https://example.com/${'a'.repeat(500)}`).ok, false)
+
+  assert.equal(safeExternalHttpUrl('javascript:alert(1)'), null)
+  assert.equal(safeExternalHttpUrl('https://example.com/pr/1'), 'https://example.com/pr/1')
+
+  assert.equal(formatBacklogCycleTime(null), 'Медиана выполнения: нет данных')
+  assert.equal(formatBacklogCycleTime({ median_hours: null, sample_size: 0 }), 'Медиана выполнения: нет данных')
+  assert.equal(formatBacklogCycleTime({ median_hours: 4, sample_size: 1 }), 'Медиана выполнения: 4 ч (1 задача)')
+  assert.equal(formatBacklogCycleTime({ median_hours: 2.5, sample_size: 3 }), 'Медиана выполнения: 2,5 ч (3 задачи)')
+  assert.equal(formatBacklogCycleTime({ median_hours: 12, sample_size: 5 }), 'Медиана выполнения: 12 ч (5 задач)')
+})
+
+test('Backlog и AgentBriefModalContent безопасно рендерят result_url, разделитель удаления и cycle_time', async () => {
+  const safeItem = { ...sampleItem, result_url: 'https://github.com/org/repo/pull/7' }
+  const unsafeItem = { ...sampleItem, id: 'item-2', title: 'Небезопасная ссылка', result_url: 'javascript:alert(1)' }
+
+  const listHtml = renderToStaticMarkup(createElement(Backlog, {
+    items: [safeItem, unsafeItem],
+    cycleTime: { median_hours: 3.5, sample_size: 2 },
+    members: [],
+    onCreate: async () => safeItem,
+    onUpdate: async () => safeItem,
+    onDelete: async () => {},
+    onReorder: async () => {},
+    backlogVersion: 2,
+  }))
+  assert.match(listHtml, /class="backlog-cycle-time">Медиана выполнения: 3,5 ч \(2 задачи\)<\/p>/)
+  assert.match(listHtml, /class="backlog-actions-danger-group"/)
+  assert.match(listHtml, /<a[^>]*href="https:\/\/github\.com\/org\/repo\/pull\/7"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
+  assert.doesNotMatch(listHtml, /javascript:alert/)
+
+  const briefWithSafe = buildAgentBrief(safeItem, [])
+  assert.match(briefWithSafe.brief_markdown, /https:\/\/github\.com\/org\/repo\/pull\/7/)
+  const briefWithUnsafe = buildAgentBrief(unsafeItem, [])
+  assert.doesNotMatch(briefWithUnsafe.brief_markdown, /javascript:alert/)
+
+  const briefHtml = renderToStaticMarkup(createElement(AgentBriefModalContent, {
+    item: safeItem,
+    brief: briefWithSafe,
+    loading: false,
+    loadError: '',
+    checkedCriteria: [0],
+    copied: false,
+    updating: false,
+    actionError: '',
+    actionNotice: '',
+    resultUrl: safeItem.result_url,
+    onResultUrlChange: () => {},
+    onSaveResultUrl: () => {},
+    onToggleCriterion: () => {},
+    onStatusChange: () => {},
+    onCopy: () => {},
+    onRetryLoad: () => {},
+    onClose: () => {},
+  }))
+  assert.match(briefHtml, /Ссылка на результат \(https:\/\/…\)/)
+  assert.match(briefHtml, /Сохранить ссылку/)
+  assert.match(briefHtml, /target="_blank" rel="noopener noreferrer"/)
+
+  let patchedPayload = null
+  await updateBacklogStatusFromBrief(
+    safeItem,
+    'done',
+    async (_id, payload) => {
+      patchedPayload = payload
+      return { ...safeItem, status: 'done', version: 3 }
+    },
+    'https://github.com/org/repo/pull/8',
+  )
+  assert.deepEqual(patchedPayload, {
+    status: 'done',
+    expected_version: 2,
+    result_url: 'https://github.com/org/repo/pull/8',
+  })
+
+  assert.equal(validateResultUrl('https:example.com').ok, false)
+  assert.deepEqual(
+    resolveBriefStatusResultUrl(false, 'https://old.example.com', 'https://colleague.example.com'),
+    { ok: true, value: undefined },
+  )
+  assert.deepEqual(
+    resolveBriefStatusResultUrl(true, 'https://mine.example.com', 'https://colleague.example.com'),
+    { ok: true, value: 'https://mine.example.com' },
+  )
 })
 

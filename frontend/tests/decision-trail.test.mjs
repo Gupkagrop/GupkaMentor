@@ -22,7 +22,7 @@ const {
   filterContributionVersions,
   resolveVisibleTrailEntry,
 } = await vite.ssrLoadModule('/src/workspace/DecisionTrail.tsx')
-const { Ikr } = await vite.ssrLoadModule('/src/workspace/Ikr.tsx')
+const { Ikr, checkIkrImplementationBias } = await vite.ssrLoadModule('/src/workspace/Ikr.tsx')
 const { Smarter } = await vite.ssrLoadModule('/src/workspace/Smarter.tsx')
 const { Research } = await vite.ssrLoadModule('/src/workspace/Research.tsx')
 const { Canvas } = await vite.ssrLoadModule('/src/workspace/Canvas.tsx')
@@ -424,4 +424,110 @@ test('buildDecisionCardMarkdown для research_analysis собирает ист
     version: { ...analysisVersion, created_at: '2026-12-14' },
   })
   assert.match(dateOnlyMd, /\*\*Дата:\*\* 14\.12\.2026/)
+  assert.doesNotMatch(dateOnlyMd, /## 6\. Упражнение «Передай решение»/)
+
+  const handoffMd = buildDecisionCardMarkdown({
+    projectTitle: 'Трекер',
+    module: 'research_analysis',
+    version: analysisVersion,
+    includeHandoffExercise: true,
+  })
+  assert.match(handoffMd, /## 6\. Упражнение «Передай решение» \(для напарника\)/)
+  assert.match(handoffMd, /- \[ \] \*\*Что меняется в продукте после этого решения\?\*\* Опишите своими словами в 1–2 предложениях\./)
+  assert.match(handoffMd, /- \[ \] \*\*Какое новое свидетельство из интервью или метрик заставило бы пересмотреть это решение\?\*\*/)
+})
+
+test('ArtifactHistory помечает текущую версию, автора «Подтвердил(а):» и чекбокс «Передай решение»', () => {
+  const previewDetail = {
+    ...appliedByA,
+    data: {
+      level_1_self_service: 'Студент видит списание заранее',
+      level_2_no_system: '',
+      level_3_no_need: '',
+      funnel_levels: [],
+    },
+  }
+  const html = renderToStaticMarkup(
+    createElement(ArtifactHistory, {
+      projectId: 'p1',
+      currentUserId: 'u-a',
+      initialVersions: [appliedByA, appliedByB],
+      initialPreview: previewDetail,
+      onClose: () => {},
+      onRestore: async () => {},
+    }),
+  )
+
+  assert.match(html, /class="history-current-badge">Текущая<\/span>/)
+  assert.equal((html.match(/history-current-badge/g) ?? []).length, 2)
+  assert.match(html, /Подтвердил\(а\): Анна/)
+  assert.match(html, /Подтвердил\(а\): Борис/)
+  assert.match(html, /class="history-preview-author">Подтвердил\(а\): Анна<\/span>/)
+  assert.match(html, /Добавить вопросы упражнения «Передай решение»/)
+})
+
+test('Идея 6.2: checkIkrImplementationBias и Ikr показывают спокойный хинт без блокировки', () => {
+  const appBias = checkIkrImplementationBias({
+    levels: ['Сделать удобное приложение', '', ''],
+    funnel: [],
+  })
+  assert.deepEqual(appBias, {
+    reason: 'Формулировка описывает инструмент или реализацию, а не желаемый эффект.',
+    question: 'Что изменится у пользователя, когда эта задача будет решена?',
+  })
+
+  const botBias = checkIkrImplementationBias({
+    levels: ['Создать телеграм-бот для заметок', '', ''],
+    funnel: [],
+  })
+  assert.ok(botBias)
+
+  assert.equal(
+    checkIkrImplementationBias({
+      levels: ['Пользователь сразу видит расход без ручного ввода', '', ''],
+      funnel: [],
+    }),
+    null,
+  )
+  assert.equal(
+    checkIkrImplementationBias({
+      levels: ['', 'Системы нет, а функция выполняется', ''],
+      funnel: [],
+    }),
+    null,
+  )
+  assert.equal(
+    checkIkrImplementationBias({
+      levels: ['', 'Если самой системы не существует, задача всё равно решается', ''],
+      funnel: [],
+    }),
+    null,
+  )
+  assert.equal(checkIkrImplementationBias({ levels: ['', '', ''], funnel: [] }), null)
+
+  const biasedHtml = renderToStaticMarkup(
+    createElement(Ikr, {
+      value: { levels: ['Сделать удобное приложение', '', ''], funnel: [] },
+      onChange: () => {},
+      error: '',
+    }),
+  )
+  assert.match(biasedHtml, /<aside class="ikr-soft-hint" role="note">/)
+  assert.match(biasedHtml, /Формулировка описывает инструмент или реализацию, а не желаемый эффект\./)
+  assert.match(biasedHtml, /Что изменится у пользователя, когда эта задача будет решена\?/)
+
+  const cleanHtml = renderToStaticMarkup(
+    createElement(Ikr, {
+      value: { levels: ['Пользователь сразу видит расход без ручного ввода', '', ''], funnel: [] },
+      onChange: () => {},
+      error: '',
+    }),
+  )
+  assert.doesNotMatch(cleanHtml, /ikr-soft-hint/)
+
+  const artifactCss = readFileSync(join(root, 'src/workspace/artifact.css'), 'utf8')
+  const hintRule = artifactCss.match(/\.ikr-soft-hint\s*\{[^}]*\}/)
+  assert.ok(hintRule, 'ожидается правило .ikr-soft-hint')
+  assert.doesNotMatch(hintRule[0], /border-left/)
+  assert.doesNotMatch(hintRule[0], /box-shadow/)
 })

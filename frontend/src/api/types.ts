@@ -136,6 +136,11 @@ export interface OverviewPhaseOut {
   modules: OverviewModuleOut[]
 }
 
+export interface BacklogCycleTimeOut {
+  median_hours: number | null
+  sample_size: number
+}
+
 export interface ProjectOverviewOut {
   project_id: string
   title: string
@@ -144,6 +149,7 @@ export interface ProjectOverviewOut {
   current_stage: string | null
   project_status: ProjectStatus
   phases: OverviewPhaseOut[]
+  cycle_time?: BacklogCycleTimeOut
 }
 
 export type RecapActionKind = 'backlog' | 'retro_improvement'
@@ -419,6 +425,7 @@ export interface ArtifactOut<M extends ArtifactModule = ArtifactModule> {
   status: OverviewModuleStatus | (string & {})
   version: number
   data: ArtifactDataMap[M] | Record<string, never>
+  needs_review?: boolean
 }
 
 export type ArtifactVersionSource = 'manual' | 'ai_draft' | 'restore' | (string & {})
@@ -496,6 +503,7 @@ export interface BacklogItemCreate {
   estimate_hours?: number | null
   story_points?: number | null
   acceptance_criteria?: string[]
+  result_url?: string | null
 }
 
 export interface BacklogItemUpdate {
@@ -511,6 +519,7 @@ export interface BacklogItemUpdate {
   estimate_hours?: number | null
   story_points?: number | null
   acceptance_criteria?: string[]
+  result_url?: string | null
 }
 
 export interface BacklogReorderRequest {
@@ -533,6 +542,9 @@ export interface BacklogItemOut {
   estimate_hours: number | null
   story_points: number | null
   acceptance_criteria: string[]
+  result_url?: string | null
+  started_at?: string | null
+  completed_at?: string | null
   position: number
   version: number
   created_at: string
@@ -542,6 +554,7 @@ export interface BacklogItemOut {
 export interface BacklogListResponse {
   backlog_version: number
   items: BacklogItemOut[]
+  cycle_time?: BacklogCycleTimeOut
 }
 
 export interface AgentBriefOut {
@@ -551,6 +564,7 @@ export interface AgentBriefOut {
   brief_markdown: string
   acceptance_criteria: string[]
   context_summary: string
+  result_url?: string | null
 }
 
 export interface BacklogDraftItem {
