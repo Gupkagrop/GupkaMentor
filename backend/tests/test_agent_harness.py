@@ -1473,7 +1473,7 @@ async def test_agent_runner_state_machine_wire_tool_error_repair_and_security(
         tel_ctx = TurnTelemetry()
         with pytest.raises(AppError) as exc_ctx:
             await runner_err.run_turn(
-                _base_req(user_msg="Длинный ввод " + ("Я" * 20_000)),
+                _base_req(user_msg="Длинный ввод " + ("Я" * 52_000)),
                 session_factory=session_factory,
                 owner_id="u1",
                 deadline=asyncio.get_running_loop().time() + 60.0,
@@ -3107,7 +3107,7 @@ async def test_runner_finish_reason_error_with_text_in_none_fails_without_repair
 async def test_input_budget_100_materials_artifact_repair_and_cut_slice_quote(
     tmp_path: Any,
 ) -> None:
-    """Бюджет <=16000 через AgentRunner: 100 материалов, get_artifact+repair, 422 и срез Step 5."""
+    """Бюджет <=48000 через AgentRunner: 100 материалов, get_artifact+repair, 422 и срез Step 5."""
     import time
 
     import httpx
@@ -3260,7 +3260,7 @@ async def test_input_budget_100_materials_artifact_repair_and_cut_slice_quote(
                         project_id="p1",
                         dialog_id="d1",
                         mode="research_plan",
-                        user_message="Я" * 20_000,
+                        user_message="Я" * 52_000,
                         project_title="P1",
                     ),
                     session_factory=session_factory,
@@ -3292,7 +3292,7 @@ async def test_input_budget_100_materials_artifact_repair_and_cut_slice_quote(
                 functions=functions,
             )
         )
-        pad_art_len = max(100, 15_000 - base_art_chars)
+        pad_art_len = max(100, MAX_INPUT_BUDGET_CHARS - 1_000 - base_art_chars)
         art_calls = 0
         art_step3_msgs: list[dict[str, Any]] = []
         art_step3_system_same = False
@@ -3399,7 +3399,7 @@ async def test_input_budget_100_materials_artifact_repair_and_cut_slice_quote(
                 functions=functions,
             )
         )
-        pad_mat_len = max(100, 14_900 - base_mat_chars)
+        pad_mat_len = max(100, MAX_INPUT_BUDGET_CHARS - 1_100 - base_mat_chars)
         mat_calls = 0
 
         async def _cut_tail_quote_rejected(
@@ -4126,7 +4126,7 @@ async def test_phase2_commit_rollback_stall_reconcile_and_s1_quota_cases(
                 d1,
                 SendMessageRequest.model_construct(
                     client_message_id="s1-ctx-fail",
-                    content="Ю" * 18_000,
+                    content="Ю" * 50_000,
                     mode="general",
                     active_field=None,
                     target_id=None,
@@ -7314,3 +7314,78 @@ async def test_research_plan_loaded_material_with_question_requires_draft(tmp_pa
         assert res.envelope.draft.target_field == "hypotheses"
     finally:
         await engine.dispose()
+
+
+def test_smarter_draft_violation_without_active_field() -> None:
+    """Проверяет требование draft в SMARTER при active_field=None без поломки Ступени 1."""
+    from unittest.mock import MagicMock
+
+    from app.agent.runner import _draft_violation
+    from app.agent.tools import ToolContext
+    from app.schemas.dialog import AIEnvelope
+
+    ctx = ToolContext(
+        session_factory=MagicMock(),
+        project_id="p1",
+        owner_id="u1",
+        turn_nonce="nonce-1",
+        mode="smarter",
+    )
+
+    # 1. Пользователь дал конкретные метрики/сроки при active_field=None, но модель не дала draft.
+    req_metrics = LLMRequest(
+        project_id="p1",
+        dialog_id="d1",
+        mode="smarter",
+        active_field=None,
+        user_message=(
+            "За 4 недели повысить долю студентов с актуальным расписанием до 80% "
+            "на выборке из 100 студентов УрФУ"
+        ),
+    )
+    env_no_draft = AIEnvelope(
+        mode="smarter",
+        reply="Отлично, это конкретная и измеримая цель.",
+        questions=[],
+        draft=None,
+    )
+    assert _draft_violation(env_no_draft, req_metrics, ctx, skip_required=False) == "DRAFT_REQUIRED"
+
+    # 2. Модель подтвердила достаточность формулировки и не задала вопросов, но draft=None.
+    req_confirmed = LLMRequest(
+        project_id="p1",
+        dialog_id="d1",
+        mode="smarter",
+        active_field=None,
+        user_message="Помощник по расписанию для студентов второго курса на весенний семестр.",
+    )
+    env_confirmed_no_draft = AIEnvelope(
+        mode="smarter",
+        reply=(
+            "Цель сформулирована конкретно, измеримо и ограничена по времени. "
+            "Дальнейших уточнений не требуется."
+        ),
+        questions=[],
+        draft=None,
+    )
+    assert (
+        _draft_violation(env_confirmed_no_draft, req_confirmed, ctx, skip_required=False)
+        == "DRAFT_REQUIRED"
+    )
+
+    # 3. Ступень 1 на расплывчатую цель с 1 уточняющим вопросом по-прежнему допускает draft=None.
+    req_vague = LLMRequest(
+        project_id="p1",
+        dialog_id="d1",
+        mode="smarter",
+        active_field=None,
+        user_message="Хочу сделать удобный сервис расписания для студентов.",
+        smarter_consecutive_turns=0,
+    )
+    env_step1 = AIEnvelope(
+        mode="smarter",
+        reply="Пока не хватает измеримого показателя.",
+        questions=["Какой конкретный показатель покажет, что сервис помогает студентам?"],
+        draft=None,
+    )
+    assert _draft_violation(env_step1, req_vague, ctx, skip_required=False) is None
