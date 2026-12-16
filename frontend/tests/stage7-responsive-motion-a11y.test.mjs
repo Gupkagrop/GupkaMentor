@@ -301,3 +301,24 @@ test('Canvas подсвечивает только изменившиеся вн
   assert.match(canvasCss, /@keyframes canvas-block-updated\s*\{[\s\S]*opacity:\s*1;[\s\S]*opacity:\s*0;[\s\S]*\}/)
   assert.match(canvasCss, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.canvas-block--updated::after\s*\{\s*animation:\s*none;/)
 })
+
+test('Регрессия визуального осмотра: полная ширина FAQ, вкладки без сжатия, табы настроек и иконка тренера', () => {
+  const stylesCss = readFileSync(join(srcDir, 'styles.css'), 'utf8')
+  assert.match(stylesCss, /\.faq-card details\s*\{\s*width:\s*100%;/)
+  assert.match(stylesCss, /\.faq-card details p\s*\{\s*max-width:\s*66ch;/)
+
+  const tabFocusCss = readFileSync(join(srcDir, 'workspace/workspaceTabFocus.css'), 'utf8')
+  assert.match(tabFocusCss, /\.workspace-tabs\s+\.workspace-tab:not\(\.workspace-tab--active\)\s*\{\s*flex:\s*0 0 auto;/)
+
+  const workspaceCss = readFileSync(join(srcDir, 'workspace/workspace.css'), 'utf8')
+  assert.match(workspaceCss, /@media \(max-width: 767px\)[\s\S]*\.workspace-panel-badge\s*\{\s*display:\s*none;\s*\}/)
+  assert.match(workspaceCss, /@media \(max-width: 767px\)[\s\S]*\.workspace-tabs \.workspace-tab:not\(\.workspace-tab--active\)\s*\{\s*flex:\s*0 0 auto;/)
+
+  const accountCss = readFileSync(join(srcDir, 'accountMenu.css'), 'utf8')
+  assert.match(accountCss, /@media \(max-width: 480px\)[\s\S]*\.account-settings-tabs\s*\{[\s\S]*flex-wrap:\s*wrap;/)
+  assert.match(accountCss, /@media \(max-width: 480px\)[\s\S]*\.account-settings-tab\s*\{[\s\S]*font-size:\s*12\.5px;/)
+
+  const trainerSvg = readFileSync(join(root, 'project-trainer.svg'), 'utf8')
+  assert.doesNotMatch(trainerSvg, /M3\.9375 3\.9375/)
+  assert.match(trainerSvg, /fill="#A5B4FC"/)
+})

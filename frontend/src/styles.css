@@ -427,7 +427,7 @@ a { text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
 .support-results { padding-inline-start: 1.4rem; }
 .support-results li { padding-block: 8px; }
 .faq-card details {
-  max-width: 66ch;
+  width: 100%;
   border-bottom: 1px solid var(--border);
 }
 .faq-card details:first-of-type { border-top: 1px solid var(--border); }
