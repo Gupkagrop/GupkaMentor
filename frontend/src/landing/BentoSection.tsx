@@ -1,6 +1,6 @@
 import { useSequence } from './useSequence'
 import { ProductExamples } from './ProductExamples'
-import { type JSX, type PointerEvent, useRef, useState } from 'react'
+import { type JSX, type PointerEvent, useState } from 'react'
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react'
 import {
   Download,
@@ -264,48 +264,32 @@ export function BentoSection(): JSX.Element {
   const processing = useSequence(IMPORT_DELAYS)
   const [knowledgeTab, setKnowledgeTab] = useState<KnowledgeChipId>('import')
   const [providerTab, setProviderTab] = useState<ProviderChipId>('byok')
-  const cardRef = useRef<HTMLDivElement | null>(null)
-  const sheenRef = useRef<HTMLSpanElement | null>(null)
-  const rectRef = useRef<DOMRect | null>(null)
-  const rafRef = useRef<number | null>(null)
   const tiltX = useMotionValue(0)
   const tiltY = useMotionValue(0)
   const smoothRotateX = useSpring(tiltX, { stiffness: 220, damping: 24 })
   const smoothRotateY = useSpring(tiltY, { stiffness: 220, damping: 24 })
 
-  const handleCardPointerEnter = () => {
-    if (cardRef.current) rectRef.current = cardRef.current.getBoundingClientRect()
-  }
+  const sheenX = useSpring(0, { stiffness: 160, damping: 22 })
+  const sheenY = useSpring(0, { stiffness: 160, damping: 22 })
 
   const handleCardPointerLeave = () => {
-    rectRef.current = null
-    if (sheenRef.current) sheenRef.current.style.transform = ''
     tiltX.set(0)
     tiltY.set(0)
-    if (rafRef.current !== null && typeof window !== 'undefined') {
-      window.cancelAnimationFrame(rafRef.current)
-      rafRef.current = null
-    }
+    sheenX.set(0)
+    sheenY.set(0)
   }
 
   const handleCardPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === 'touch' || prefersReducedMotion || !sheenRef.current || typeof window === 'undefined') return
-    const rect = rectRef.current ?? cardRef.current?.getBoundingClientRect() ?? null
-    if (!rect || !rect.width || !rect.height) return
-    rectRef.current = rect
-    const nx = (event.clientX - rect.left) / rect.width - 0.5
-    const ny = (event.clientY - rect.top) / rect.height - 0.5
-    tiltX.set(-ny * 8)
-    tiltY.set(nx * 9)
-    const x = nx * rect.width
-    const y = ny * rect.height
-    if (rafRef.current !== null) return
-    rafRef.current = window.requestAnimationFrame(() => {
-      rafRef.current = null
-      if (sheenRef.current) {
-        sheenRef.current.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
-      }
-    })
+    if (event.pointerType === 'touch' || prefersReducedMotion) return
+    // Координаты отсчитываются от неподвижной рамки карты.
+    const rect = event.currentTarget.parentElement?.getBoundingClientRect()
+    if (!rect?.width || !rect.height) return
+    const x = event.clientX - rect.left - rect.width / 2
+    const y = event.clientY - rect.top - rect.height / 2
+    tiltX.set(-y * 10 / rect.height)
+    tiltY.set(x * 12 / rect.width)
+    sheenX.set(x)
+    sheenY.set(y)
   }
 
   const transition = prefersReducedMotion ? { duration: 0 } : { duration: 0.2, ease: [0.22, 1, 0.36, 1] as const }
@@ -443,19 +427,17 @@ export function BentoSection(): JSX.Element {
 
             <div className="gm-provider-perspective">
               <motion.div
-                ref={cardRef}
                 className="gm-provider-card"
                 style={
                   prefersReducedMotion
                     ? undefined
                     : { rotateX: smoothRotateX, rotateY: smoothRotateY, transformStyle: 'preserve-3d' }
                 }
-                onPointerEnter={handleCardPointerEnter}
                 onPointerLeave={handleCardPointerLeave}
                 onPointerCancel={handleCardPointerLeave}
                 onPointerMove={handleCardPointerMove}
               >
-                <span ref={sheenRef} className="gm-provider-sheen" aria-hidden="true" />
+                <motion.span className="gm-provider-sheen" style={{ x: sheenX, y: sheenY }} aria-hidden="true" />
                 <div className="gm-provider-top">
                   <span className="gm-provider-brand">GupkaMentor</span>
                   <span className="gm-provider-stream">Поток SSE</span>

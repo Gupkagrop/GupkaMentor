@@ -1,3 +1,4 @@
+import { BACKLOG_ITEMS, plannedHours } from './sampleSprint'
 import { useState, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { ArrowRight, Check, Quote, Search } from 'lucide-react'
@@ -11,13 +12,20 @@ type ExampleProps = {
 }
 
 function Example({ title, detail, scene, children }: ExampleProps) {
+  const reduced = useReducedMotion()
   return (
-    <article className="gm-bento-card">
+    <motion.article
+      className="gm-bento-card"
+      initial={reduced ? false : { opacity: 0, y: 22 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.12 }}
+      transition={{ duration: reduced ? 0 : 0.52, ease: [0.23, 1, 0.32, 1] }}
+    >
       <h3 className="gm-bento-title">{title} <span className="gm-bento-title-muted">{detail}</span></h3>
       <div className={`gm-bento-stage gm-example gm-example-${scene}`}>
         <div className="gm-bento-preview">{children}</div>
       </div>
-    </article>
+    </motion.article>
   )
 }
 
@@ -31,7 +39,10 @@ function Sources() {
   return (
     <Example title="Проверяйте выводы." detail="Прямо по цитатам." scene="sources">
       <div className="gm-example-label"><Search size={16} /> Продление подписки</div>
-      <blockquote aria-live="polite"><Quote size={18} /> {sources[source][1]}</blockquote>
+      <blockquote aria-live="polite">
+        <Quote size={18} aria-hidden="true" />
+        <span key={source}>{sources[source][1]}</span>
+      </blockquote>
       <div className="gm-bento-chips">
         {sources.map(([id], index) => (
           <button type="button" className="gm-bento-chip" aria-pressed={index === source}
@@ -58,7 +69,7 @@ function Stories() {
           <div key={name}>
             <strong>{name}</strong>
             <span>{first}</span>
-            <span className={expanded ? '' : 'gm-example-later'}>{next}</span>
+            <span className="gm-example-next" data-expanded={expanded}>{expanded ? next : 'Позже'}</span>
           </div>
         ))}
       </div>
@@ -73,21 +84,36 @@ function Stories() {
 function Capacity() {
   const [hours, setHours] = useState(40)
   const reduced = useReducedMotion()
-  const spare = hours - 36
+  const spare = hours - plannedHours
   return (
     <Example title="Планируйте спринт." detail="С запасом на проверку." scene="capacity">
-      <div className="gm-example-label">Пять задач · 36 часов</div>
-      <div className="gm-example-bars" aria-hidden="true">
-        {[6, 8, 10, 6, 6].map((value, index) => (
-          <motion.span key={index} title={`Задача ${index + 1} · ${value} ч`} animate={{ scaleY: value * 3 / hours }}
-            transition={{ duration: reduced ? 0 : 0.4 }} />
-        ))}
+      <div className="gm-example-label">Пять задач · {plannedHours} часов</div>
+      <div className="gm-work-chart" data-over={spare < 0}>
+        <motion.div className="gm-limit" aria-hidden="true"
+          animate={{ y: -hours * 2 }} transition={{ duration: reduced ? 0 : 0.16 }} />
+        {BACKLOG_ITEMS.map((item, index) => {
+          const total = BACKLOG_ITEMS.slice(0, index + 1).reduce((sum, task) => sum + task.hours, 0)
+          return (
+            <div className="gm-work-column" key={item.title} title={item.title}>
+              <span>{total} ч</span>
+              <motion.div
+                className="gm-work-bar"
+                style={{ height: total * 2 }}
+                initial={reduced ? false : { scaleY: 0 }}
+                whileInView={{ scaleY: 1 }}
+                viewport={{ once: true }}
+                transition={{ duration: reduced ? 0 : 0.42, delay: reduced ? 0 : index * 0.07 }}
+              />
+              <span>+{item.hours} ч</span>
+            </div>
+          )
+        })}
       </div>
-      <label>Доступно {hours} ч
+      <label>Лимит спринта · {hours} ч
         <input type="range" min="28" max="56" step="2" value={hours}
           onChange={event => setHours(event.currentTarget.valueAsNumber)} />
       </label>
-      <output>{spare < 0 ? `Не хватает ${-spare} ч` : `Резерв команды · ${spare} ч`}</output>
+      <output className="gm-reserve" data-over={spare < 0}>{spare < 0 ? `Не хватает ${-spare} ч` : `Резерв команды · ${spare} ч`}</output>
     </Example>
   )
 }
@@ -104,7 +130,7 @@ function Draft() {
         {approved ? <Check size={16} /> : null}
         {approved ? 'В бэклоге примера' : 'Черновик задачи · SSE'}
       </div>
-      <p className="gm-example-stream">{chunks.slice(0, step).join('')}</p>
+      <p className="gm-example-stream" data-typing={step < chunks.length}>{chunks.slice(0, step).join('')}</p>
       <button type="button" className="gm-example-action" disabled={step < chunks.length}
         onClick={() => setApproved(!approved)}>
         {approved ? 'Вернуть в черновики' : 'Применить в примере'}

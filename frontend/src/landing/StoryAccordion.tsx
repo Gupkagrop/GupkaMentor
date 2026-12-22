@@ -72,7 +72,7 @@ const STORY_PANELS: StoryPanelData[] = [
     checklist: [
       'Оценка бэклога · 5 задач',
       'Ёмкость команды · 36 из 40 ч',
-      'План шагов · 4 этапа',
+      'Резерв на проверку · 4 ч',
       'Экспорт пакета · MD / JSON / ZIP',
     ],
     promptLabel: 'Собрать первый спринт',
@@ -107,7 +107,8 @@ export function StoryAccordion({ onSelectStage }: StoryAccordionProps): JSX.Elem
             />
             <span className="gm-story-scrim" aria-hidden="true" />
 
-            <button
+            <motion.button
+              layout="position"
               type="button"
               className="gm-story-head-btn"
               aria-expanded={isActive}
@@ -115,7 +116,7 @@ export function StoryAccordion({ onSelectStage }: StoryAccordionProps): JSX.Elem
             >
               <span className="gm-story-badge">{panel.badge}</span>
               <span className="gm-story-heading">{panel.heading}</span>
-            </button>
+            </motion.button>
 
             <AnimatePresence initial={false}>
               {isActive ? (
@@ -140,6 +141,7 @@ function StorySequence({ panel, onSelectStage }: StoryAccordionProps & { panel: 
   return (
     <motion.div
       ref={ref}
+      layout="position"
       className="gm-story-body"
       initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
@@ -147,16 +149,35 @@ function StorySequence({ panel, onSelectStage }: StoryAccordionProps & { panel: 
       transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
     >
       <div className="gm-story-sequence" aria-hidden="true">
-        {step >= 1 && step < 3 && (
-          <motion.div key={step} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-            {step === 1 ? panel.promptLabel : panel.trainerReply}
-          </motion.div>
-        )}
+        <AnimatePresence>
+          {step >= 1 && step < 3 && (
+            <motion.div
+              key="question"
+              className="gm-story-question"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+            >
+              {panel.promptLabel}
+            </motion.div>
+          )}
+          {step === 2 && (
+            <motion.div
+              key="answer"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+            >
+              {panel.trainerReply}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
       <motion.div
         className="gm-story-glass-card"
         initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
         animate={{ opacity: step >= 3 ? 1 : 0, y: step >= 3 ? 0 : 16 }}
+        transition={{ duration: prefersReducedMotion ? 0 : 0.32, delay: step === 3 ? 0.17 : 0 }}
         aria-hidden={step < 3}
       >
         <div className="gm-story-card-title">
@@ -232,7 +253,7 @@ function StorySequence({ panel, onSelectStage }: StoryAccordionProps & { panel: 
         onClick={() => { finish(); setReplyOpen(!isReplyOpen) }}
       >
         <Sparkles size={14} aria-hidden="true" />
-        <span>{isReplyOpen ? 'Скрыть ответ' : panel.promptLabel}</span>
+        <span>{isReplyOpen ? 'Скрыть ответ' : step === 1 || step === 2 ? 'Показать результат' : panel.promptLabel}</span>
       </button>
     </motion.div>
   )

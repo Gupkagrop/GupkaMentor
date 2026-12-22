@@ -37,19 +37,19 @@ export type DiscoveryCapsule = {
 }
 
 export const LANDING_NAV_ITEMS: readonly NavItem[] = [
-  { label: 'Песочница', href: '#demo' },
+  { label: 'Демо', href: '#demo' },
   { label: 'Этапы', href: '#stages' },
   { label: 'Возможности', href: '#features' },
-  { label: 'FAQ', href: '#faq' },
+  { label: 'Вопросы', href: '#faq' },
 ]
 
 export const HERO_COPY = {
   title: 'ИИ‑наставник для продуктовой команды',
   support:
-    'GupkaMentor поможет разобрать интервью, проверить гипотезу и спланировать спринт.',
+    'Разберите интервью, проверьте гипотезу и соберите план спринта в GupkaMentor.',
   primaryCta: 'Начать проект',
   secondaryCta: 'Смотреть пример',
-  scrollPill: 'Посмотреть все 7 этапов',
+  scrollPill: 'Все 7 этапов в одном проекте',
 } as const
 
 export const HERO_NOTICES: readonly HeroNotice[] = [
@@ -57,19 +57,19 @@ export const HERO_NOTICES: readonly HeroNotice[] = [
     id: 'pii',
     tone: 'green',
     title: 'Контакты скрыты',
-    meta: 'В интервью заменены почта и телефон',
+    meta: 'Почта и телефон в интервью',
   },
   {
     id: 'smarter',
     tone: 'sky',
-    title: 'Цель SMARTER готова к проверке',
-    meta: '7 критериев · 4 источника',
+    title: 'Цель готова к проверке',
+    meta: 'SMARTER · 7 критериев',
   },
   {
     id: 'sprint',
     tone: 'amber',
-    title: 'Первый спринт спланирован',
-    meta: '5 задач · занято 36 из 40 часов',
+    title: 'Спринт спланирован',
+    meta: '5 задач · 36 из 40 часов',
   },
 ]
 

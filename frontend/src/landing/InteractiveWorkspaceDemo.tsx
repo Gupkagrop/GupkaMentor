@@ -1,3 +1,4 @@
+import { BACKLOG_ITEMS, plannedHours } from './sampleSprint'
 import { useSequence } from './useSequence'
 import { type JSX, type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
@@ -183,7 +184,7 @@ const DEMO_STAGES: StageMeta[] = [
       {
         id: 'bl-split',
         label: 'Декомпозировать 12 ч',
-        reply: 'Крупную задачу напоминаний можно разбить на шаблон письма (4 ч) и планировщик дат (8 ч).',
+        reply: 'Сначала настроим время отправки, затем проверим доставку на тестовых подписках.',
       },
       {
         id: 'bl-agent',
@@ -200,7 +201,7 @@ const DEMO_STAGES: StageMeta[] = [
     title: 'Спринт 1',
     icon: CalendarRange,
     tools: ['FTS5 · M01–M04', 'Бэклог · 40 ч'],
-    userPrompt: 'Собери Спринт 1 на две недели с буфером 4 часа на ревью.',
+    userPrompt: 'Собери спринт на две недели. Оставь 4 часа на проверку.',
     agentMessage: 'Взял задачи из бэклога и сверил их с интервью M01–M04. На работу уйдёт 36 часов из 40. Ещё 4 часа оставил на проверку.',
     quickPrompts: [
       {
@@ -229,25 +230,17 @@ const SMARTER_ROWS = [
   { letter: 'R', name: 'Корректировка', value: 'Пересмотр правил напоминаний после первых 50 пользователей', wide: true },
 ]
 
-const BACKLOG_ITEMS: Array<{ title: string; hours: string; owner: 'human' | 'agent' }> = [
-  { title: 'Схема подписок и дат продления (SQLite)', hours: '6 ч', owner: 'human' },
-  { title: 'Форма добавления и редактирования подписки', hours: '8 ч', owner: 'human' },
-  { title: 'Планировщик уведомлений за 3 и 14 дней', hours: '10 ч', owner: 'human' },
-  { title: 'Тексты писем и проверка формулировок без ПДн', hours: '6 ч', owner: 'agent' },
-  { title: 'Тест-кейсы на високосные даты и часовые пояса', hours: '6 ч', owner: 'agent' },
-]
-
 const PREVIEW_DELAYS = [650, 1850, 1150, 2150, 1650, 1050] as const
 
-function PreviewText({ text, typing }: { text: string; typing: boolean }) {
+function PreviewText({ text, typing, running }: { text: string; typing: boolean; running: boolean }) {
   const [length, setLength] = useState(0)
   useEffect(() => {
-    if (!typing) return
+    if (!typing || !running) return
     const timer = window.setInterval(() => {
       setLength(value => Math.min(text.length, value + 2))
     }, Math.max(25, 3500 / text.length))
     return () => window.clearInterval(timer)
-  }, [text, typing])
+  }, [text, typing, running])
   if (!typing) return <>{text}</>
   return (
     <span aria-label={text} role="group">
@@ -410,18 +403,18 @@ function renderArtifactBody(stageId: StageId, isApplied: boolean, phase: number)
               <li key={item.title} className="gm-demo-list-row">
                 <span>{item.title}</span>
                 <span className="gm-demo-task-meta">
-                  <span className="gm-demo-hours">{item.hours}</span>
+                  <span className="gm-demo-hours">{item.hours} ч</span>
                   <span className="gm-demo-owner-badge" data-owner={item.owner}>
-                    {item.owner}
+                    {item.owner === 'human' ? 'Команда' : 'ИИ'}
                   </span>
                 </span>
               </li>
             ))}
           </ul>
           <div className="gm-demo-tag-row">
-            <span className="gm-demo-tag">Итого: 36 ч</span>
-            <span className="gm-demo-tag">human: 24 ч</span>
-            <span className="gm-demo-tag">agent: 12 ч</span>
+            <span className="gm-demo-tag">Всего · {plannedHours} ч</span>
+            <span className="gm-demo-tag">Команда · 24 ч</span>
+            <span className="gm-demo-tag">ИИ · 12 ч</span>
           </div>
         </>
       )
@@ -433,38 +426,27 @@ function renderArtifactBody(stageId: StageId, isApplied: boolean, phase: number)
               <span className="gm-demo-block-label" style={{ marginBottom: 0 }}>
                 Ёмкость · 22.12 — 05.01
               </span>
-              <span className="gm-demo-capacity-num">{phase < 5 ? 0 : 36} / 40 ч</span>
+              <span className="gm-demo-capacity-num">{phase < 5 ? 0 : plannedHours} / 40 ч</span>
             </div>
-            <div className="gm-demo-capacity-bar" role="progressbar" aria-valuenow={phase < 5 ? 0 : 36} aria-valuemin={0} aria-valuemax={40} aria-label="Заполненность спринта">
+            <div className="gm-demo-capacity-bar" role="progressbar" aria-valuenow={phase < 5 ? 0 : plannedHours} aria-valuemin={0} aria-valuemax={40} aria-label="Заполненность спринта">
               <motion.div
                 className="gm-demo-capacity-fill"
                 initial={{ scaleX: 0 }}
-                animate={{ scaleX: phase < 5 ? 0 : 0.9 }}
+                animate={{ scaleX: phase < 5 ? 0 : plannedHours / 40 }}
                 transition={{ duration: 0.6, ease: [0.23, 1, 0.32, 1] }}
               />
             </div>
           </div>
           <ul className="gm-demo-list">
-            <li className="gm-demo-list-row">
-              <span><strong>1.</strong> Модель хранения и миграция подписок</span>
-              <span className="gm-demo-hours">6 ч</span>
-            </li>
-            <li className="gm-demo-list-row">
-              <span><strong>2.</strong> Экран списка и форма быстрого добавления</span>
-              <span className="gm-demo-hours">8 ч</span>
-            </li>
-            <li className="gm-demo-list-row">
-              <span><strong>3.</strong> Планировщик напоминаний и шаблоны без ПДн</span>
-              <span className="gm-demo-hours">16 ч</span>
-            </li>
-            <li className="gm-demo-list-row">
-              <span><strong>4.</strong> Тест-кейсы дат, DoD и буфер на ревью</span>
-              <span className="gm-demo-hours">6 + 4 ч</span>
-            </li>
+            {BACKLOG_ITEMS.map((item, index) => (
+              <li key={item.title} className="gm-demo-list-row">
+                <span><strong>{index + 1}.</strong> {item.title}</span>
+                <span className="gm-demo-hours">{item.hours} ч</span>
+              </li>
+            ))}
           </ul>
           <div className="gm-demo-tag-row">
-            <span className="gm-demo-tag">DoD: тесты зелёные</span>
-            <span className="gm-demo-tag">Пример спринта</span>
+            <span className="gm-demo-tag">Резерв на проверку · {40 - plannedHours} ч</span>
             <span className="gm-demo-tag">{isApplied ? 'Статус: Активный' : 'Ждёт подтверждения'}</span>
           </div>
         </>
@@ -586,11 +568,11 @@ export function InteractiveWorkspaceDemo({
       className="gm-demo-shell"
       ref={preview.ref}
       data-phase={phase}
-      onPointerDownCapture={event => {
-        if (!(event.target as Element).closest('.gm-preview-skip')) preview.finish()
+      onClickCapture={event => {
+        if (event.target instanceof Element && event.target.closest('button, a')) preview.finish()
       }}
       onFocusCapture={event => {
-        if (!event.target.closest('.gm-preview-skip')) preview.finish()
+        if (event.target.matches(':focus-visible') && !event.target.closest('.gm-preview-skip')) preview.finish()
       }}
     >
       <div className="gm-demo-window">
@@ -671,7 +653,7 @@ export function InteractiveWorkspaceDemo({
                     />
                   ) : null}
                   <span className="gm-demo-tab-content">
-                    <Icon size={14} aria-hidden="true" />
+                    <span className="gm-tab-icon"><Icon size={14} aria-hidden="true" /></span>
                     <span className="gm-demo-tab-label">{stage.label}</span>
                   </span>
                   <span
@@ -719,7 +701,7 @@ export function InteractiveWorkspaceDemo({
 
               <div className="gm-demo-bubbles">
                 <div className="gm-demo-bubble gm-demo-bubble-user">
-                  <PreviewText key={activeId} text={activeStage.userPrompt} typing={phase === 1} />
+                  <PreviewText key={activeId} text={activeStage.userPrompt} running={preview.running} typing={phase === 1} />
                 </div>
                 {isThinking || phase === 2 ? (
                   <div className="gm-demo-bubble gm-demo-bubble-thinking" role="status" aria-live="polite">
@@ -738,7 +720,7 @@ export function InteractiveWorkspaceDemo({
                     animate={{ opacity: 1, y: 0 }}
                     transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.22 }}
                   >
-                    <PreviewText text={activeStage.agentMessage} typing={phase === 3} />
+                    <PreviewText text={activeStage.agentMessage} running={preview.running} typing={phase === 3} />
                   </motion.div>
                 )}
                 <AnimatePresence mode="wait">

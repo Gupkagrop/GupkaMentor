@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { MotionConfig, motion, useReducedMotion, useScroll, useTransform } from 'motion/react'
 import {
+  Play,
   CalendarCheck,
   ShieldCheck,
   Target,
@@ -85,6 +86,7 @@ export function LandingPage({
   const [activeStageId, setActiveStageId] = useState<StageId>('sprint')
   const [isScrolled, setIsScrolled] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
   const heroRef = useRef<HTMLElement>(null)
   const overviewRef = useRef<HTMLElement>(null)
   const closingCardRef = useRef<HTMLDivElement>(null)
@@ -97,6 +99,7 @@ export function LandingPage({
   const copyOpacity = useTransform(() => Math.max(0, 1 - scrollYProgress.get() * 2.55))
   const copyVisibility = useTransform(copyOpacity, value => value < 0.05 ? 'hidden' : 'visible')
   const pillOpacity = useTransform(scrollYProgress, [0.03, 0.18], [1, 0])
+  const pillVisibility = useTransform(pillOpacity, value => value < 0.05 ? 'hidden' : 'visible')
   const parallaxY = useTransform(scrollYProgress, [0, 1], shouldReduceMotion ? [0, 0] : [0, -26])
   const parallaxScale = useTransform(scrollYProgress, [0, 1], shouldReduceMotion ? [1, 1] : [1, 1.09])
 
@@ -124,11 +127,26 @@ export function LandingPage({
 
   useEffect(() => {
     if (!mobileMenuOpen || typeof window === 'undefined') return
+    const desktop = window.matchMedia('(min-width: 961px)')
+    const close = () => setMobileMenuOpen(false)
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileMenuOpen(false)
+      if (event.key !== 'Escape') return
+      close()
+      menuButton.current?.focus()
     }
+    const dismissOutside = (event: Event) => {
+      if (event.target instanceof Element && !event.target.closest('.gm-header')) close()
+    }
+    desktop.addEventListener('change', close)
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('focusin', dismissOutside)
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    return () => {
+      desktop.removeEventListener('change', close)
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('focusin', dismissOutside)
+      window.removeEventListener('keydown', onKeyDown)
+    }
   }, [mobileMenuOpen])
 
   const handleNavigate = (path: string) => {
@@ -158,6 +176,7 @@ export function LandingPage({
   }
 
   const handleAnchorLink = (selector: string) => (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     scrollToSection(selector)
   }
@@ -208,7 +227,7 @@ export function LandingPage({
             <a
               href="/"
               className="gm-wordmark"
-              onClick={handleInternalLink('/')}
+              onClick={handleAnchorLink('#main-content')}
               aria-label="GupkaMentor — на главную"
             >
               GupkaMentor
@@ -296,6 +315,7 @@ export function LandingPage({
               </button>
               <button
                 type="button"
+                ref={menuButton}
                 className="gm-mobile-menu-btn"
                 onClick={() => setMobileMenuOpen(prev => !prev)}
                 aria-label={mobileMenuOpen ? 'Закрыть меню' : 'Открыть меню'}
@@ -308,7 +328,7 @@ export function LandingPage({
           </div>
 
           {mobileMenuOpen && (
-            <div id="gm-mobile-drawer" className="gm-mobile-drawer" role="dialog" aria-label="Меню навигации">
+            <div id="gm-mobile-drawer" className="gm-mobile-drawer" role="region" aria-label="Меню навигации">
               <nav className="gm-mobile-drawer-nav" aria-label="Мобильные разделы">
                 {LANDING_NAV_ITEMS.map(item => (
                   <a
@@ -407,12 +427,14 @@ export function LandingPage({
                           onClick={handleInternalLink(ctaPrimaryPath)}
                         >
                           {isAuthenticated ? 'Мои проекты' : HERO_COPY.primaryCta}
+                          <ArrowRight size={15} aria-hidden="true" />
                         </a>
                         <a
                           href="#demo"
                           className="gm-key-glass"
                           onClick={handleAnchorLink('#demo')}
                         >
+                          <Play size={13} fill="currentColor" aria-hidden="true" />
                           {HERO_COPY.secondaryCta}
                         </a>
                       </>
@@ -426,15 +448,16 @@ export function LandingPage({
                     <motion.li
                       key={notice.id}
                       className="gm-hero-notice"
-                      initial={shouldReduceMotion ? false : { opacity: 0, y: 18, scale: 0.92 }}
+                      initial={shouldReduceMotion ? false : { opacity: 0, y: 24, scale: 0.96 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       transition={
                         shouldReduceMotion
                           ? { duration: 0 }
                           : {
-                              duration: 0.52,
-                              delay: 0.65 + index * 0.48,
-                              ease: [0.34, 1.56, 0.64, 1],
+                              type: 'spring',
+                              stiffness: 190,
+                              damping: 22,
+                              delay: 0.58 + index * 0.63,
                             }
                       }
                     >
@@ -453,7 +476,7 @@ export function LandingPage({
               <motion.a
                 href="#demo"
                 className="gm-hero-pill"
-                style={shouldReduceMotion ? undefined : { opacity: pillOpacity, visibility: copyVisibility }}
+                style={shouldReduceMotion ? undefined : { opacity: pillOpacity, visibility: pillVisibility }}
                 onClick={handleAnchorLink('#demo')}
               >
                 <span className="gm-hero-pill-dot" aria-hidden="true" />
@@ -536,9 +559,12 @@ export function LandingPage({
                 transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.55, ease: [0.23, 1, 0.32, 1] }}
               >
                 <h2 id="gm-stories-title" className="gm-heading-two-tone">
-                  Как команда проверяет идею
-                  <span className="gm-tone-faint"> и выбирает задачи для спринта</span>
+                  От гипотезы до запуска.
+                  <span className="gm-tone-faint"> Три шага команды.</span>
                 </h2>
+                <p className="gm-section-lead">
+                  Откройте этап, чтобы увидеть, как команда проверяет идею, выбирает функции и планирует работу.
+                </p>
               </motion.div>
             </div>
 

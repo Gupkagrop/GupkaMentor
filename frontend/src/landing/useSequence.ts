@@ -7,11 +7,20 @@ export function useSequence(delays: readonly number[]) {
   const inView = useInView(ref, { amount: 0.25 })
   const reduced = useReducedMotion()
   const [step, setStep] = useState(0)
+  const [visible, setVisible] = useState(true)
+  useEffect(() => {
+    const sync = () => setVisible(!document.hidden)
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    return () => document.removeEventListener('visibilitychange', sync)
+  }, [])
   const elapsed = useRef(0)
   const finished = step >= delays.length || Boolean(reduced)
 
+  const running = inView && visible && !finished
+
   useEffect(() => {
-    if (!inView || finished) return
+    if (!running) return
     const start = performance.now()
     let fired = false
     const timer = window.setTimeout(() => {
@@ -25,7 +34,7 @@ export function useSequence(delays: readonly number[]) {
         elapsed.current += performance.now() - start
       }
     }
-  }, [inView, finished, step, delays])
+  }, [running, step, delays])
 
-  return { ref, step: finished ? delays.length : step, finish: () => setStep(delays.length) }
+  return { ref, running, step: finished ? delays.length : step, finish: () => setStep(delays.length) }
 }

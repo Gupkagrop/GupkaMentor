@@ -849,3 +849,20 @@ test('Лендинг предлагает отдельную мобильную 
   assert.match(html, /Применить в примере/)
   assert.equal((html.match(/class="gm-discovery-terms"/g) ?? []).length, 1)
 })
+
+test('Бэклог и спринт в демо содержат одни и те же пять задач без учёта резерва', async () => {
+  const { BACKLOG_ITEMS, plannedHours } = await vite.ssrLoadModule('/src/landing/sampleSprint.ts')
+  const { InteractiveWorkspaceDemo } = await vite.ssrLoadModule('/src/landing/InteractiveWorkspaceDemo.tsx')
+  assert.equal(BACKLOG_ITEMS.length, 5)
+  assert.equal(plannedHours, 36)
+  for (const activeStageId of ['backlog', 'sprint']) {
+    const html = renderToStaticMarkup(createElement(InteractiveWorkspaceDemo, { activeStageId }))
+    const rows = [...html.matchAll(/<li class="gm-demo-list-row">(.*?)<\/li>/g)]
+    assert.equal(rows.length, BACKLOG_ITEMS.length)
+    BACKLOG_ITEMS.forEach(({ title, hours }, index) => {
+      assert.ok(rows[index][1].includes(title))
+      assert.ok(rows[index][1].includes('>' + hours + ' ч<'))
+    })
+    if (activeStageId === 'sprint') assert.match(html, /Резерв на проверку · 4 ч/)
+  }
+})
