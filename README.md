@@ -45,7 +45,7 @@ flowchart LR
 | **Frontend** | `React 19`, `TypeScript 5.9` (`strict`), `Vite 7`, `@fontsource/inter`, Vanilla CSS ([DESIGN.md](DESIGN.md)) |
 | **Backend** | `Python 3.12+`, `FastAPI`, `Pydantic v2`, `SQLAlchemy 2.x (async)`, `SQLite WAL` + `Alembic`, `JWT` + `Argon2` |
 | **ИИ-контур** | `AgentRunner`, `5` read-tools (`0 PII`), цепочка провайдеров (`mock`, `GigaChat`, `Cloud.ru`, `OpenRouter`), [contracts/backend-ai.md](contracts/backend-ai.md) |
-| **Качество и деплой** | `ruff`, `mypy --strict`, `pytest`, `node --test`, `Hurl`, Docker + Caddy ([deploy/](deploy/)) |
+| **Качество и деплой** | `ruff`, `mypy --strict`, `pytest`, `node --test`, Docker + Caddy ([deploy/](deploy/)) |
 
 ## Быстрый старт
 

@@ -58,7 +58,6 @@ Desktop.ini
 [Dd]esktop.ini
 $RECYCLE.BIN/
 .idea/
-.vscode/*
-!.vscode/extensions.json
+.vscode/
 .claude/
 .cursor/

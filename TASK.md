@@ -6,7 +6,7 @@
 
 ## 1. Project Health & Stage
 - **Current Phase:** Самостоятельный продукт `GupkaMentor` — перенос, ребрендинг и инициализация харнесса завершены
-- **Status:** Зелёный (все детерминированные проверки backend, frontend и хуков пройдены)
+- **Status:** Зелёный (все детерминированные проверки backend и frontend пройдены)
 - **Last Updated:** 2026-12-22 12:00
 - **Active Branch:** `main`
 
@@ -15,24 +15,24 @@
 - [x] Полный ребрендинг в `GupkaMentor` / `gupkamentor` / `GUPKAMENTOR` (backend, frontend, UI, SEO, письма, `deploy/`, пакеты, `og-cover.png`, `contracts/openapi.json`).
 - [x] Удаление командной и хакатонной инфраструктуры (`team/`, `scripts/`, `.cursor/`, `CLAUDE.md`, `GEMINI.md`, `.githooks/`, `CODEOWNERS`, `scope-guard.yml`, `pr-labeler.yml`, вложенные `AGENTS.md`).
 - [x] Удаление оставшейся командной и хакатонной документации (`CONTRIBUTING`, дублирующие `README` в `backend`/`frontend`, `ai/`, `docs/`) и обновление ссылок в `README.md`, `AGENTS.md`, `DESIGN.md`, `contracts/backend-ai.md`.
-- [x] Инициализация агентского харнесса (`AGENTS.md`, `TASK.md`, `.antigravityignore`, `.repomixignore`, `.agents/hooks.json`, `.codex/hooks.json`), обновление `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `LICENSE` и аудит `.gitignore`.
-- [x] Полная верификация:
-  - Backend: `ruff format --check .` (127 файлов), `ruff check .` (OK), `mypy` (76 файлов, OK), `alembic upgrade head && alembic check` (OK), `pytest -q -x` (**489 passed**, 1 deprecation warning).
-  - Frontend: `npm run build` (OK, 1.08s), `node --test tests/*.test.mjs` (**197/197 passed**).
-  - Hooks (из корня): `npm --prefix frontend exec -- tsc -p frontend/tsconfig.json --noEmit` (`exit 0`), `uvx ruff check backend` (`exit 0`).
+- [x] Инициализация агентского харнесса (`AGENTS.md`, `TASK.md`, `.antigravityignore`, `.repomixignore`), обновление `README.md`, `SECURITY.md`, `LICENSE` и аудит `.gitignore`.
+- [x] Удаление неиспользуемых файлов, локальных хуков (`.agents/hooks.json`, `.codex/hooks.json`, `.vscode/extensions.json`, `backend/tests/smoke.hurl`, `attach.svg`, `ikr-add.svg`, `research-add.svg`) и устаревших ссылок в `.gitignore`, `.gitattributes`, `.github/dependabot.yml`, `README.md`.
+- [x] Полная верификация (после очистки):
+  - Backend: `ruff format --check .` (OK), `ruff check .` (OK), `mypy` (OK), `alembic upgrade head && alembic check` (OK), `pytest -q -x` (OK).
+  - Frontend: `npm run build` (OK), `node --test tests/*.test.mjs` (OK).
 
 ## 3. Active Task (Current Focus)
-- **Feature:** Базовая публикация `Gupkagrop/GupkaMentor` и подготовка к дальнейшему развитию продукта в новом чате
+- **Feature:** Очистка лишних файлов локально и синхронизация с GitHub (`Gupkagrop/GupkaMentor`, ветка `main`)
 - **Target Files:**
-  - `AGENTS.md`
-  - `TASK.md`
+  - `.gitignore`
+  - `.gitattributes`
+  - `.github/dependabot.yml`
   - `README.md`
-  - `.agents/hooks.json`
-  - `.codex/hooks.json`
-- **Expected Outcome:** Репозиторий `Gupkagrop/GupkaMentor` опубликован на GitHub с чистым деревом, лицензией MIT, описанием и 8 топиками.
-- **Review Commit:** Pending commit (будет зафиксирован коммитом публикации в `main`)
-- **Last Actual Check:** 2026-12-22 — `pytest` 489 passed, `node --test` 197/197 passed, `ruff`/`mypy`/`alembic`/`vite build`/hooks OK.
-- **Still to Verify:** Публикация и метаданные на GitHub (`gh repo view`, `git remote -v`, `git status -sb`).
+  - `TASK.md`
+- **Expected Outcome:** В репозитории и на `origin/main` нет неиспользуемых файлов и устаревших ссылок; все проверки CI зелёные.
+- **Review Commit:** Синхронизируется в `main` коммитом очистки.
+- **Last Actual Check:** 2026-12-22 — backend (`ruff`, `mypy`, `alembic check`, `pytest`) и frontend (`npm run build`, `node --test`) OK.
+- **Still to Verify:** Пуш в `origin/main` (`git status -sb`, `git log -n 2 --oneline`).
 - **Verification Plan:** См. секцию 2 `AGENTS.md`.
 
 ## 4. Next Immediate Steps (Backlog)
