@@ -27,7 +27,7 @@
 | **Исследование** | ИКР · План (`6` секций) · Проведение и синтез | Эвристика ИКР, `materials`, `research_analysis` с дословными цитатами |
 | **Проектирование** | SMARTER · Lean Canvas (`9` блоков) · USM | 4-ступенчатая лестница, сборка Canvas с ИИ, `ImpactMap` |
 | **Разработка** | Бэклог (`AgentBrief`) · Спринты · Daily / Demo / Retro | `result_url` + медиана `cycle_time`, ёмкость спринта, проверка обещаний Retro |
-| **Сквозные функции** | ИИ-тренер (`10` режимов, `3` стиля) · Поиск · Экспорт | Поиск `Ctrl+K`, `DecisionTrail`, экспорт решения `.md` и PDF, `5` read-tools (`0 PII`) |
+| **Сквозные функции** | ИИ-тренер (`10` режимов, `3` стиля) · Поиск · Экспорт | Поиск `Ctrl+K`, `DecisionTrail`, экспорт решения `.md` и PDF, `6` read-tools (`0 PII`, `SQLite FTS5`), `project_memory`, SSE-стриминг и опциональный BYOK |
 
 Дополнительно встроены: модерация аккаунтов (`ADMIN_USER_IDS`), подтверждение почты и сброс пароля через Resend, объявления, светлая дизайн-система ([DESIGN.md](DESIGN.md)) и гайд по нативному single-process VPS-деплою за Caddy или Nginx ([deploy/README.md](deploy/README.md)).
 
@@ -45,7 +45,7 @@ flowchart LR
 |---|---|
 | **Frontend** | `React 19`, `TypeScript 5.9` (`strict`), `Vite 7`, `@fontsource/inter`, Vanilla CSS ([DESIGN.md](DESIGN.md)) |
 | **Backend & Serving** | `Python 3.12+`, `FastAPI`, `Pydantic v2`, `SQLAlchemy 2.x (async)`, `SQLite WAL` + `Alembic`, `JWT` + `Argon2`, раздача `frontend/dist` и security headers из одного процесса |
-| **ИИ-контур** | `AgentRunner`, `5` read-tools (`0 PII`), OpenAI-совместимый шлюз (`mock`, `openrouter`, `cloudru`, `LLM_EXTRA_PROVIDERS_JSON`), [contracts/backend-ai.md](contracts/backend-ai.md) |
+| **ИИ-контур** | Модульный `AgentRunner v2` (`policies`, `guardrails`, `repair`, `memory`, `tools`, `events`), `6` read-tools (`0 PII`, `SQLite FTS5`), SSE (`EventSourceResponse`), гибридный BYOK (SSRF/IP pinning), OpenAI-совместимый шлюз (`mock`, `openrouter`, `cloudru`, `LLM_EXTRA_PROVIDERS_JSON`), [contracts/backend-ai.md](contracts/backend-ai.md) |
 | **Качество и деплой** | `ruff`, `mypy --strict`, `pytest`, `node --test`, нативный `systemd` + Caddy / Nginx ([deploy/](deploy/)) |
 
 ## Быстрый старт

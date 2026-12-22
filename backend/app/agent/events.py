@@ -8,10 +8,17 @@ from typing import Any
 
 from app.schemas.dialog import AgentStepOut
 
-__all__ = ["AgentStepCollector", "append_draft_ready_step", "sanitize_agent_steps"]
+__all__ = [
+    "AgentStepCollector",
+    "append_draft_ready_step",
+    "sanitize_agent_steps",
+    "sanitize_public_agent_event",
+]
 
 _VALID_SOURCE_CODE_RE = re.compile(r"^[A-Z][0-9]{2,4}$")
 _ALLOWED_STEP_TYPES = frozenset({"step_started", "tool_result", "draft_ready"})
+_PUBLIC_TOOL_EVENT_TYPES = frozenset({"step_started", "tool_result"})
+_PUBLIC_STATUSES = frozenset({"thinking", "tool_call", "synthesizing", "repairing"})
 _URL_LEAK_RE = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
 _NONCE_LEAK_RE = re.compile(r"<<<(?:END_)?UNTRUSTED_DATA_[^>]*>>>", re.IGNORECASE)
 
@@ -45,6 +52,52 @@ def _redact_step_text(value: Any, forbidden_tokens: tuple[str, ...]) -> str | No
         if token and token in text:
             text = text.replace(token, "[REDACTED]")
     return text[:200]
+
+
+def sanitize_public_agent_event(
+    raw_event: dict[str, Any],
+    *,
+    allowed_tools: frozenset[str] | set[str],
+    forbidden_tokens: Iterable[str] = (),
+) -> dict[str, Any] | None:
+    """Оставляет разрешённые поля одного события для публичного потока."""
+    event_type = raw_event.get("type")
+    if not isinstance(event_type, str):
+        return None
+
+    tokens = tuple(token for token in forbidden_tokens if isinstance(token, str) and token)
+    if event_type == "status":
+        status = raw_event.get("status")
+        if not isinstance(status, str) or status not in _PUBLIC_STATUSES:
+            return None
+        if any(token in status for token in tokens):
+            return None
+        return {"type": event_type, "status": status}
+    if event_type not in _PUBLIC_TOOL_EVENT_TYPES:
+        return None
+
+    tool_name = raw_event.get("tool_name")
+    if not isinstance(tool_name, str) or tool_name not in allowed_tools:
+        return None
+    if _redact_step_text(tool_name, tokens) != tool_name:
+        return None
+
+    event: dict[str, Any] = {"type": event_type, "tool_name": tool_name}
+    for field in ("kind", "label_ru"):
+        value = raw_event.get(field)
+        if isinstance(value, str) and (cleaned := _redact_step_text(value, tokens)) is not None:
+            event[field] = cleaned
+    if event_type == "tool_result":
+        raw_codes = raw_event.get("source_codes")
+        if isinstance(raw_codes, list | tuple | set | frozenset):
+            codes = _filter_source_codes(raw_codes)
+            safe_codes = [code for code in codes or () if not any(t in code for t in tokens)]
+            if safe_codes:
+                event["source_codes"] = safe_codes
+        duration_ms = raw_event.get("duration_ms")
+        if isinstance(duration_ms, int) and not isinstance(duration_ms, bool):
+            event["duration_ms"] = max(0, duration_ms)
+    return event
 
 
 def sanitize_agent_steps(

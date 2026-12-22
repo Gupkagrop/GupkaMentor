@@ -11,7 +11,20 @@ from sqlalchemy import create_engine, event, text
 
 from alembic import context
 from app.config import get_settings
+from app.storage.fts import is_fts5_internal_table
 from app.storage.models import Base
+
+
+def _include_object(
+    _object: Any,
+    name: str | None,
+    type_: str,
+    _reflected: bool,
+    _compare_to: Any,
+) -> bool:
+    """Исключает виртуальную таблицу materials_fts и её shadow-таблицы из autogenerate."""
+    return not (type_ == "table" and is_fts5_internal_table(name))
+
 
 config = context.config
 if config.config_file_name is not None:
@@ -42,6 +55,7 @@ def run_migrations_offline() -> None:
         dialect_opts={"paramstyle": "named"},
         render_as_batch=url.startswith("sqlite"),
         compare_type=True,
+        include_object=_include_object,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -78,6 +92,7 @@ def run_migrations_online() -> None:
                     target_metadata=target_metadata,
                     render_as_batch=True,
                     compare_type=True,
+                    include_object=_include_object,
                 )
                 try:
                     with context.begin_transaction():
@@ -107,6 +122,7 @@ def run_migrations_online() -> None:
                     target_metadata=target_metadata,
                     render_as_batch=False,
                     compare_type=True,
+                    include_object=_include_object,
                 )
                 with context.begin_transaction():
                     context.run_migrations()

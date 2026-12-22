@@ -4,7 +4,7 @@ import asyncio
 import contextlib
 import copy
 import logging
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, timedelta
 from typing import Any, Literal, cast
@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
 from app.agent.events import append_draft_ready_step, sanitize_agent_steps
+from app.agent.memory import compact_older_history, load_project_memory_context
 from app.agent.runner import AgentRunner
 from app.config import Settings
 from app.core.concurrency import RuntimeLocks, track_shielded
@@ -1055,6 +1056,7 @@ async def send_message(
     owner_id: str,
     dialog_id: str,
     payload: SendMessageRequest,
+    on_event: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> SendMessageResponse:
     """Отправляет сообщение в существующий диалог проекта."""
     return await _execute_turn(
@@ -1067,6 +1069,7 @@ async def send_message(
         dialog_id=dialog_id,
         payload=payload,
         first_message_spec=None,
+        on_event=on_event,
     )
 
 
@@ -1078,6 +1081,7 @@ async def send_first_message(
     project_id: str,
     owner_id: str,
     payload: FirstMessageRequest,
+    on_event: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> SendMessageResponse:
     """Атомарно создаёт новый диалог (320:3) и выполняет первый ход ИИ-тренера."""
     spec = _FirstMessageDialogSpec(title=payload.title, module_type=payload.module_type)
@@ -1091,6 +1095,7 @@ async def send_first_message(
         dialog_id=payload.dialog_id,
         payload=payload,
         first_message_spec=spec,
+        on_event=on_event,
     )
 
 
@@ -1105,6 +1110,7 @@ async def _execute_turn(
     dialog_id: str,
     payload: SendMessageRequest,
     first_message_spec: _FirstMessageDialogSpec | None,
+    on_event: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> SendMessageResponse:
     """Общий пайплайн хода тренера: pre-check, lock, Phase 1, AgentRunner, Phase 2."""
     loop = asyncio.get_running_loop()
@@ -1239,6 +1245,7 @@ async def _execute_turn(
                 norm_active_field=norm_active_field,
                 norm_target_id=norm_target_id,
                 norm_material_ids=norm_material_ids,
+                on_event=on_event,
             )
     except AppError as exc:
         if not lock_acquired and exc.code == "LLM_BUSY":
@@ -1282,6 +1289,7 @@ async def _execute_locked_turn(
     norm_active_field: str | None,
     norm_target_id: str | None,
     norm_material_ids: list[str],
+    on_event: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> SendMessageResponse:
     """Выполняет Фазу 1, AgentRunner и Фазу 2 внутри уже захваченного user_turn_lock."""
     loop = asyncio.get_running_loop()
@@ -1567,9 +1575,15 @@ async def _execute_locked_turn(
                             Message.role == "assistant",
                         )
                         .order_by(Message.created_at.desc(), Message.id.desc())
-                        .limit(6)
+                        .limit(30)
                     )
                 ).all()
+                older_pairs = list(reversed(recent_pairs[6:]))
+                recent_pairs = recent_pairs[:6]
+                compacted_history_summary = compact_older_history(
+                    [(pair[0], pair[1], pair[3]) for pair in older_pairs]
+                )
+                project_memory_ctx = await load_project_memory_context(session, project_id)
                 history: list[dict[str, str]] = []
                 for (
                     user_content,
@@ -1643,6 +1657,8 @@ async def _execute_locked_turn(
                     confirmed_smarter=confirmed_smarter,
                     canvas_context=canvas_context,
                     history=history,
+                    project_memory=project_memory_ctx,
+                    compacted_history_summary=compacted_history_summary,
                     project_title=project.title,
                     project_description=project.description,
                     onboarding=copy.deepcopy(project.onboarding_json),
@@ -1704,6 +1720,7 @@ async def _execute_locked_turn(
             deadline=deadline,
             telemetry=telemetry,
             accept_meta=accept_meta,
+            on_event=on_event,
         )
     except asyncio.CancelledError:
         await _abort_turn(

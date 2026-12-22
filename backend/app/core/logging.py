@@ -33,13 +33,14 @@ class SecretRedactingFilter(logging.Filter):
     """Фильтр логирования, маскирующий токены, ключи и пароли в сообщениях."""
 
     _PATTERNS: ClassVar[list[tuple[re.Pattern[str], str]]] = [
-        (re.compile(r"(?i)(Bearer\s+)[A-Za-z0-9\-._~+/]+=*"), r"\1[REDACTED]"),
+        (re.compile(r"(?i)(Bearer\s+)[^\s\"',}]+"), r"\1[REDACTED]"),
         (re.compile(r"(?i)(Basic\s+)[A-Za-z0-9\-._~+/=]+"), r"\1[REDACTED]"),
         (
             re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
             "[REDACTED_JWT]",
         ),
         (re.compile(r"\bre_[A-Za-z0-9_]{20,}\b"), "[REDACTED_API_KEY]"),
+        (re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b"), "[REDACTED_API_KEY]"),
         (
             re.compile(
                 r'(?i)(["\']?(?:password|password_hash|jwt_secret|secret|access_token|refresh_token|token|api_key|x-api-key|openrouter_api_key|cloudru_api_key|x-llm-api-key|authorization|invite_code|registration_invite_code|verification_code|reset_code|email_code)["\']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[^"\'\s,}]+)'

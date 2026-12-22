@@ -658,15 +658,13 @@ async def test_a_p2_14_health_checks_columns_and_alembic_version(
         assert stale_rev.status_code == 503, stale_rev.text
         assert ErrorResponse.model_validate(stale_rev.json()).error.code == "DB_SCHEMA_NOT_READY"
 
-        # С ревизией 0010 -> снова 200 OK.
+        # С ревизией 0011 -> снова 200 OK.
         async with begin_immediate(dev_app.state.session_factory) as session:
             await session.execute(
-                text(
-                    "UPDATE alembic_version SET version_num = '0010_backlog_result_and_cycle_time'"
-                )
+                text("UPDATE alembic_version SET version_num = '0011_fts5_and_project_memory'")
             )
-        ok_0010 = await dev_client.get("/api/v1/health")
-        assert ok_0010.status_code == 200
+        ok_0011 = await dev_client.get("/api/v1/health")
+        assert ok_0011.status_code == 200
 
         # При отсутствии столбца cycle time / result_url в backlog_items -> 503 DB_SCHEMA_NOT_READY.
         async with begin_immediate(dev_app.state.session_factory) as session:

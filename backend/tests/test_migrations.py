@@ -54,11 +54,17 @@ def test_alembic_upgrade_head_on_empty_db(tmp_path: Path) -> None:
             "project_invites",
             "announcements",
             "announcement_reads",
+            "project_memory",
+            "materials_fts",
             "alembic_version",
         }.issubset(tables)
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         version = conn.execute("SELECT version_num FROM alembic_version").fetchone()
-        assert version == ("0010_backlog_result_and_cycle_time",)
+        assert version == ("0011_fts5_and_project_memory",)
+        triggers = {
+            row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+        }
+        assert {"materials_fts_ai", "materials_fts_ad", "materials_fts_au"}.issubset(triggers)
 
         backlog_cols = {
             row[1]: row[3] for row in conn.execute("PRAGMA table_info(backlog_items)").fetchall()
@@ -67,7 +73,17 @@ def test_alembic_upgrade_head_on_empty_db(tmp_path: Path) -> None:
         assert backlog_cols["started_at"] == 0
         assert backlog_cols["completed_at"] == 0
 
-    # Проверяем обратимость 0010 -> 0009 -> head, а также 0003/0002/0001 -> head.
+    # Проверяем обратимость 0011 -> 0010 -> 0009 -> head, а также 0003/0002/0001 -> head.
+    command.downgrade(cfg, "0010_backlog_result_and_cycle_time")
+    with sqlite3.connect(db_path) as conn:
+        tables_0010 = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+            )
+        }
+        assert "project_memory" not in tables_0010
+        assert "materials_fts" not in tables_0010
     command.downgrade(cfg, "0009_material_revision")
     with sqlite3.connect(db_path) as conn:
         cols_0009 = {row[1] for row in conn.execute("PRAGMA table_info(backlog_items)").fetchall()}

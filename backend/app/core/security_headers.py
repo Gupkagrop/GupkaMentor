@@ -41,7 +41,9 @@ def build_security_headers(
     if scheme == "https":
         headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     if is_api_path(path):
-        headers["Cache-Control"] = "no-store"
+        headers["Cache-Control"] = (
+            "no-cache, no-store, no-transform" if path.endswith("/stream") else "no-store"
+        )
         headers["X-Robots-Tag"] = "noindex, nofollow"
     return headers
 

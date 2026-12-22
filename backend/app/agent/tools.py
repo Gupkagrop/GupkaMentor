@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import AppError
@@ -34,6 +35,7 @@ from app.schemas.sprint import (
 )
 from app.schemas.team_review import TeamReviewItemsData
 from app.services.membership import is_project_member
+from app.storage.fts import build_fts5_match_query
 from app.storage.models import (
     Artifact,
     BacklogItem,
@@ -57,6 +59,10 @@ __all__ = [
 _MIN_MATERIAL_ALLOWANCE = 300
 _MAX_MATERIAL_TOOL_CHARS = 1800
 _MAX_ARTIFACT_TOOL_CHARS = 3000
+_VALID_SOURCE_CODE_RE = re.compile(r"^[A-Z][0-9]{2,4}$")
+_ALLOWED_ARTIFACT_STAGES = frozenset(
+    {"ikr", "research_plan", "research_analysis", "smarter", "canvas", "story_map"}
+)
 
 
 @dataclass(slots=True)
@@ -174,6 +180,17 @@ class _GetMaterialsArgs(BaseModel):
                 seen.add(norm)
                 cleaned.append(norm)
         return cleaned
+
+
+class _SearchMaterialsArgs(BaseModel):
+    """Параметры полнотекстового поиска по материалам проекта через SQLite FTS5."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(min_length=2, max_length=200)
+    limit: int = Field(default=5, ge=1, le=10)
+    kind: Literal["note", "interview", "survey"] | None = None
+    status: Literal["planned", "conducted"] | None = None
 
 
 class _GetArtifactArgs(BaseModel):
@@ -379,6 +396,140 @@ async def _get_materials_handler(
         source_codes=tuple(loaded_codes),
         injection_flagged=scan_res.injection_flagged,
         untrusted_urls=scan_res.untrusted_urls,
+    )
+
+
+async def _search_materials_handler(
+    args: _SearchMaterialsArgs,
+    ctx: ToolContext,
+) -> ToolDispatchResult:
+    """Ищет материалы проекта в SQLite FTS5 (0 PII, без выдачи права на цитирование)."""
+    started = time.monotonic()
+    and_query = build_fts5_match_query(args.query, mode="and")
+    if not and_query:
+        return ToolDispatchResult(
+            tool_name="search_materials",
+            status="empty",
+            content_json=json.dumps(
+                {"status": "empty", "query": "", "matches": []},
+                ensure_ascii=False,
+            ),
+            duration_ms=max(0, int((time.monotonic() - started) * 1000)),
+        )
+
+    async with ctx.session_factory() as session:
+        if not await is_project_member(session, ctx.project_id, ctx.owner_id):
+            return _tool_error_result(
+                tool_name="search_materials",
+                error_code="FORBIDDEN",
+                message="Нет доступа к материалам проекта",
+                started_monotonic=started,
+            )
+
+        filters = ["materials_fts.project_id = :project_id", "materials.project_id = :project_id"]
+        params: dict[str, Any] = {
+            "project_id": ctx.project_id,
+            "limit": args.limit,
+        }
+        if args.kind is not None:
+            filters.append("materials.kind = :kind")
+            params["kind"] = args.kind
+        effective_status = "conducted" if ctx.mode == "research_analysis" else args.status
+        if effective_status is not None:
+            filters.append("materials.status = :status")
+            params["status"] = effective_status
+
+        sql = text(
+            f"""
+            SELECT
+                materials.code,
+                materials.title,
+                materials.kind,
+                materials.status,
+                snippet(materials_fts, 4, '', '', '…', 28) AS snippet_text,
+                bm25(materials_fts) AS rank_score
+            FROM materials_fts
+            JOIN materials ON materials.id = materials_fts.material_id
+            WHERE materials_fts MATCH :match_query
+              AND {" AND ".join(filters)}
+            ORDER BY rank_score ASC, materials.code ASC
+            LIMIT :limit
+            """
+        )
+
+        rows = (await session.execute(sql, {**params, "match_query": and_query})).all()
+        if not rows:
+            or_query = build_fts5_match_query(args.query, mode="or")
+            if or_query and or_query != and_query:
+                rows = (await session.execute(sql, {**params, "match_query": or_query})).all()
+
+    if not rows:
+        return ToolDispatchResult(
+            tool_name="search_materials",
+            status="empty",
+            content_json=json.dumps(
+                {
+                    "status": "empty",
+                    "matches": [],
+                    "note": "Совпадений в материалах проекта не найдено.",
+                },
+                ensure_ascii=False,
+            ),
+            duration_ms=max(0, int((time.monotonic() - started) * 1000)),
+        )
+
+    matches: list[dict[str, Any]] = []
+    source_codes: list[str] = []
+    injection_flagged = False
+    untrusted_urls: list[str] = []
+    seen_urls: set[str] = set()
+
+    for code, title, kind, status_val, snippet_text, _rank in rows:
+        norm_code = str(code).strip().upper()
+        safe_title = redact_pii(str(title or ""))[:160]
+        raw_snippet = redact_pii(" ".join(str(snippet_text or "").split()))[:300]
+        scan_res = scan_untrusted_inputs(user_message="", tool_outputs=[safe_title, raw_snippet])
+        if scan_res.injection_flagged:
+            injection_flagged = True
+        for url in scan_res.untrusted_urls:
+            if url not in seen_urls:
+                seen_urls.add(url)
+                untrusted_urls.append(url)
+        matches.append(
+            {
+                "code": norm_code,
+                "title": wrap_untrusted_data(
+                    f"{norm_code}_title", safe_title, nonce=ctx.turn_nonce
+                ),
+                "kind": str(kind),
+                "status": str(status_val),
+                "snippet": wrap_untrusted_data(
+                    f"{norm_code}_snippet", raw_snippet, nonce=ctx.turn_nonce
+                ),
+            }
+        )
+        source_codes.append(norm_code)
+
+    # Важно: search_materials НЕ добавляет коды в ctx.read_source_codes / read_source_slices.
+    # Для цитирования модель обязана вызвать get_materials с нужными кодами.
+    return ToolDispatchResult(
+        tool_name="search_materials",
+        status="ok",
+        content_json=json.dumps(
+            {
+                "status": "ok",
+                "matches": matches,
+                "note": (
+                    "Найдены фрагменты материалов. Перед цитированием или опорой на источник "
+                    "вызови get_materials с его кодом."
+                ),
+            },
+            ensure_ascii=False,
+        ),
+        source_codes=tuple(source_codes),
+        injection_flagged=injection_flagged,
+        untrusted_urls=tuple(untrusted_urls),
+        duration_ms=max(0, int((time.monotonic() - started) * 1000)),
     )
 
 
@@ -884,6 +1035,10 @@ class ToolRegistry:
         """Регистрирует инструмент в реестре."""
         self._specs[spec.name] = spec
 
+    def has_tool(self, name: str) -> bool:
+        """Возвращает True, если инструмент зарегистрирован в allowlist реестра."""
+        return name in self._specs
+
     def function_specs(self) -> list[dict[str, Any]]:
         """Возвращает плоский список описаний функций для запроса /chat/completions."""
         return [spec.to_function_spec() for spec in self._specs.values()]
@@ -893,23 +1048,32 @@ class ToolRegistry:
         if tool_name == "get_materials" and parsed_args is not None:
             raw_ids = parsed_args.get("source_ids")
             if isinstance(raw_ids, list) and raw_ids:
-                joined = ", ".join(str(x).strip().upper() for x in raw_ids[:3] if str(x).strip())
+                valid_ids = [
+                    norm
+                    for x in raw_ids[:3]
+                    if isinstance(x, str)
+                    and _VALID_SOURCE_CODE_RE.fullmatch(norm := x.strip().upper())
+                ]
+                joined = ", ".join(valid_ids)
                 if joined:
                     return (
                         f"Читаю материал {joined}"
-                        if len(raw_ids) == 1
+                        if len(valid_ids) == 1
                         else f"Читаю материалы {joined}"
                     )
         if tool_name == "get_artifact" and parsed_args is not None:
-            stage = str(parsed_args.get("stage") or "").strip()
-            if stage:
+            stage = str(parsed_args.get("stage") or "").strip().lower()
+            if stage in _ALLOWED_ARTIFACT_STAGES:
                 return f"Читаю артефакт {stage}"
+            return "Читаю артефакт проекта"
         if tool_name == "get_project_overview":
             return "Читаю обзор проекта"
         if tool_name == "list_backlog":
             return "Читаю бэклог проекта"
         if tool_name == "get_sprint":
             return "Читаю план спринта"
+        if tool_name == "search_materials":
+            return "Ищу совпадения в материалах проекта"
         spec = self._specs.get(tool_name)
         return spec.label_ru if spec is not None else "Выполняю чтение проектных данных"
 
@@ -1059,6 +1223,23 @@ def create_step12_tool_registry() -> ToolRegistry:
                     {
                         "request": "Сколько ёмкости в текущем спринте?",
                         "params": {},
+                    },
+                ),
+            ),
+            ToolSpec(
+                name="search_materials",
+                description=(
+                    "Выполняет полнотекстовый поиск (SQLite FTS5) по материалам проекта и "
+                    "возвращает коды и короткие сниппеты. Не заменяет get_materials: перед "
+                    "цитированием или опорой на источник обязательно вызови get_materials."
+                ),
+                label_ru="Ищу совпадения в материалах проекта",
+                args_model=_SearchMaterialsArgs,
+                handler=_search_materials_handler,
+                few_shot_examples=(
+                    {
+                        "request": "Найди в интервью упоминания отмены пробной подписки",
+                        "params": {"query": "пробная подписка отмена", "limit": 5},
                     },
                 ),
             ),

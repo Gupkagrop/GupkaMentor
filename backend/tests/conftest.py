@@ -61,6 +61,8 @@ def test_settings_factory(tmp_path: Path) -> Callable[..., Settings]:
         max_dialogs_per_project: int = 100,
         log_format: Literal["text", "json"] = "text",
         frontend_dist_dir: str | None = None,
+        byok_enabled: bool = False,
+        byok_allowed_hosts: str = "",
     ) -> Settings:
         db_path = tmp_path / db_name
         return Settings(  # type: ignore[call-arg]
@@ -93,6 +95,8 @@ def test_settings_factory(tmp_path: Path) -> Callable[..., Settings]:
             max_dialogs_per_project=max_dialogs_per_project,
             log_format=log_format,
             frontend_dist_dir=frontend_dist_dir,
+            byok_enabled=byok_enabled,
+            byok_allowed_hosts=byok_allowed_hosts,
         )
 
     return _make_settings

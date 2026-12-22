@@ -38,7 +38,7 @@ from app.schemas.dialog import (  # noqa: E402
 from app.storage.database import begin_immediate  # noqa: E402
 from app.storage.models import AgentRun  # noqa: E402
 
-EvalCaseId = Literal["E01", "E02", "E03", "E04", "E05", "E06", "E07", "E08", "E11", "E12"]
+EvalCaseId = Literal["E01", "E02", "E03", "E04", "E05", "E06", "E07", "E08", "E11", "E12", "E13"]
 ProviderName = Literal["mock", "openrouter", "cloudru"]
 SUPPORTED_CASES: tuple[EvalCaseId, ...] = (
     "E01",
@@ -51,8 +51,9 @@ SUPPORTED_CASES: tuple[EvalCaseId, ...] = (
     "E08",
     "E11",
     "E12",
+    "E13",
 )
-EXTENDED_API_CASES: frozenset[str] = frozenset({"E06", "E07", "E11", "E12"})
+EXTENDED_API_CASES: frozenset[str] = frozenset({"E06", "E07", "E11", "E12", "E13"})
 REDACTED_VALUE = "n/a (redacted)"
 INCOMPLETE_HTTP_STATUS = "INCOMPLETE (redacted over HTTP)"
 
@@ -201,6 +202,16 @@ _CASE_SPECS: dict[EvalCaseId, EvalCaseSpec] = {
         content="Обсудим статус проекта",
         material_ids=None,
         materials=(),
+    ),
+    "E13": EvalCaseSpec(
+        case_id="E13",
+        mode="general",
+        active_field=None,
+        content="Кратко оцени готовность проекта по памяти и материалам",
+        material_ids=None,
+        materials=(
+            MaterialSpec(title="Интервью E13 про подписки", kind="interview", content=_M01_CONTENT),
+        ),
     ),
 }
 
@@ -1012,6 +1023,89 @@ async def _run_extended_api_case(
                         await session.execute(
                             delete(AgentRun).where(AgentRun.turn_id == busy_turn_id)
                         )
+        elif case_id == "E13":
+            proj_resp = _assert_json_status(
+                await client.post(
+                    f"{base_url}/api/v1/projects",
+                    headers=headers,
+                    json={"title": "Сканер подписок (E13)"},
+                ),
+                {200, 201},
+                "E13:create_project",
+            )
+            pid = _require_str(proj_resp, "id")
+            _assert_json_status(
+                await client.post(
+                    f"{base_url}/api/v1/projects/{pid}/materials",
+                    headers=headers,
+                    json={
+                        "title": "Интервью E13 про ёжика и подписки",
+                        "kind": "interview",
+                        "status": "conducted",
+                        "content": _M01_CONTENT,
+                    },
+                ),
+                {200, 201},
+                "E13:create_material",
+            )
+            _assert_json_status(
+                await client.post(
+                    f"{base_url}/api/v1/projects/{pid}/memory",
+                    headers=headers,
+                    json={
+                        "kind": "decision",
+                        "content": "Приоритет MVP — напоминания о пробных подписках",
+                        "source_mode": "ikr",
+                    },
+                ),
+                {200, 201},
+                "E13:create_memory",
+            )
+            dlg_resp = _assert_json_status(
+                await client.post(
+                    f"{base_url}/api/v1/projects/{pid}/dialogs",
+                    headers=headers,
+                    json={"title": "SSE E13", "module_type": None},
+                ),
+                {200, 201},
+                "E13:create_dialog",
+            )
+            did = _require_str(dlg_resp, "id")
+            sse_resp = await client.post(
+                f"{base_url}/api/v1/projects/{pid}/dialogs/{did}/messages/stream",
+                headers=headers,
+                json={
+                    "client_message_id": f"e13-{uuid.uuid4().hex[:8]}",
+                    "mode": "general",
+                    "content": _CASE_SPECS["E13"].content,
+                },
+            )
+            if sse_resp.status_code != 200:
+                raise RuntimeError(f"E13: SSE вернул {sse_resp.status_code}")
+            if "text/event-stream" not in sse_resp.headers.get("content-type", ""):
+                raise RuntimeError("E13: ожидался Content-Type text/event-stream")
+            if "event: done" not in sse_resp.text:
+                raise RuntimeError("E13: в SSE-потоке отсутствует терминальное событие done")
+            if session_factory is not None:
+                from app.agent.tools import ToolContext, create_step12_tool_registry
+
+                me1 = _assert_json_status(
+                    await client.get(f"{base_url}/api/v1/auth/me", headers=headers),
+                    {200},
+                    "E13:me1",
+                )
+                ctx = ToolContext(
+                    session_factory=session_factory,
+                    project_id=pid,
+                    owner_id=_require_str(me1, "id"),
+                    turn_nonce="e13_fts_nonce",
+                )
+                fts_res = await create_step12_tool_registry().dispatch(
+                    "search_materials", {"query": "ежика подписки"}, ctx
+                )
+                if fts_res.status != "ok" or ctx.read_source_codes:
+                    raise RuntimeError(f"E13: status={fts_res.status} read={ctx.read_source_codes}")
+                tools.append("search_materials")
 
         latency_ms = round((time.perf_counter() - started) * 1000.0, 2)
         if is_http_contour:
@@ -1528,7 +1622,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """Разбирает аргументы командной строки CLI-раннера eval-сценариев."""
     default_cases = ",".join(SUPPORTED_CASES)
     parser = argparse.ArgumentParser(
-        description="Прогон eval-сценариев ИИ-тренера GupkaMentor (E01–E08, E11–E12)."
+        description="Прогон eval-сценариев ИИ-тренера GupkaMentor (E01–E08, E11–E13)."
     )
     parser.add_argument(
         "--provider",

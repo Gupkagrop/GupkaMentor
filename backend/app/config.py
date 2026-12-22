@@ -107,6 +107,8 @@ class Settings(BaseSettings):
 
     llm_extra_providers_json: SecretStr | None = None
     llm_use_json_schema: bool = False
+    byok_enabled: bool = False
+    byok_allowed_hosts: str = Field(default="", max_length=1024)
     frontend_dist_dir: str | None = Field(default=None, max_length=1024)
 
     database_url: str = "sqlite+aiosqlite:///./gupkamentor.sqlite"
@@ -114,6 +116,17 @@ class Settings(BaseSettings):
     jwt_expire_hours: int = Field(default=24, ge=1, le=720)
     resend_api_key: SecretStr | None = None
     resend_from_email: str | None = Field(default=None, max_length=320)
+
+    @property
+    def byok_allowed_host_list(self) -> tuple[str, ...]:
+        """Возвращает нормализованный кортеж разрешённых хостов для BYOK."""
+        return tuple(
+            dict.fromkeys(
+                host.strip().lower().rstrip(".")
+                for host in self.byok_allowed_hosts.split(",")
+                if host.strip()
+            )
+        )
 
     @property
     def email_codes_enabled(self) -> bool:

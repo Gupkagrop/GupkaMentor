@@ -10,10 +10,10 @@ from app.core.errors import COMMON_ERROR_RESPONSES, AppError
 router = APIRouter(prefix="/api/v1", tags=["health"], responses=COMMON_ERROR_RESPONSES)
 
 _REQUIRED_TABLES = frozenset(
-    {"users", "projects", "artifacts", "dialogs", "backlog_items", "sprints"}
+    {"users", "projects", "artifacts", "dialogs", "backlog_items", "sprints", "project_memory"}
 )
 _REQUIRED_BACKLOG_COLUMNS = frozenset({"result_url", "started_at", "completed_at"})
-_EXPECTED_ALEMBIC_REVISION = "0010_backlog_result_and_cycle_time"
+_EXPECTED_ALEMBIC_REVISION = "0011_fts5_and_project_memory"
 
 
 class HealthResponse(BaseModel):
@@ -37,7 +37,7 @@ async def health_check(session: DbSessionDep, settings: SettingsDep) -> HealthRe
                     "SELECT name FROM sqlite_master "
                     "WHERE type = 'table' AND name IN "
                     "('users', 'projects', 'artifacts', 'dialogs', 'backlog_items', "
-                    "'sprints', 'alembic_version')"
+                    "'sprints', 'project_memory', 'alembic_version')"
                 )
             )
         )

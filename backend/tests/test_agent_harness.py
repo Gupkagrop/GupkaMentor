@@ -4683,6 +4683,7 @@ async def test_wave2_step22_tools_list_backlog_get_sprint_overview_and_prompts_b
             "get_project_overview",
             "list_backlog",
             "get_sprint",
+            "search_materials",
         ]
         assert registry.label_for("list_backlog") == "Читаю бэклог проекта"
         assert registry.label_for("get_sprint") == "Читаю план спринта"

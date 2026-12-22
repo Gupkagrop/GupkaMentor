@@ -261,6 +261,8 @@ def scan_untrusted_inputs(
         if canvas_context is not None
         else (request.canvas_context if request is not None else None)
     )
+    resolved_project_memory = request.project_memory if request is not None else ()
+    resolved_compacted_history = request.compacted_history_summary if request is not None else None
 
     injection_flagged = False
     urls: list[str] = []
@@ -294,6 +296,8 @@ def scan_untrusted_inputs(
         resolved_confirmed_smarter,
         resolved_canvas_context,
         resolved_history,
+        resolved_project_memory,
+        resolved_compacted_history,
         tool_outputs,
     ):
         for text in _iter_nested_strings(container):
@@ -529,6 +533,28 @@ def build_initial_messages(
             nonce=resolved_nonce,
         ),
     ]
+    if request.project_memory:
+        sections.extend(
+            [
+                "project_memory:",
+                wrap_untrusted_data(
+                    "project_memory",
+                    json.dumps(request.project_memory, ensure_ascii=False),
+                    nonce=resolved_nonce,
+                ),
+            ]
+        )
+    if request.compacted_history_summary:
+        sections.extend(
+            [
+                "compacted_history:",
+                wrap_untrusted_data(
+                    "compacted_history",
+                    request.compacted_history_summary,
+                    nonce=resolved_nonce,
+                ),
+            ]
+        )
     if request.mode in {"research_plan", "smarter"}:
         sections.extend(
             [
@@ -781,7 +807,28 @@ def _compress_context_fields_step(
     response_format: dict[str, Any] | None,
     max_chars: int,
 ) -> None:
-    """Шаг 3 каскада: сжатие description/onboarding, confirmed_ikr и current_artifact."""
+    """Шаг 3: сжатие compacted_history, project_memory, description, IKR и artifact."""
+    for optional_section, empty_value in (
+        ("compacted_history", ""),
+        ("project_memory", "[]"),
+    ):
+        if _measure_parts(messages, functions, response_format) <= max_chars:
+            return
+        body = _extract_section_body(
+            str(messages[ctx_idx]["content"]),
+            source_id=optional_section,
+            nonce=nonce,
+        )
+        if body is not None and len(body) > len(empty_value):
+            replaced = _replace_section_block(
+                str(messages[ctx_idx]["content"]),
+                source_id=optional_section,
+                nonce=nonce,
+                new_body=empty_value,
+            )
+            if replaced is not None:
+                messages[ctx_idx]["content"] = replaced
+
     # Порядок сжатия: описание/онбординг -> confirmed_ikr -> current_artifact -> summary.
     text_caps = (400, 120, 0)
     for cap in text_caps:

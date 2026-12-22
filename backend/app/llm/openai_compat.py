@@ -341,6 +341,7 @@ class OpenAICompatibleProvider:
         self._client = client or httpx.AsyncClient(
             verify=verify_ssl,
             trust_env=False,
+            follow_redirects=False,
             timeout=httpx.Timeout(
                 connect=10.0,
                 read=max(5.0, float(timeout_s)),

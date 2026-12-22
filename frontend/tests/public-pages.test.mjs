@@ -398,7 +398,9 @@ test('нативный deploy/Caddyfile, frontend_serving.py и security_headers
   const securityHeaders = readFileSync(resolve(root, '..', 'backend', 'app', 'core', 'security_headers.py'), 'utf8')
   assert.match(securityHeaders, /"default-src 'self'/)
   assert.match(securityHeaders, /"X-Frame-Options": "DENY"/)
-  assert.match(securityHeaders, /"Cache-Control"\] = "no-store"/)
+  assert.match(securityHeaders, /"Cache-Control"\] = \(/)
+  assert.match(securityHeaders, /"no-cache, no-store, no-transform"/)
+  assert.match(securityHeaders, /else "no-store"/)
   assert.match(securityHeaders, /"X-Robots-Tag"\] = "noindex, nofollow"/)
   assert.match(securityHeaders, /def is_api_path\(path: str\) -> bool:/)
 

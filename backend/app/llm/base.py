@@ -151,6 +151,8 @@ class LLMRequest:
     confirmed_smarter: dict[str, Any] | None = None
     canvas_context: dict[str, Any] | None = None
     history: list[dict[str, str]] = field(default_factory=list)
+    project_memory: list[dict[str, str]] = field(default_factory=list)
+    compacted_history_summary: str | None = None
     project_title: str = ""
     project_description: str = ""
     onboarding: dict[str, Any] = field(default_factory=dict)

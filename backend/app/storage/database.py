@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from app.storage.fts import ensure_materials_fts_schema
 from app.storage.models import AgentRun, Base, utc_now
 
 
@@ -76,6 +77,8 @@ async def init_db(engine: AsyncEngine) -> None:
     await configure_sqlite_wal(engine)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        if engine.dialect.name == "sqlite":
+            await conn.run_sync(ensure_materials_fts_schema)
 
 
 async def _execute_immediate_attempt(
