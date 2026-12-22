@@ -29,23 +29,23 @@ function parseAllowedEmailDomains(
     .filter(Boolean)
 }
 
-/** Формирует подсказку о допустимых почтовых адресах для регистрации в текущем пилоте. */
+/** Формирует подсказку о допустимых почтовых адресах для регистрации. */
 export function formatRegistrationEmailHint(
   env: { VITE_ALLOWED_EMAIL_DOMAINS?: string } = import.meta.env ?? {},
 ): string {
   const domains = parseAllowedEmailDomains(env)
   if (domains.length > 0) {
-    return `Для текущего пилота подходят адреса в доменах: ${domains.map(domain => `@${domain}`).join(', ')}. Почта нужна для подтверждения аккаунта и восстановления доступа.`
+    return `Для регистрации подходят адреса в доменах: ${domains.map(domain => `@${domain}`).join(', ')}. Почта нужна для подтверждения аккаунта и восстановления доступа.`
   }
-  return 'В текущем пилоте подойдёт университетская или личная почта с доступом к письмам — она нужна для подтверждения аккаунта и восстановления пароля.'
+  return 'Подойдёт рабочая или личная почта с доступом к письмам — она нужна для подтверждения аккаунта и восстановления пароля.'
 }
 
-/** Формирует пример email в placeholder поля регистрации по активным доменам пилота. */
+/** Формирует пример email в placeholder поля регистрации по активным доменам. */
 export function formatRegistrationEmailPlaceholder(
   env: { VITE_ALLOWED_EMAIL_DOMAINS?: string } = import.meta.env ?? {},
 ): string {
   const domains = parseAllowedEmailDomains(env)
-  return domains.length > 0 ? `name@${domains[0]}` : 'name@urfu.ru или личная почта'
+  return domains.length > 0 ? `name@${domains[0]}` : 'name@example.com'
 }
 
 function validate({ name, email, password }: RegistrationValues): Errors {
@@ -210,9 +210,9 @@ export function Registration({ profile, onComplete }: RegistrationProps) {
           />
         )}
         <label className="legal-choice"><input type="checkbox" checked={termsAccepted}
-          onChange={event => setTermsAccepted(event.target.checked)} /> <span>Принимаю <a href="/terms?from=registration" target="_blank" rel="noreferrer">условия учебного пилота <ExternalLinkIcon /></a></span></label>
+          onChange={event => setTermsAccepted(event.target.checked)} /> <span>Принимаю <a href="/terms?from=registration" target="_blank" rel="noreferrer">пользовательское соглашение <ExternalLinkIcon /></a></span></label>
         <label className="legal-choice"><input type="checkbox" checked={privacyAccepted}
-          onChange={event => setPrivacyAccepted(event.target.checked)} /> <span>Согласен на <a href="/consent?from=registration" target="_blank" rel="noreferrer">обработку данных для учебного пилота <ExternalLinkIcon /></a></span></label>
+          onChange={event => setPrivacyAccepted(event.target.checked)} /> <span>Согласен на <a href="/consent?from=registration" target="_blank" rel="noreferrer">обработку персональных данных <ExternalLinkIcon /></a></span></label>
         <div className="registration-submit">
           <PrimaryButton type="submit" disabled={saving} aria-busy={saving}>{saving ? 'Создаём…' : 'Зарегистрироваться'}</PrimaryButton>
         </div>

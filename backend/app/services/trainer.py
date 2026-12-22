@@ -74,7 +74,7 @@ from app.storage.models import (
     utc_now,
 )
 
-_logger = logging.getLogger("dreamforge")
+_logger = logging.getLogger("gupkamentor")
 _CLEANUP_TIMEOUT_CAP_S = 1.5
 
 

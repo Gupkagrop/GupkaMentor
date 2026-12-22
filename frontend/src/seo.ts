@@ -19,28 +19,28 @@ export const PUBLIC_SITEMAP_PATHS = [
 ] as const
 
 const DEFAULT_DESCRIPTION =
-  'DreamForge — ИИ-тренер продуктовой разработки для студенческих команд УрФУ: ИКР, исследования, SMARTER, Lean Canvas, User Story Map, бэклог и спринты.'
+  'GupkaMentor — AI-native PDLC-тренер и рабочее пространство для продуктовых команд: ИКР, исследования, SMARTER, Lean Canvas, User Story Map, бэклог и спринты.'
 
 const legalSeo: Record<LegalDocument, { title: string; description: string }> = {
   terms: {
-    title: 'Пользовательское соглашение учебного пилота · DreamForge',
+    title: 'Пользовательское соглашение · GupkaMentor',
     description:
-      'Условия участия студенческих команд УрФУ (ИРИТ-РТФ) в учебном пилоте DreamForge: работа с материалами, конфиденциальность и проверка ответов ИИ.',
+      'Условия использования сервиса GupkaMentor для продуктовых команд: работа с материалами, конфиденциальность и проверка ответов ИИ-наставника.',
   },
   privacy: {
-    title: 'Политика конфиденциальности учебного пилота · DreamForge',
+    title: 'Политика конфиденциальности · GupkaMentor',
     description:
-      'Как учебный сервис DreamForge (УрФУ, ИРИТ-РТФ) обрабатывает данные аккаунта, материалы команды, обращения к GigaChat API и одноразовые коды почты.',
+      'Как сервис GupkaMentor обрабатывает данные аккаунта, материалы команды, обращения к LLM API и одноразовые коды почты.',
   },
   consent: {
-    title: 'Согласие на обработку персональных данных · DreamForge',
+    title: 'Согласие на обработку персональных данных · GupkaMentor',
     description:
-      'Согласие участника учебного пилота УрФУ (ИРИТ-РТФ) на обработку имени, email, логина и аватара для работы команд в DreamForge.',
+      'Согласие пользователя на обработку имени, email, логина и аватара для работы продуктовых команд в GupkaMentor.',
   },
   cookies: {
-    title: 'Файлы cookie и данные браузера · DreamForge',
+    title: 'Файлы cookie и данные браузера · GupkaMentor',
     description:
-      'Сведения об использовании функционального cookie df_cookie_notice и отсутствии рекламных или сторонних трекеров в DreamForge.',
+      'Сведения об использовании функционального cookie gm_cookie_notice и отсутствии рекламных или сторонних трекеров в GupkaMentor.',
   },
 }
 
@@ -49,40 +49,40 @@ const privateDescriptions: Record<
   { title: string; description: string }
 > = {
   projects: {
-    title: 'Проекты · DreamForge',
-    description: 'Список учебных продуктовых проектов команды и переход к демопроекту в DreamForge.',
+    title: 'Проекты · GupkaMentor',
+    description: 'Список продуктовых проектов команды и переход к демопроекту в GupkaMentor.',
   },
   'project-new': {
-    title: 'Создание проекта · DreamForge',
-    description: 'Запуск нового командного проекта в рабочей среде DreamForge.',
+    title: 'Создание проекта · GupkaMentor',
+    description: 'Запуск нового командного проекта в рабочей среде GupkaMentor.',
   },
   onboarding: {
-    title: 'Онбординг · DreamForge',
-    description: 'Начальная настройка проектного пространства и разбор идеи команды с ИИ-тренером DreamForge.',
+    title: 'Онбординг · GupkaMentor',
+    description: 'Начальная настройка проектного пространства и разбор идеи команды с ИИ-тренером GupkaMentor.',
   },
   export: {
-    title: 'Экспорт проекта · DreamForge',
-    description: 'Печатная и файловая сводка артефактов проекта команды в DreamForge.',
+    title: 'Экспорт проекта · GupkaMentor',
+    description: 'Печатная и файловая сводка артефактов проекта команды в GupkaMentor.',
   },
   workspace: {
-    title: 'ИИ-тренер · DreamForge',
-    description: 'Рабочее пространство DreamForge: артефакты PDLC, материалы исследований, бэклог, спринты и ИИ-тренер.',
+    title: 'ИИ-тренер · GupkaMentor',
+    description: 'Рабочее пространство GupkaMentor: артефакты PDLC, материалы исследований, бэклог, спринты и ИИ-тренер.',
   },
   admin: {
-    title: 'Администрирование · DreamForge',
-    description: 'Служебная панель модерации аккаунтов и контроля использования GigaChat в DreamForge.',
+    title: 'Администрирование · GupkaMentor',
+    description: 'Служебная панель модерации аккаунтов и контроля использования LLM-провайдеров в GupkaMentor.',
   },
   search: {
-    title: 'Поиск · DreamForge',
-    description: 'Поиск по проектам, исследовательским материалам, артефактам и задачам бэклога DreamForge.',
+    title: 'Поиск · GupkaMentor',
+    description: 'Поиск по проектам, исследовательским материалам, артефактам и задачам бэклога GupkaMentor.',
   },
   notifications: {
-    title: 'Уведомления · DreamForge',
-    description: 'Объявления учебного пилота и уведомления команды в DreamForge.',
+    title: 'Уведомления · GupkaMentor',
+    description: 'Системные объявления и уведомления команды в GupkaMentor.',
   },
   invite: {
-    title: 'Приглашение в команду · DreamForge',
-    description: 'Присоединение участника к проектной команде по пригласительной ссылке DreamForge.',
+    title: 'Приглашение в команду · GupkaMentor',
+    description: 'Присоединение участника к проектной команде по пригласительной ссылке GupkaMentor.',
   },
 }
 
@@ -93,7 +93,7 @@ export function resolveRouteSeo(
 ): RouteSeoMeta {
   if (options?.projectError === 'not-found') {
     return {
-      title: 'Проект не найден · DreamForge',
+      title: 'Проект не найден · GupkaMentor',
       description: DEFAULT_DESCRIPTION,
       robots: 'noindex, nofollow',
       canonicalPath: null,
@@ -101,7 +101,7 @@ export function resolveRouteSeo(
   }
   if (options?.projectError === 'error') {
     return {
-      title: 'Ошибка загрузки · DreamForge',
+      title: 'Ошибка загрузки · GupkaMentor',
       description: DEFAULT_DESCRIPTION,
       robots: 'noindex, nofollow',
       canonicalPath: null,
@@ -111,32 +111,32 @@ export function resolveRouteSeo(
   switch (route.name) {
     case 'home':
       return {
-        title: 'DreamForge — ИИ-тренер продуктовой разработки',
+        title: 'GupkaMentor — AI-наставник продуктовой разработки',
         description: DEFAULT_DESCRIPTION,
         robots: 'index, follow',
         canonicalPath: '/login',
       }
     case 'login':
       return {
-        title: 'Вход в DreamForge — ИИ-тренер продуктовой разработки',
+        title: 'Вход в GupkaMentor — AI-наставник продуктовой разработки',
         description:
-          'Войдите в рабочий кабинет DreamForge для команд УрФУ: ИКР, интервью, SMARTER, Lean Canvas, User Story Map, бэклог и спринты с ИИ-тренером.',
+          'Войдите в рабочий кабинет GupkaMentor: ИКР, интервью, SMARTER, Lean Canvas, User Story Map, бэклог и спринты с ИИ-тренером.',
         robots: 'index, follow',
         canonicalPath: '/login',
       }
     case 'register':
       return {
-        title: 'Регистрация в DreamForge — ИИ-тренер для команд',
+        title: 'Регистрация в GupkaMentor — ИИ-тренер для команд',
         description:
-          'Создайте аккаунт участника учебного пилота УрФУ в DreamForge: доступ по почте, командные проекты до 7 человек и пошаговый ИИ-тренер.',
+          'Создайте аккаунт в GupkaMentor: доступ по почте, командные проекты и пошаговый AI-наставник по PDLC.',
         robots: 'index, follow',
         canonicalPath: '/register',
       }
     case 'help':
       return {
-        title: 'Частые вопросы о доступе и ИИ-тренере · DreamForge',
+        title: 'Частые вопросы о доступе и ИИ-тренере · GupkaMentor',
         description:
-          'Ответы по работе с DreamForge: восстановление пароля, приглашение участников, загрузка обезличенных материалов и проверка цитат ИИ-тренера.',
+          'Ответы по работе с GupkaMentor: восстановление пароля, приглашение участников, загрузка обезличенных материалов и проверка цитат ИИ-тренера.',
         robots: 'index, follow',
         canonicalPath: '/faq',
       }
@@ -154,7 +154,7 @@ export function resolveRouteSeo(
       }
     case 'unknown':
       return {
-        title: 'Страница не найдена · DreamForge',
+        title: 'Страница не найдена · GupkaMentor',
         description: DEFAULT_DESCRIPTION,
         robots: 'noindex, nofollow',
         canonicalPath: null,
@@ -196,7 +196,7 @@ function removeMeta(doc: Document, attrName: 'name' | 'property', attrValue: str
   doc.head.querySelector(`meta[${attrName}="${attrValue}"]`)?.remove()
 }
 
-export const FAQ_JSONLD_SCRIPT_ID = 'dreamforge-faq-jsonld'
+export const FAQ_JSONLD_SCRIPT_ID = 'gupkamentor-faq-jsonld'
 
 export type FaqJsonLdItem = {
   question: string

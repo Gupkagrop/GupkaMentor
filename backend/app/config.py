@@ -70,7 +70,7 @@ class ExtraLLMProviderConfig(BaseModel):
 
 
 class Settings(BaseSettings):
-    """Настройки DreamForge backend, загружаемые из окружения и файла backend/.env."""
+    """Настройки GupkaMentor backend, загружаемые из окружения и файла backend/.env."""
 
     model_config = SettingsConfigDict(
         env_file=_ENV_FILE,
@@ -104,7 +104,7 @@ class Settings(BaseSettings):
     )
     openrouter_model: str = Field(default=DEFAULT_OPENROUTER_MODEL, min_length=1, max_length=128)
     openrouter_site_url: str | None = Field(default=None, max_length=512)
-    openrouter_app_title: str = Field(default="DreamForge", min_length=1, max_length=128)
+    openrouter_app_title: str = Field(default="GupkaMentor", min_length=1, max_length=128)
     openrouter_max_concurrency: int = Field(default=4, ge=1, le=32)
 
     llm_extra_providers_json: SecretStr | None = None
@@ -127,7 +127,7 @@ class Settings(BaseSettings):
     gigachat_cancel_cooldown_sec: float = Field(default=2.0, ge=0.0, le=30.0)
     gigachat_use_json_schema: bool = False
 
-    database_url: str = "sqlite+aiosqlite:///./dreamforge.sqlite"
+    database_url: str = "sqlite+aiosqlite:///./gupkamentor.sqlite"
     jwt_secret: str
     jwt_expire_hours: int = Field(default=24, ge=1, le=720)
     resend_api_key: SecretStr | None = None

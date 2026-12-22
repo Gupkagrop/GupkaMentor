@@ -12,10 +12,10 @@ from app.core.security import hash_password
 from app.storage.database import begin_immediate, create_engine_and_factory, init_db
 from app.storage.models import Dialog, Material, Project, ProjectMember, User, utc_now
 
-DEMO_EMAIL = "demo@dreamforge.local"
+DEMO_EMAIL = "demo@gupkamentor.local"
 DEMO_PASSWORD = "DemoPass123!"
 DEMO_NAME = "Демо-основатель"
-DEMO_PROJECT_ID = str(uuid5(NAMESPACE_DNS, "dreamforge.seed.scanner"))
+DEMO_PROJECT_ID = str(uuid5(NAMESPACE_DNS, "gupkamentor.seed.scanner"))
 DEMO_PROJECT_TITLE = "Сканер подписок"
 DEMO_PROJECT_DESCRIPTION = (
     "Сервис автоматического поиска и учёта забытых платных подписок по банковским выпискам."
@@ -29,7 +29,7 @@ DEMO_ONBOARDING: dict[str, object] = {
     "team_info": "Учебная продуктовая команда (PM, аналитик, frontend, backend, AI).",
     "experience_level": "junior",
 }
-DEMO_MATERIAL_ID = str(uuid5(NAMESPACE_DNS, "dreamforge.seed.material.m01"))
+DEMO_MATERIAL_ID = str(uuid5(NAMESPACE_DNS, "gupkamentor.seed.material.m01"))
 DEMO_MATERIAL_TITLE = "Заметка: разбор выписки студента"
 DEMO_MATERIAL_CONTENT = (
     "Студент вручную проверяет списания по выписке раз в месяц и тратит около 10 минут. "

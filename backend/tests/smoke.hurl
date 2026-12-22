@@ -1,4 +1,4 @@
-# HTTP smoke-прогон Stage 1 против запущенного uvicorn с сидом demo@dreamforge.local
+# HTTP smoke-прогон Stage 1 против запущенного uvicorn с сидом demo@gupkamentor.local
 
 GET http://127.0.0.1:8000/api/v1/health
 HTTP 200
@@ -9,7 +9,7 @@ jsonpath "$.db" == "ok"
 POST http://127.0.0.1:8000/api/v1/auth/login
 Content-Type: application/json
 {
-  "email": "demo@dreamforge.local",
+  "email": "demo@gupkamentor.local",
   "password": "DemoPass123!"
 }
 HTTP 200

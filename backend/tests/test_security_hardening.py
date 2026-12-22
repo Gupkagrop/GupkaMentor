@@ -308,7 +308,7 @@ async def test_storage_dos_s4_envelope_and_sanitized_logs(
             extra_routers=[extra],
             raise_app_exceptions=False,
         ) as (_test_app, client):
-            df_logger = logging.getLogger("dreamforge")
+            df_logger = logging.getLogger("gupkamentor")
             df_handler = df_logger.handlers[0]
             assert isinstance(df_handler, logging.StreamHandler)
             old_stream = df_handler.setStream(log_buf)
@@ -530,7 +530,7 @@ async def test_parameterized_log_redaction_and_sqlalchemy_hide_parameters(
     df_buf = io.StringIO()
     try:
         async with app_client_factory(settings=settings) as (test_app, client):
-            df_logger = logging.getLogger("dreamforge")
+            df_logger = logging.getLogger("gupkamentor")
             df_handler = df_logger.handlers[0]
             assert isinstance(df_handler, logging.StreamHandler)
             old_stream = df_handler.setStream(df_buf)
@@ -678,7 +678,7 @@ def test_logging_redacts_bare_jwt_resend_key_and_uvicorn_error_text(
         assert secret_frag not in redacted
 
     filt = SecretRedactingFilter()
-    record = logging.LogRecord("dreamforge", logging.ERROR, __file__, 1, "ошибка", (), None)
+    record = logging.LogRecord("gupkamentor", logging.ERROR, __file__, 1, "ошибка", (), None)
     record.exc_text = f"Traceback auth={bare_jwt} token=raw_tok_value"
     assert filt.filter(record) is True
     assert bare_jwt not in (record.exc_text or "")

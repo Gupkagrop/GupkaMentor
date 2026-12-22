@@ -1830,7 +1830,7 @@ async def test_trainer_agent_run_metrics_json_logs_and_phase2_reconciliation(
         def emit(self, record: logging.LogRecord) -> None:
             records.append(record)
 
-    dream_logger = logging.getLogger("dreamforge")
+    dream_logger = logging.getLogger("gupkamentor")
     capture = _CaptureHandler()
     dream_logger.addHandler(capture)
     try:
@@ -3531,7 +3531,7 @@ async def test_redaction_steps_errors_responses_and_httpx_httpcore_logs(
     assert "https://evil.test/x" not in steps_dump
     assert cleaned_steps[1]["source_codes"] == ["M01"]
 
-    # 2) Проверяем Redaction через HTTP /messages, ошибки 400/502 и логи dreamforge/httpx/httpcore.
+    # 2) Проверяем Redaction через HTTP /messages, ошибки 400/502 и логи gupkamentor/httpx/httpcore.
     scenario = "success_with_tool"
     seen_turn_nonce = ""
 
@@ -3707,7 +3707,7 @@ async def test_redaction_steps_errors_responses_and_httpx_httpcore_logs(
 
     list_handler = _ListHandler()
     watched_loggers = [
-        logging.getLogger("dreamforge"),
+        logging.getLogger("gupkamentor"),
         logging.getLogger("httpx"),
         logging.getLogger("httpcore"),
     ]
@@ -3808,7 +3808,7 @@ async def test_redaction_steps_errors_responses_and_httpx_httpcore_logs(
             assert "сырой-текст-утечки" not in inv_json_text
             assert "<key>" in inv_json_text
 
-            # Проверяем все захваченные логи dreamforge/httpx/httpcore на отсутствие секретов.
+            # Проверяем все захваченные логи gupkamentor/httpx/httpcore на отсутствие секретов.
             for _, rec in captured_records:
                 msg_text = rec.getMessage()
                 assert "tok-secret-http-999" not in msg_text
@@ -3884,7 +3884,7 @@ async def test_phase2_commit_rollback_stall_reconcile_and_s1_quota_cases(
         def emit(self, record: logging.LogRecord) -> None:
             records.append(record)
 
-    dream_logger = logging.getLogger("dreamforge")
+    dream_logger = logging.getLogger("gupkamentor")
     cap = _Cap()
     dream_logger.addHandler(cap)
     try:

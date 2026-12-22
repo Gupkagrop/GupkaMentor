@@ -1,4 +1,4 @@
-"""Точка входа FastAPI и фабрика приложения DreamForge."""
+"""Точка входа FastAPI и фабрика приложения GupkaMentor."""
 
 import asyncio
 from collections.abc import AsyncIterator, Sequence
@@ -91,7 +91,7 @@ def create_app(
                     await app_instance.state.engine.dispose()
 
     app_instance = FastAPI(
-        title="DreamForge API",
+        title="GupkaMentor API",
         version="0.1.0",
         lifespan=lifespan,
         docs_url=None if is_prod else "/docs",

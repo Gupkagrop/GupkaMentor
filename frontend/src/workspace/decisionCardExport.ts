@@ -320,7 +320,7 @@ export function buildDecisionCardMarkdown(input: DecisionCardExportInput): strin
   const resolvedModuleLabel = stripEmails((moduleLabel?.trim() || artifactLabels[module] || module))
   const resolvedProjectTitle = projectTitle?.trim()
     ? stripEmails(projectTitle.trim())
-    : 'Проект DreamForge'
+    : 'Проект GupkaMentor'
   const sourceLabel = VERSION_SOURCE_LABELS[version.source] ?? version.source
   const dateLabel = formatDateRu(version.created_at)
   const authorName = includeAuthorName ? sanitizeAuthorName(version.author_name) : null

@@ -1,1 +1,1 @@
-"""Тесты DreamForge backend."""
+"""Тесты GupkaMentor backend."""

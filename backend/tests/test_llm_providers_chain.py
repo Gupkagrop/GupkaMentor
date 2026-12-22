@@ -163,7 +163,7 @@ async def test_openai_compat_tool_translation_and_response_parsing() -> None:
         base_url="https://foundation-models.api.cloud.ru/v1",
         api_key="test-cloudru-secret",
         model="GigaChat/GigaChat-4-708B-A41",
-        extra_headers={"X-Title": "DreamForge"},
+        extra_headers={"X-Title": "GupkaMentor"},
         client=client,
     )
     try:
@@ -195,7 +195,7 @@ async def test_openai_compat_tool_translation_and_response_parsing() -> None:
         assert captured_payloads[0]["tool_choice"] == "auto"
         assert captured_payloads[0]["tools"][0]["function"]["name"] == "get_artifact"
         assert captured_headers[0]["authorization"] == "Bearer test-cloudru-secret"
-        assert captured_headers[0]["x-title"] == "DreamForge"
+        assert captured_headers[0]["x-title"] == "GupkaMentor"
 
         # 2-й вызов с историей assistant.function_call + role="function" и function_call="none"
         req2 = ChatCompletionRequest(

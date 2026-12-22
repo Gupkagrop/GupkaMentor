@@ -53,7 +53,7 @@ test('Подсказка поля сохраняется при наличии �
 
 test('Возврат к адресу поиска восстанавливает запрос', () => {
   const previousWindow = globalThis.window
-  globalThis.window = { history: { state: { dreamforgeSearchQuery: 'напоминание' } } }
+  globalThis.window = { history: { state: { gupkamentorSearchQuery: 'напоминание' } } }
   try {
     const markup = renderToStaticMarkup(createElement(Search))
     assert.match(markup, /value="напоминание"/)

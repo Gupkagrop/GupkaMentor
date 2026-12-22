@@ -2,11 +2,11 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 
-/** Извлекает безопасный https-origin из VITE_SITE_URL или DREAMFORGE_DOMAIN (иначе пустая строка). */
+/** Извлекает безопасный https-origin из VITE_SITE_URL или GUPKAMENTOR_DOMAIN (иначе пустая строка). */
 export function resolveSiteUrl(
-  env: { VITE_SITE_URL?: string; DREAMFORGE_DOMAIN?: string } = process.env,
+  env: { VITE_SITE_URL?: string; GUPKAMENTOR_DOMAIN?: string } = process.env,
 ): string {
-  const raw = (env.VITE_SITE_URL ?? '').trim() || (env.DREAMFORGE_DOMAIN ?? '').trim()
+  const raw = (env.VITE_SITE_URL ?? '').trim() || (env.GUPKAMENTOR_DOMAIN ?? '').trim()
   if (!raw || raw.startsWith(':') || /[<>"'&\s]/.test(raw)) return ''
 
   const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
@@ -46,7 +46,7 @@ export function rewriteSitemapXml(content: string, siteUrl: string): string {
 function seoOriginPlugin(siteUrl: string): Plugin {
   let outDir = ''
   return {
-    name: 'dreamforge-seo-origin',
+    name: 'gupkamentor-seo-origin',
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir)
     },

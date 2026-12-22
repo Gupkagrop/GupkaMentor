@@ -13,7 +13,7 @@ from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-logger = logging.getLogger("dreamforge")
+logger = logging.getLogger("gupkamentor")
 
 _HTTP_STATUS_TO_CODE: dict[int, str] = {
     401: "AUTH_INVALID_CREDENTIALS",

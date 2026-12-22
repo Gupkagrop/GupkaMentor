@@ -1,7 +1,7 @@
 [project]
-name = "dreamforge-backend"
+name = "gupkamentor-backend"
 version = "0.1.0"
-description = "DreamForge Stage 1 backend API"
+description = "GupkaMentor backend API"
 requires-python = ">=3.12"
 
 [tool.fastapi]

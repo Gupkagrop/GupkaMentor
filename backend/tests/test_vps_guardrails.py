@@ -658,7 +658,7 @@ async def test_three_accounts_concurrent_slow_provider_llm_busy_clean_db(
     )
     provider = _SlowMockProvider(delay_s=0.4)
     async with app_client_factory(settings=settings, llm_provider=provider) as (test_app, client):
-        logger = logging.getLogger("dreamforge")
+        logger = logging.getLogger("gupkamentor")
         handler = [h for h in logger.handlers if h in _MANAGED_HANDLERS][0]
         assert isinstance(handler, logging.StreamHandler)
         buf = io.StringIO()
@@ -811,7 +811,7 @@ async def test_json_logging_early_429_and_trainer_turn_outcomes(
         log_format="json",
     )
     async with app_client_factory(settings=settings) as (_test_app, client):
-        logger = logging.getLogger("dreamforge")
+        logger = logging.getLogger("gupkamentor")
         managed = [h for h in logger.handlers if h in _MANAGED_HANDLERS]
         assert len(managed) == 1
         handler = managed[0]

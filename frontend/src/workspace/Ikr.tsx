@@ -46,7 +46,7 @@ const fields = [
   ['Функция вообще не нужна', 'При каких условиях потребность исчезает совсем'],
 ] as const
 
-const funnelTransfer = 'application/x-dreamforge-funnel'
+const funnelTransfer = 'application/x-gupkamentor-funnel'
 const ikrLevelFields = ['level_1_self_service', 'level_2_no_system', 'level_3_no_need'] as const
 
 export function Ikr({ value, onChange, error, saveStatus, onFieldFocus, decisionTrail }: {

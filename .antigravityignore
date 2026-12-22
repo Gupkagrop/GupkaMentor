@@ -1,0 +1,19 @@
+# Базовый список исключений индексации рабочего пространства Antigravity
+node_modules/
+.pnpm-store/
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+coverage/
+*.sqlite
+*.sqlite3
+*.db
+*.log
+*.min.js
+*.map
+repomix-output.*

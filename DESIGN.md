@@ -1,6 +1,6 @@
 ---
-name: DreamForge
-description: "ИИ-тренер продуктовой разработки для учебных команд УрФУ (ИРИТ-РТФ) — система визуального оформления Figma 0:1 / 320:3"
+name: GupkaMentor
+description: "AI-native PDLC-тренер и рабочее пространство для продуктовых команд — система визуального оформления Figma 0:1 / 320:3"
 colors:
   sidebar-ink: "#1b1c21"
   canvas-bg: "#f3f4f8"
@@ -95,10 +95,10 @@ components:
     padding: "14px 16px"
 ---
 
-# Design System: DreamForge
+# Design System: GupkaMentor
 
 > [!NOTE]
-> **Назначение файла:** Канон визуальной системы DreamForge по макетам Figma `0:1` / `320:3` (строго Refinement — без редизайна, тёмной темы и внешних CDN). CSS-токены: [styles.css](frontend/src/styles.css), [accountMenu.css](frontend/src/accountMenu.css), [workspace.css](frontend/src/workspace/workspace.css).
+> **Назначение файла:** Канон визуальной системы GupkaMentor по макетам Figma `0:1` / `320:3` (строго Refinement — без редизайна, тёмной темы и внешних CDN). CSS-токены: [styles.css](frontend/src/styles.css), [accountMenu.css](frontend/src/accountMenu.css), [workspace.css](frontend/src/workspace/workspace.css).
 
 ## Overview
 

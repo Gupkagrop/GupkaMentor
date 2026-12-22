@@ -325,7 +325,7 @@ test('Регрессия визуального осмотра: полная ш�
 
 test('P3 (пункт 4): длинное имя проекта доступно по фокусу/нажатию, а вкладки и кнопки панелей доступны с клавиатуры', async () => {
   const { ProjectSwitcher } = await vite.ssrLoadModule('/src/workspace/ProjectSwitcher.tsx')
-  const longTitle = 'Очень длинное название учебного проекта команды УрФУ с проверкой переноса без обрезки'
+  const longTitle = 'Очень длинное название продуктового проекта команды с проверкой переноса без обрезки'
   const project = {
     id: 'p-long',
     title: longTitle,

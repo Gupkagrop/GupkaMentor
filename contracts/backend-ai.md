@@ -1,7 +1,7 @@
 # Контракт: сервер ↔ ИИ-тренер
 
 > [!NOTE]
-> Редактор: `backend`; согласует: `ai` (`@salkaroo`). Канон взаимодействия `AgentRunner` с провайдерами (`mock`, `GigaChat-2-Pro`, усл. `Cloud.ru`), 10 режимов PDLC, 3 стилей работы тренера, 5 read-tools (`0 PII`), JSON-конверта, HITL и eval-реестра `E01–E12`. Базовый ADR: [ADR 0005](../docs/decisions/0005-llm-json-contract-and-providers.md).
+> Единый контракт взаимодействия `AgentRunner` с ИИ-провайдерами. Канон взаимодействия `AgentRunner` с провайдерами (`mock`, `GigaChat-2-Pro`, усл. `Cloud.ru`), 10 режимов PDLC, 3 стилей работы тренера, 5 read-tools (`0 PII`), JSON-конверта, HITL и eval-реестра `E01–E12`. Базовый ADR: [ADR 0005](../docs/decisions/0005-llm-json-contract-and-providers.md).
 
 ## 1. Провайдеры и подключение к модели
 

@@ -189,8 +189,8 @@ def configure_logging(
     level: int = logging.INFO,
     log_format: Literal["text", "json"] = "text",
 ) -> logging.Logger:
-    """Настраивает и возвращает корневой логгер приложения dreamforge и смежные логгеры."""
-    logger = logging.getLogger("dreamforge")
+    """Настраивает и возвращает корневой логгер приложения gupkamentor и смежные логгеры."""
+    logger = logging.getLogger("gupkamentor")
     logger.setLevel(level)
     formatter = _build_formatter(log_format)
 

@@ -1,1 +1,1 @@
-"""Пакет backend-приложения DreamForge."""
+"""Пакет backend-приложения GupkaMentor."""

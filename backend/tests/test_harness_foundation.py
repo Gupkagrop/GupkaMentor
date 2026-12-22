@@ -167,7 +167,7 @@ def test_logging_redacts_access_token_urlsafe_basic_and_allows_harness_fields() 
         formatter = logger.handlers[0].formatter
         assert formatter is not None
         record = logger.makeRecord(
-            name="dreamforge",
+            name="gupkamentor",
             level=logging.INFO,
             fn=__file__,
             lno=1,

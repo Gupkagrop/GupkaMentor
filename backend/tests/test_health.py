@@ -369,7 +369,7 @@ def test_settings_reject_placeholder_jwt_and_fail_fast_non_mock(
         raise ValueError("Authorization: Bearer secret-jwt-token password=leakpass")
     except ValueError as exc:
         record = logging.LogRecord(
-            name="dreamforge",
+            name="gupkamentor",
             level=logging.ERROR,
             pathname=__file__,
             lineno=1,

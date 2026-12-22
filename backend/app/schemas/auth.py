@@ -44,7 +44,7 @@ EmailField = Annotated[
     WithJsonSchema({"type": "string", "format": "email"}),
 ]
 UsernameField = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_.-]{2,31}$")]
-LegalVersion = Literal["pilot-2026-12"]
+LegalVersion = Literal["2026-12"]
 
 
 class RegisterRequest(BaseModel):

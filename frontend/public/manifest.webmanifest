@@ -1,7 +1,7 @@
 {
-  "name": "DreamForge — ИИ-тренер продуктовой разработки",
-  "short_name": "DreamForge",
-  "description": "Учебный сервис с ИИ-тренером для студенческих продуктовых команд УрФУ: ИКР, исследования, SMARTER, Lean Canvas, User Story Map, бэклог и спринты.",
+  "name": "GupkaMentor — AI-наставник продуктовой разработки",
+  "short_name": "GupkaMentor",
+  "description": "AI-native PDLC-тренер и рабочее пространство для продуктовых команд: ИКР, исследования, SMARTER, Lean Canvas, User Story Map, бэклог и спринты.",
   "lang": "ru",
   "dir": "ltr",
   "start_url": "/",

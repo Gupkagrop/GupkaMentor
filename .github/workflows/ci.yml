@@ -1,16 +1,16 @@
 name: ci
 on:
   pull_request:
-    branches: [main, dev/fullstack]
+    branches: [main]
   push:
-    branches: [main, dev/fullstack]
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev/fullstack' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   backend:

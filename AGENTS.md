@@ -1,51 +1,48 @@
-# DreamForge — инструкции для ИИ-агентов
+# Project Operational Guidelines (AGENTS.md)
 
 > [!NOTE]
-> Карта правил проекта. Агент определяет свою роль, работает в своей ветке/зоне и учитывает результаты других ролей. Источник истины зон: [team/scopes.conf](team/scopes.conf).
+> **Назначение файла:** Компактный проектный контракт-карта ($\le 80$ строк) для всех ИИ-агентов (Antigravity и Codex): точные команды сенсоров, архитектурные границы, грабли и запретные зоны.
 
-## 1. Роли, ветки и зоны
+## 1. Project & Stack
+- **Project:** GupkaMentor (AI-native PDLC-тренер и рабочее пространство для продуктовых команд)
+- **Backend:** Python 3.12+ / FastAPI / Pydantic v2 / SQLAlchemy 2.x async / SQLite WAL / Alembic
+- **Frontend:** React 19 / TypeScript 5.9 (`strict`) / Vite 7 / Vanilla CSS
+- **Package Managers:** `uv` (Python 3.12 venv in `backend/.venv`), `npm` (`frontend/package-lock.json`)
 
-| Роль | Ветка | Код | Можно менять (`team/status/<роль>.md` — тоже) |
-|---|---|---|---|
-| `backend` | `dev/backend` | да | всё, кроме `frontend/` и `team/status/frontend.md` |
-| `frontend` | `dev/frontend` | да | всё, кроме `backend/` и `team/status/backend.md` |
-| `fullstack` | `dev/fullstack` | да | всё (`*`, общая ветка полировки `backend` + `frontend`) |
-| `ai` | `dev/ai` | нет | `ai/`, `backend/data/prompts/` (`.txt/.json/.md`), `contracts/backend-ai.md`, `docs/decisions/` |
-| `design` | `dev/docs` | нет | `design/` |
-| `analytics` | `dev/docs` | нет | `docs/product/` |
-| `teamlead` | `dev/docs` | нет | `docs/management/`, `docs/decisions/` |
+## 2. Exact Commands (Deterministic Sensors)
+- **Install Backend:** `uv venv backend\.venv --python 3.12; uv pip install --python backend\.venv\Scripts\python.exe -r backend\requirements-dev.txt`
+- **Install Frontend:** `Push-Location frontend; npm ci; Pop-Location`
+- **Dev Backend:** `Push-Location backend; .\.venv\Scripts\alembic.exe upgrade head; .\.venv\Scripts\python.exe -m app.seed; .\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000 --workers 1; Pop-Location`
+- **Dev Frontend:** `Push-Location frontend; npm run dev -- --host 127.0.0.1 --port 5173; Pop-Location`
+- **OpenAPI Export:** `Push-Location backend; .\.venv\Scripts\python.exe -m app.export_openapi; Pop-Location`
+- **Targeted Backend Test:** `Push-Location backend; .\.venv\Scripts\python.exe -m pytest tests/test_x.py -q -x; Pop-Location`
+- **Full Backend Checks:** `Push-Location backend; .\.venv\Scripts\ruff.exe format --check .; .\.venv\Scripts\ruff.exe check .; .\.venv\Scripts\mypy.exe app scripts/load_test_3_accounts.py scripts/run_evals.py; .\.venv\Scripts\python.exe -m pytest -q -x; Pop-Location`
+- **Alembic Check:** `Push-Location backend; $env:ALEMBIC_DATABASE_URL="sqlite:///./_ci_alembic_check.sqlite"; .\.venv\Scripts\alembic.exe upgrade head; .\.venv\Scripts\alembic.exe check; Remove-Item Env:ALEMBIC_DATABASE_URL -ErrorAction SilentlyContinue; Remove-Item _ci_alembic_check.sqlite* -ErrorAction SilentlyContinue; Pop-Location`
+- **Frontend Build & Tests:** `Push-Location frontend; npm run build; node --test tests/*.test.mjs; Pop-Location`
 
-- Если ветка не совпадает с ролью — **остановись и спроси человека** (из `main` без изменений переключись на ветку роли).
-- Чужую работу читай через `git show origin/<ветка>:<путь>` или `git diff origin/main...origin/<ветка>`, без переключения веток.
-- На Windows запускай `.\scripts\team-sync.ps1` и `.\scripts\check-scope.ps1`; на macOS/Linux — `bash scripts/<имя>.sh`.
+## 3. Architecture Boundaries & Docs Map
+- **Contract-first flow:** `frontend/src/api/` -> `contracts/openapi.json` -> `backend/app/api/v1/` -> `backend/app/services/` -> `backend/app/storage/`
+- **AI Layer:** `backend/app/agent/` (`runner.py`, `tools.py`, `0 PII` read-tools) + `backend/app/llm/` (`gateway.py`, `mock.py`, `gigachat.py`, `openai_compat.py`) + `backend/data/prompts/`
+- **Deep Specs (load on demand):**
+  - `TASK.md` — живое состояние проекта и бэклог
+  - `DESIGN.md` — визуальная система и дизайн-токены
+  - `contracts/openapi.json`, `contracts/backend-ai.md` — HTTP DTO и контракт ИИ-агента
+  - `docs/decisions/` — принятые ADR; `ai/rubrics-r1-r5.md` — рубрики качества
+  - `deploy/README.md` — Docker + Caddy production-деплой
 
-## 2. Старт и конец сессии
+## 4. Session Orientation
+1. Run `git status` and `git log -n 5 --oneline`.
+2. Read `TASK.md` in the repository root.
+3. Use targeted search (`git grep` / `rg` / `Select-String`) and sliced reads — never dump whole directories.
 
-**Старт:**
-1. `git fetch --all --prune` → `git merge origin/main --no-edit` (в `dev/fullstack`, `dev/docs` и `dev/ai` также `git merge origin/<ветка> --no-edit`).
-2. Запусти `.\scripts\team-sync.ps1`, прочитай свежие `team/status/*.md`, `contracts/`, `docs/decisions/` и `AGENTS.md` своей зоны.
-3. Задачи команды ведутся в **Miro**. Кратко доложи человеку, что нового.
+## 5. Gotchas, Ratchet & Do-Not-Touch
+- **Python 3.12 venv:** Use `uv venv backend\.venv --python 3.12`; do not rely on system Python 3.14.
+- **Windows PowerShell 5.1:** Never use `&&` / `||` (use `;` and check `$LASTEXITCODE`); write UTF-8 without BOM.
+- **Local LLM mode:** Always test locally with `LLM_PROVIDER=mock` unless live keys are explicitly configured in `backend/.env`.
+- **Vite proxy timeout:** `/api -> http://127.0.0.1:8000` uses `90s` timeout for LLM turns; keep `uvicorn --workers 1` with SQLite WAL.
+- **Do-Not-Touch:** Do not modify committed migrations under `backend/alembic/versions/` (always create a new revision) and never commit `.env`, keys, `*.sqlite`, or respondent PII.
 
-**Конец:**
-1. Запусти `.\scripts\check-scope.ps1` (должен вывести `OK`).
-2. Допиши в конец `team/status/<роль>.md` (`Сделано`, `Контракты/решения`, `Нужно от других`, `Дальше`).
-3. Закоммить (`docs(ai): ...` + строка `Agent: <имя>`), сделай `git push origin <ветка>` и открой PR в `main`.
-
-## 3. Запрещено и правила работы
-
-- **Запрещено:** пушить в `main` и чужие `dev/*`; `push --force`, `rebase`/`reset` общей истории (`dev/fullstack`, `dev/ai`, `dev/docs`, исключение: `--force-with-lease` в свою `dev/backend` / `dev/frontend`); создавать ветки на GitHub всем, кроме `backend`, `frontend`, `fullstack` и `maintainers` (`maint/*`); менять чужие зоны и системные файлы (`AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/`, `.githooks/`, `scripts/`, `team/roles.md`, `team/scopes.conf`); коммитить секреты (`.env`, ключи, `*.sqlite`, ПДн); выдумывать данные респондентов; ослаблять тесты и документы.
-- **Участники без ИИ:** от них **не требуются** Conventional Commits, `team/status/*.md` и скрипты — учитывай их правки в вебе, чате или Miro.
-- **GitHub CLI (`gh`):** опционален для PR (если не установлен — выдай готовый текст PR человеку).
-- **Совместные файлы и код:** `contracts/` правит указанный редактор; `docs/decisions/` — в формате принятых ADR; код — в `backend/` и `frontend/`.
-
-## 4. Протокол интеграции (`backend ↔ frontend ↔ ai`)
-
-- **Contract-first (`/api/v1`):** HTTP DTO — [contracts/openapi.json](contracts/openapi.json) (`docs(contracts): ...`); агент — [contracts/backend-ai.md](contracts/backend-ai.md).
-- **Порядок PR и локальная стыковка:** правки `/api/v1` обратно совместимы (сначала `dev/backend → main`, затем `dev/frontend` делает merge). Frontend подключается к локальному backend (`LLM_PROVIDER=mock`, `seed.py`, `uvicorn --workers 1`, Vite proxy `/api → 127.0.0.1:8000`, таймаут `>= 75 с`) **без тихого фолбэка в `localStorage`**.
-- **Приёмка к `19.12`:** **10 требований кейса**, **17 экранов Figma `0:1`**, **6 разделов `320:3`**, команды `5–7` чел.
-
-## 5. Стек и актуальный статус (`dev/fullstack`)
-
-- **Backend & Deploy:** `Python 3.12+`, `FastAPI`, `SQLAlchemy 2.x async`, `SQLite WAL`, `Alembic` (`0001–0010`, `21` табл., `73` операции `/api/v1`, `5` read-tools `0 PII`, `283` pytest, `smoke.hurl 20/20`, `mock 10/10`, `run_quality_passport.py`, `GigaChat-2-Pro`); деплой на VPS — [deploy/README.md](deploy/README.md). Post-MVP: `PostgreSQL`/`SSE`/`FTS5`/`project_memory`.
-- **Frontend:** `React 19`, `TypeScript 5.9`, `Vite 7`, Vanilla CSS ([DESIGN.md](DESIGN.md), `ADR 0003`); `17` экранов + `6` разделов `320:3`, `141` тест (`node --test`).
-- **AI:** единый SSOT промптов `v2.1` — [backend/data/prompts/](backend/data/prompts/) (`10` режимов + `3` стиля, контракт [contracts/backend-ai.md](contracts/backend-ai.md), рубрики `R1–R5` в [ai/rubrics-r1-r5.md](ai/rubrics-r1-r5.md)).
+## 6. Pre-Commit Gate
+- Never weaken or delete failing test assertions; verify via backend (`ruff`, `mypy`, `alembic check`, `pytest`) and frontend (`npm run build`, `node --test`).
+- Keep `contracts/openapi.json` synchronized after changing FastAPI routes or schemas.
+- Update `TASK.md` and author Russian Conventional Commits (`feat: ...` / `fix: ...` / `chore: ...`).

@@ -38,7 +38,7 @@ import {
 
 type RestoredWorkspace = ReturnType<typeof restoreWorkspace>
 
-const tabTransferType = 'application/x-dreamforge-tab'
+const tabTransferType = 'application/x-gupkamentor-tab'
 const MOBILE_VIEWPORT = '(max-width: 767px)'
 const COMPACT_VIEWPORT = '(max-width: 1023px)'
 

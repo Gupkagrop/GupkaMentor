@@ -1166,7 +1166,7 @@ async def _run_inprocess_evals(
     results: list[EvalRow] = []
 
     for model_name in resolved_models:
-        with tempfile.TemporaryDirectory(prefix="dreamforge_eval_") as tmp_dir:
+        with tempfile.TemporaryDirectory(prefix="gupkamentor_eval_") as tmp_dir:
             db_path = Path(tmp_dir) / "evals.sqlite"
             settings = _build_inprocess_settings(
                 provider=provider,
@@ -1180,7 +1180,7 @@ async def _run_inprocess_evals(
 
             app = create_app(settings=settings, llm_provider=mock_transport)
             capture = _TrainerTurnCaptureHandler()
-            dream_logger = logging.getLogger("dreamforge")
+            dream_logger = logging.getLogger("gupkamentor")
             dream_logger.addHandler(capture)
 
             try:
@@ -1520,7 +1520,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """Разбирает аргументы командной строки CLI-раннера eval-сценариев."""
     default_cases = ",".join(SUPPORTED_CASES)
     parser = argparse.ArgumentParser(
-        description="Прогон eval-сценариев ИИ-тренера DreamForge (E01–E08, E11–E12)."
+        description="Прогон eval-сценариев ИИ-тренера GupkaMentor (E01–E08, E11–E12)."
     )
     parser.add_argument(
         "--provider",

@@ -84,12 +84,12 @@ test('NotificationsList: рендерит заполненный список, �
   const created2 = '2026-12-11T08:00:00.000Z'
   const items = [
     { id: 'n2', title: 'Защита проектов', text: 'Соберите ссылки до пятницы.', created_at: created1, read: false },
-    { id: 'n1', title: 'Старт пилота', text: 'Добро пожаловать в DreamForge.', created_at: created2, read: true },
+    { id: 'n1', title: 'Добро пожаловать', text: 'Добро пожаловать в GupkaMentor.', created_at: created2, read: true },
   ]
 
   const html = renderToStaticMarkup(createElement(NotificationsList, { items, offset: 0 }))
   assert.match(html, /Защита проектов/)
-  assert.match(html, /Старт пилота/)
+  assert.match(html, /Добро пожаловать/)
   assert.ok(html.includes(new Date(created1).toLocaleString('ru-RU')))
   assert.ok(html.includes(new Date(created2).toLocaleString('ru-RU')))
   assert.match(html, /Отметить прочитанным/)
@@ -117,7 +117,7 @@ test('NotificationsList: рендерит заполненный список, �
 
   const emptyFirst = renderToStaticMarkup(createElement(NotificationsList, { items: [], offset: 0 }))
   assert.match(emptyFirst, /Пока нет уведомлений/)
-  assert.match(emptyFirst, /Здесь появятся объявления DreamForge\./)
+  assert.match(emptyFirst, /Здесь появятся объявления GupkaMentor\./)
 
   const emptyLater = renderToStaticMarkup(createElement(NotificationsList, { items: [], offset: pageSize }))
   assert.match(emptyLater, /Более ранних уведомлений нет/)

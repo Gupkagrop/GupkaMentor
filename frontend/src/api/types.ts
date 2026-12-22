@@ -61,8 +61,8 @@ export interface RegisterRequest {
   email: string
   password: string
   invite_code?: string | null
-  terms_version?: 'pilot-2026-12'
-  privacy_version?: 'pilot-2026-12'
+  terms_version?: '2026-12'
+  privacy_version?: '2026-12'
 }
 
 export type LoginRequest = ({ email: string } | { username: string }) & { password: string }

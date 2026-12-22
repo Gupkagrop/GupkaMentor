@@ -21,7 +21,7 @@ from app.llm.registry import ProviderChainTransport, ProviderEntry
 
 __all__ = ["LLMGateway"]
 
-logger = logging.getLogger("dreamforge.llm.gateway")
+logger = logging.getLogger("gupkamentor.llm.gateway")
 
 _FAILOVER_MIN_REMAINING_S = 6.0
 _FAILOVER_HTTP_STATUSES: frozenset[int] = frozenset({401, 403, 404, 429, 500, 502, 503, 504})

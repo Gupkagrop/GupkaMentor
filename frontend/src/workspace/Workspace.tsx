@@ -446,7 +446,7 @@ function WorkspaceShell() {
   )
 }
 
-/** Главная рабочая область проекта DreamForge (экран 320:3 и модули PDLC). */
+/** Главная рабочая область проекта GupkaMentor (экран 320:3 и модули PDLC). */
 export function Workspace(props: WorkspaceProps) {
   const loadState = useWorkspaceInitialData(props.project.id, props.onUnauthorized)
 

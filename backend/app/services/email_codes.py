@@ -26,7 +26,7 @@ Purpose = Literal["verify", "change", "reset"]
 _LIFETIME = timedelta(minutes=10)
 _RESEND_DELAY = timedelta(seconds=90)
 _MAX_ATTEMPTS = 5
-_logger = logging.getLogger("dreamforge.email")
+_logger = logging.getLogger("gupkamentor.email")
 
 
 def _invalid_code() -> AppError:
@@ -39,7 +39,7 @@ def require_email_codes(settings: Settings) -> None:
 
 
 def _digest(settings: Settings, nonce: str, code: str) -> str:
-    message = f"dreamforge-email-code:{nonce}:{code}".encode()
+    message = f"gupkamentor-email-code:{nonce}:{code}".encode()
     return hmac.new(settings.jwt_secret.encode(), message, hashlib.sha256).hexdigest()
 
 
@@ -58,8 +58,8 @@ async def send_code(settings: Settings, email: str, nonce: str, code: str) -> No
                 json={
                     "from": settings.resend_from_email,
                     "to": [email],
-                    "subject": "Код DreamForge",
-                    "text": f"Ваш код DreamForge: {code}. Он действует 10 минут. "
+                    "subject": "Код GupkaMentor",
+                    "text": f"Ваш код GupkaMentor: {code}. Он действует 10 минут. "
                     "Если вы не запрашивали код, проигнорируйте письмо.",
                 },
             )

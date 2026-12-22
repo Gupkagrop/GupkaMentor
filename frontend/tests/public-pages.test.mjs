@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const vite = await createServer({ root, configFile: false, server: { middlewareMode: true, hmr: false } })
 after(() => vite.close())
 
-test('Правовые страницы показывают честную редакцию учебного пилота УрФУ и ссылку к регистрации', async () => {
+test('Правовые страницы показывают актуальную редакцию и ссылку к регистрации', async () => {
   const {
     LegalPage,
     PILOT_DOCUMENT_VERSION,
@@ -20,17 +20,17 @@ test('Правовые страницы показывают честную ре
     legalDocuments,
     resolvePilotOperator,
   } = await vite.ssrLoadModule('/src/Legal.tsx')
-  assert.equal(PILOT_DOCUMENT_VERSION, 'pilot-2026-12')
+  assert.equal(PILOT_DOCUMENT_VERSION, '2026-12')
   assert.equal(legalDocuments.terms.sections.length, 4)
   assert.equal(legalDocuments.privacy.sections.length, 4)
   assert.equal(legalDocuments.consent.sections.length, 2)
   assert.equal(legalDocuments.cookies.paragraphs.length, 2)
   assert.match(legalDocuments.terms.paragraphs.join(' '), /152-ФЗ/)
-  assert.match(legalDocuments.privacy.paragraphs.join(' '), /GigaChat API/)
-  assert.match(legalDocuments.cookies.paragraphs.join(' '), /df_cookie_notice/)
+  assert.match(legalDocuments.privacy.paragraphs.join(' '), /LLM API/)
+  assert.match(legalDocuments.cookies.paragraphs.join(' '), /gm_cookie_notice/)
   const html = renderToStaticMarkup(createElement(LegalPage, { document: 'consent' }))
-  assert.match(html, /Редакция учебного пилота УрФУ \(ИРИТ-РТФ\)/)
-  assert.match(html, /Редакция pilot-2026-12/)
+  assert.match(html, /Действующая редакция GupkaMentor/)
+  assert.match(html, /Редакция 2026-12/)
   assert.ok(!html.includes('Проект документа для утверждения перед публичным запуском'))
   assert.ok(html.includes(DEFAULT_OPERATOR_NAME))
   assert.ok(html.includes(DEFAULT_OPERATOR_CONTACT))
@@ -43,10 +43,10 @@ test('Правовые страницы показывают честную ре
   })
   assert.deepEqual(
     resolvePilotOperator({
-      VITE_OPERATOR_NAME: '  Кафедра ИРИТ-РТФ  ',
-      VITE_OPERATOR_CONTACT: ' pilot@urfu.example ',
+      VITE_OPERATOR_NAME: '  Команда продукта  ',
+      VITE_OPERATOR_CONTACT: ' support@example.com ',
     }),
-    { name: 'Кафедра ИРИТ-РТФ', contact: 'pilot@urfu.example' },
+    { name: 'Команда продукта', contact: 'support@example.com' },
   )
 })
 
@@ -56,14 +56,14 @@ test('LegalPage безопасно экранирует кастомные ко�
     createElement(LegalPage, {
       document: 'privacy',
       operator: {
-        name: '<script>alert(1)</script>УрФУ',
-        contact: '"onerror="alert(2) mail@urfu.example',
+        name: '<script>alert(1)</script>GupkaMentor',
+        contact: '"onerror="alert(2) mail@example.com',
       },
     }),
   )
   assert.ok(!html.includes('<script>'))
-  assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;УрФУ'))
-  assert.ok(html.includes('mail@urfu.example'))
+  assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;GupkaMentor'))
+  assert.ok(html.includes('mail@example.com'))
 })
 
 test('AccountAvatar принимает только data:image/png|jpeg|webp;base64 и отклоняет https/javascript/svg', async () => {
@@ -164,13 +164,13 @@ test('index.html содержит корректные метаданные, Ope
   assert.match(html, /<meta name="theme-color" content="#1b1c21" \/>/)
   assert.match(
     html,
-    /<title>DreamForge — ИИ-тренер продуктовой разработки для студенческих команд<\/title>/,
+    /<title>GupkaMentor — AI-наставник продуктовой разработки<\/title>/,
   )
   assert.match(html, /<meta\s+name="description"/)
   assert.match(html, /<meta name="robots" content="index, follow" \/>/)
   assert.match(html, /<meta property="og:type" content="website" \/>/)
   assert.match(html, /<meta property="og:locale" content="ru_RU" \/>/)
-  assert.match(html, /<meta property="og:site_name" content="DreamForge" \/>/)
+  assert.match(html, /<meta property="og:site_name" content="GupkaMentor" \/>/)
   assert.match(html, /<meta property="og:title"/)
   assert.match(html, /<meta\s+property="og:description"/)
   assert.match(html, /<meta property="og:image" content="\/og-cover\.png" \/>/)
@@ -189,7 +189,7 @@ test('index.html содержит корректные метаданные, Ope
   const schema = JSON.parse(ldMatch[1])
   assert.equal(schema['@type'], 'WebApplication')
   assert.equal(schema.inLanguage, 'ru')
-  assert.equal(schema.name, 'DreamForge')
+  assert.equal(schema.name, 'GupkaMentor')
   assert.equal(schema.isAccessibleForFree, true)
 
   assert.deepEqual(findExternalHttpUrls(html), [])
@@ -282,14 +282,14 @@ test('seo.ts формирует index/canonical для публичных стр
     createElement(tag) { return makeNode(tag) },
   }
 
-  applyDocumentSeo(resolveRouteSeo({ name: 'legal', document: 'terms' }), mockDoc, 'https://dreamforge.example')
-  assert.equal(mockDoc.head.querySelector('link[rel="canonical"]')?.getAttribute('href'), 'https://dreamforge.example/terms')
-  assert.equal(mockDoc.head.querySelector('meta[property="og:url"]')?.getAttribute('content'), 'https://dreamforge.example/terms')
-  assert.equal(mockDoc.head.querySelector('meta[property="og:image"]')?.getAttribute('content'), 'https://dreamforge.example/og-cover.png')
-  assert.equal(mockDoc.head.querySelector('meta[name="twitter:image"]')?.getAttribute('content'), 'https://dreamforge.example/og-cover.png')
+  applyDocumentSeo(resolveRouteSeo({ name: 'legal', document: 'terms' }), mockDoc, 'https://gupkamentor.example')
+  assert.equal(mockDoc.head.querySelector('link[rel="canonical"]')?.getAttribute('href'), 'https://gupkamentor.example/terms')
+  assert.equal(mockDoc.head.querySelector('meta[property="og:url"]')?.getAttribute('content'), 'https://gupkamentor.example/terms')
+  assert.equal(mockDoc.head.querySelector('meta[property="og:image"]')?.getAttribute('content'), 'https://gupkamentor.example/og-cover.png')
+  assert.equal(mockDoc.head.querySelector('meta[name="twitter:image"]')?.getAttribute('content'), 'https://gupkamentor.example/og-cover.png')
   assert.equal(mockDoc.head.querySelector('meta[name="robots"]')?.getAttribute('content'), 'index, follow')
 
-  applyDocumentSeo(resolveRouteSeo({ name: 'invite', token: 'secret' }), mockDoc, 'https://dreamforge.example')
+  applyDocumentSeo(resolveRouteSeo({ name: 'invite', token: 'secret' }), mockDoc, 'https://gupkamentor.example')
   assert.equal(mockDoc.head.querySelector('link[rel="canonical"]'), null)
   assert.equal(mockDoc.head.querySelector('meta[property="og:url"]'), null)
   assert.equal(mockDoc.head.querySelector('meta[name="robots"]')?.getAttribute('content'), 'noindex, nofollow')
@@ -388,11 +388,11 @@ test('deploy/Caddyfile отдаёт все SEO-файлы без ослабле�
     await vite.ssrLoadModule('/vite.config.ts')
 
   assert.equal(resolveSiteUrl({}), '')
-  assert.equal(resolveSiteUrl({ DREAMFORGE_DOMAIN: ':80' }), '')
-  assert.equal(resolveSiteUrl({ DREAMFORGE_DOMAIN: 'localhost:5173' }), '')
+  assert.equal(resolveSiteUrl({ GUPKAMENTOR_DOMAIN: ':80' }), '')
+  assert.equal(resolveSiteUrl({ GUPKAMENTOR_DOMAIN: 'localhost:5173' }), '')
   assert.equal(resolveSiteUrl({ VITE_SITE_URL: 'https://127.0.0.1:8080' }), '')
   assert.equal(resolveSiteUrl({ VITE_SITE_URL: 'bad<script>' }), '')
-  assert.equal(resolveSiteUrl({ DREAMFORGE_DOMAIN: 'dreamforge.example' }), 'https://dreamforge.example')
+  assert.equal(resolveSiteUrl({ GUPKAMENTOR_DOMAIN: 'gupkamentor.example' }), 'https://gupkamentor.example')
   assert.equal(resolveSiteUrl({ VITE_SITE_URL: 'https://df.urfu.ru/' }), 'https://df.urfu.ru')
 
   const rawIndexHtml = readFileSync(join(root, 'index.html'), 'utf8')
@@ -432,11 +432,11 @@ test('Registration показывает подсказку по допустим
   const { Registration, formatRegistrationEmailHint, formatRegistrationEmailPlaceholder } =
     await vite.ssrLoadModule('/src/Registration.tsx')
   const defaultHint = formatRegistrationEmailHint({})
-  assert.match(defaultHint, /университетская или личная почта/i)
-  const restrictedHint = formatRegistrationEmailHint({ VITE_ALLOWED_EMAIL_DOMAINS: 'urfu.ru, @urfu.me' })
-  assert.match(restrictedHint, /@urfu\.ru, @urfu\.me/)
-  assert.equal(formatRegistrationEmailPlaceholder({}), 'name@urfu.ru или личная почта')
-  assert.equal(formatRegistrationEmailPlaceholder({ VITE_ALLOWED_EMAIL_DOMAINS: '@urfu.ru, urfu.me' }), 'name@urfu.ru')
+  assert.match(defaultHint, /рабочая или личная почта/i)
+  const restrictedHint = formatRegistrationEmailHint({ VITE_ALLOWED_EMAIL_DOMAINS: 'example.com, @corp.example' })
+  assert.match(restrictedHint, /@example\.com, @corp\.example/)
+  assert.equal(formatRegistrationEmailPlaceholder({}), 'name@example.com')
+  assert.equal(formatRegistrationEmailPlaceholder({ VITE_ALLOWED_EMAIL_DOMAINS: '@example.com, corp.example' }), 'name@example.com')
 
   const regHtml = renderToStaticMarkup(createElement(Registration, { profile: null, onComplete: () => {} }))
   assert.match(regHtml, /<input[^>]*aria-describedby="registration-email-hint"[^>]*id="email"/)

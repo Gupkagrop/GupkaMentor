@@ -51,11 +51,11 @@ const sampleItem = {
 test('buildAgentBrief и AGENT_BRIEF_CYCLE_STEPS явно описывают внешний запуск и приёмку', () => {
   const brief = buildAgentBrief(sampleItem, [])
   assert.match(brief.brief_markdown, /## Передача внешнему агенту и приёмка/)
-  assert.match(brief.brief_markdown, /вне DreamForge/)
-  assert.match(brief.brief_markdown, /подтвердите статус задачи в бэклоге DreamForge/)
+  assert.match(brief.brief_markdown, /вне GupkaMentor/)
+  assert.match(brief.brief_markdown, /подтвердите статус задачи в бэклоге GupkaMentor/)
 
   assert.deepEqual(AGENT_BRIEF_CYCLE_STEPS, [
-    'Скопируйте задание и передайте внешнему ИИ-агенту вне DreamForge',
+    'Скопируйте задание и передайте внешнему ИИ-агенту вне GupkaMentor',
     'Проверьте результат по критериям приёмки',
     'Подтвердите выполнение задачи',
   ])
@@ -168,7 +168,7 @@ test('Backlog меню строки и AgentBriefModalContent: «Задание 
   assert.match(todoHtml, /class="backlog-modal-header backlog-modal-header--brief"/)
   assert.match(todoHtml, /class="backlog-brief-meta"/)
   assert.match(todoHtml, /Формат AgentBrief/)
-  assert.match(todoHtml, /вне DreamForge/)
+  assert.match(todoHtml, /вне GupkaMentor/)
   assert.match(todoHtml, /Приёмка результата владельцем/)
   assert.equal((todoHtml.match(/type="checkbox"/g) ?? []).length, 2)
   assert.match(todoHtml, />Перевести в работу<\/button>/)

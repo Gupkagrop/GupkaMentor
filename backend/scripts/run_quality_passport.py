@@ -518,7 +518,7 @@ async def _run_single_repeat(
 ) -> list[PassportRunRow]:
     """Выполняет один повтор всех 3 кейсов строго последовательно на свежей изолированной БД."""
     rows: list[PassportRunRow] = []
-    with tempfile.TemporaryDirectory(prefix=f"dreamforge_passport_r{repeat_idx}_") as tmp_dir:
+    with tempfile.TemporaryDirectory(prefix=f"gupkamentor_passport_r{repeat_idx}_") as tmp_dir:
         db_path = Path(tmp_dir) / "passport.sqlite"
         settings = _build_inprocess_settings(
             provider=provider,
@@ -532,7 +532,7 @@ async def _run_single_repeat(
 
         app = create_app(settings=settings, llm_provider=mock_transport)
         capture = _TrainerTurnCaptureHandler()
-        dream_logger = logging.getLogger("dreamforge")
+        dream_logger = logging.getLogger("gupkamentor")
         dream_logger.addHandler(capture)
 
         try:
@@ -769,7 +769,7 @@ def _escape_md_cell(text: str) -> str:
 def format_passport_markdown(report: dict[str, Any]) -> str:
     """Форматирует подписанный Markdown-отчёт паспорта качества тренера."""
     lines: list[str] = [
-        "# Паспорт качества ИИ-тренера DreamForge",
+        "# Паспорт качества ИИ-тренера GupkaMentor",
         "",
         "> [!NOTE]",
         (
@@ -881,7 +881,7 @@ def _format_console_table(report: dict[str, Any]) -> str:
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """Разбирает аргументы командной строки инструмента «Паспорт качества тренера»."""
     parser = argparse.ArgumentParser(
-        description="Однопоточный паспорт качества ИИ-тренера DreamForge (3 кейса × N повторов)."
+        description="Однопоточный паспорт качества ИИ-тренера GupkaMentor (3 кейса × N повторов)."
     )
     parser.add_argument(
         "--provider",

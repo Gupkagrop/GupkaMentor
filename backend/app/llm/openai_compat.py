@@ -24,7 +24,7 @@ from app.llm.base import (
 
 __all__ = ["OpenAICompatibleProvider"]
 
-logger = logging.getLogger("dreamforge.llm.openai_compat")
+logger = logging.getLogger("gupkamentor.llm.openai_compat")
 
 _MAX_RESPONSE_BYTES = 131_072
 _STREAM_CHUNK_SIZE = 8192

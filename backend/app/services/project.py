@@ -104,7 +104,7 @@ async def create_project(
 ) -> ProjectOut:
     """Создаёт проект, запись owner в project_members и дефолтный общий чат."""
     async with begin_immediate(session_factory) as session:
-        demo_id = str(uuid5(NAMESPACE_URL, f"dreamforge:demo:{owner_id}")) if demo else None
+        demo_id = str(uuid5(NAMESPACE_URL, f"gupkamentor:demo:{owner_id}")) if demo else None
         if demo_id:
             existing = await session.get(Project, demo_id)
             if existing is not None and existing.owner_id == owner_id:

@@ -11,7 +11,7 @@
 	}
 }
 
-{$DREAMFORGE_DOMAIN::80} {
+{$GUPKAMENTOR_DOMAIN::80} {
 	encode zstd gzip
 
 	@https protocol https

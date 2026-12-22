@@ -1,0 +1,60 @@
+# Repomix AST Ignore Rules
+# Exclude noisy, binary, virtualenv, and build artifacts to keep Repomix AST compact
+
+# Dependencies & Package Managers
+node_modules/
+.pnpm-store/
+.venv/
+venv/
+env/
+packages/
+
+# Build & Compiler Outputs
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+__pycache__/
+
+# Databases
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-wal
+*.sqlite-shm
+
+# Test suites (keep AST focused on production logic)
+tests/
+__tests__/
+*.test.*
+*.spec.*
+*.hurl
+e2e/
+
+# Binary & Media Assets
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.ico
+*.svg
+*.webp
+*.mp3
+*.wav
+*.mp4
+*.pdf
+*.zip
+*.tar.gz
+
+# Repomix & State outputs
+repomix-output.*
+TASK.md
+.git/
+.idea/
+.vscode/
+.agents/
+.codex/

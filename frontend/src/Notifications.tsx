@@ -33,7 +33,7 @@ export function NotificationsList({
       <article className="project-card support-card notifications-card">
         <BackLink href="/projects" label="К проектам" />
         <h1>Уведомления</h1>
-        <p className="support-lead">Системные объявления организаторов учебного пилота для всех участников.</p>
+        <p className="support-lead">Системные объявления и важные уведомления для всех участников.</p>
         {error && <p className="support-alert" role="alert">{error}</p>}
         {!items && !error && <p className="support-status" role="status">Загрузка…</p>}
         {items?.length === 0 && <div className="notifications-empty" role="status">
@@ -44,7 +44,7 @@ export function NotificationsList({
             </svg>
           </span>
           <h2>{offset === 0 ? 'Пока нет уведомлений' : 'Более ранних уведомлений нет'}</h2>
-          {offset === 0 && <p>Здесь появятся объявления DreamForge.</p>}
+          {offset === 0 && <p>Здесь появятся объявления GupkaMentor.</p>}
           <a className="support-secondary-link" href="/projects">Перейти к проектам</a>
         </div>}
         {items && items.length > 0 && (

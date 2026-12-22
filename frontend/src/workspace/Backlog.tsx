@@ -39,7 +39,7 @@ import { captureOpener, focusInsideDialog, restoreOpenerFocus } from '../dialogF
 import './artifact.css'
 import './backlog.css'
 
-const BACKLOG_TRANSFER = 'application/x-dreamforge-backlog'
+const BACKLOG_TRANSFER = 'application/x-gupkamentor-backlog'
 
 const ITEM_TYPES: BacklogItemType[] = ['story', 'task', 'bug', 'improvement']
 const PRIORITIES: BacklogPriority[] = ['low', 'medium', 'high', 'critical']
@@ -237,7 +237,7 @@ export const AgentBriefModalContent = forwardRef<HTMLButtonElement, AgentBriefMo
             <div className="backlog-modal-scroll">
               <section className="backlog-brief-cycle-box" aria-label="Порядок работы с внешним агентом">
                 <p className="backlog-brief-external-note">
-                  Внешний ИИ-агент запускается <strong>вне DreamForge</strong>: здесь вы копируете задание и фиксируете проверку результата.
+                  Внешний ИИ-агент запускается <strong>вне GupkaMentor</strong>: здесь вы копируете задание и фиксируете проверку результата.
                 </p>
                 <ol className="backlog-brief-cycle">
                   {AGENT_BRIEF_CYCLE_STEPS.map((label, index) => (

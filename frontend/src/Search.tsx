@@ -71,7 +71,7 @@ export function SearchResult({ hit }: { hit: Hit }) {
 
 function readSearchQueryFromWindow(): string {
   if (typeof window === 'undefined') return ''
-  const stateQuery = window.history?.state?.dreamforgeSearchQuery
+  const stateQuery = window.history?.state?.gupkamentorSearchQuery
   if (typeof stateQuery === 'string') return stateQuery
   return new URLSearchParams(window.location?.search ?? '').get('q') ?? ''
 }
@@ -117,7 +117,7 @@ export default function Search(props: HeaderAccountProps = {}) {
     setError('')
     const text = query.trim()
     window.history.replaceState(
-      { ...window.history.state, dreamforgeSearchQuery: text },
+      { ...window.history.state, gupkamentorSearchQuery: text },
       '',
       `/search?${new URLSearchParams({ q: text })}`,
     )

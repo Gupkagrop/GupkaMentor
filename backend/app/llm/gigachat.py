@@ -28,7 +28,7 @@ from app.llm.base import (
 
 __all__ = ["GigaChatProvider", "TokenManager"]
 
-logger = logging.getLogger("dreamforge.llm.gigachat")
+logger = logging.getLogger("gupkamentor.llm.gigachat")
 
 _MAX_RESPONSE_BYTES = 131_072
 _STREAM_CHUNK_SIZE = 8192

@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "^apply_patch$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npm --prefix frontend exec -- tsc -p frontend/tsconfig.json --noEmit",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "^apply_patch$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uvx ruff check backend",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

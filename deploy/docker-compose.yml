@@ -1,5 +1,5 @@
 networks:
-  dreamforge_net:
+  gupkamentor_net:
     driver: bridge
     ipam:
       config:
@@ -13,7 +13,7 @@ services:
       args:
         BUILD_SHA: ${BUILD_SHA:-dev}
     networks:
-      dreamforge_net:
+      gupkamentor_net:
         ipv4_address: 172.28.0.20
     expose:
       - "8000"
@@ -46,10 +46,10 @@ services:
       - OPENROUTER_BASE_URL=${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
       - OPENROUTER_MODEL=${OPENROUTER_MODEL:-openrouter/free}
       - OPENROUTER_SITE_URL=${OPENROUTER_SITE_URL:-}
-      - OPENROUTER_APP_TITLE=${OPENROUTER_APP_TITLE:-DreamForge}
+      - OPENROUTER_APP_TITLE=${OPENROUTER_APP_TITLE:-GupkaMentor}
       - OPENROUTER_MAX_CONCURRENCY=${OPENROUTER_MAX_CONCURRENCY:-4}
       - LLM_EXTRA_PROVIDERS_JSON=${LLM_EXTRA_PROVIDERS_JSON:-}
-      - DATABASE_URL=sqlite+aiosqlite:////data/dreamforge.sqlite
+      - DATABASE_URL=sqlite+aiosqlite:////data/gupkamentor.sqlite
       - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET (>=32 bytes)}
       - JWT_EXPIRE_HOURS=${JWT_EXPIRE_HOURS:-24}
       - RESEND_API_KEY=${RESEND_API_KEY:-}
@@ -108,10 +108,10 @@ services:
         VITE_OPERATOR_NAME: ${VITE_OPERATOR_NAME:-}
         VITE_OPERATOR_CONTACT: ${VITE_OPERATOR_CONTACT:-}
         VITE_SITE_URL: ${VITE_SITE_URL:-}
-        DREAMFORGE_DOMAIN: ${DREAMFORGE_DOMAIN:-}
+        GUPKAMENTOR_DOMAIN: ${GUPKAMENTOR_DOMAIN:-}
         VITE_ALLOWED_EMAIL_DOMAINS: ${REGISTRATION_ALLOWED_EMAIL_DOMAINS:-}
     networks:
-      dreamforge_net:
+      gupkamentor_net:
         ipv4_address: 172.28.0.10
     ports:
       - "${CADDY_BIND_HOST:-127.0.0.1}:80:80"
@@ -128,7 +128,7 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      - DREAMFORGE_DOMAIN=${DREAMFORGE_DOMAIN:-:80}
+      - GUPKAMENTOR_DOMAIN=${GUPKAMENTOR_DOMAIN:-:80}
     volumes:
       - caddy_data:/data
       - caddy_config:/config

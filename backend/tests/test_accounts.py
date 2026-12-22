@@ -28,8 +28,8 @@ async def _register(client: AsyncClient, email: str) -> tuple[str, dict[str, str
             "name": "Тест",
             "email": email,
             "password": _PASSWORD,
-            "terms_version": "pilot-2026-12",
-            "privacy_version": "pilot-2026-12",
+            "terms_version": "2026-12",
+            "privacy_version": "2026-12",
         },
     )
     assert result.status_code == 201
@@ -84,7 +84,7 @@ async def test_profile_changes_credentials_avatar_and_revokes_sessions(
         async with app.state.session_factory() as session:
             user = await session.get(User, user_id)
             assert user is not None and user.legal_accepted_at is not None
-            assert user.terms_version == user.privacy_version == "pilot-2026-12"
+            assert user.terms_version == user.privacy_version == "2026-12"
 
 
 async def test_moderation_measured_tokens_and_shared_project_survive_deletion(

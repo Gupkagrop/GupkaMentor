@@ -720,13 +720,13 @@ async def test_model_id_sanitization_tool_call_parsing_and_no_secret_logs() -> N
         transport=httpx.MockTransport(handler),
     )
     try:
-        dreamforge_logger = configure_logging(level=logging.DEBUG, log_format="json")
-        formatter = dreamforge_logger.handlers[0].formatter
+        gupkamentor_logger = configure_logging(level=logging.DEBUG, log_format="json")
+        formatter = gupkamentor_logger.handlers[0].formatter
         assert formatter is not None
         list_handler.setFormatter(formatter)
 
         watched_loggers = [
-            dreamforge_logger,
+            gupkamentor_logger,
             logging.getLogger("httpx"),
             logging.getLogger("httpcore"),
         ]
