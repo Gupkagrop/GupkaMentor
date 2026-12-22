@@ -1,3 +1,4 @@
+import { reconcileDrafts, type DraftKey } from '../draftMerge'
 import {
   useCallback,
   useEffect,
@@ -447,6 +448,9 @@ export function useWorkspaceSync(params: {
   const mountedRef = useRef(true)
   const enqueueRef = useRef(enqueue)
   enqueueRef.current = enqueue
+  const [conflict, setConflict] = useState<{keys:DraftKey[]; remote:WorkspaceState} | null>(null)
+  const [syncing,setSyncing] = useState(false)
+  const [offline,setOffline] = useState(false)
   const [workspaceError, setWorkspaceError] = useState('')
   const rawActiveDialog = activeDialogs[dialogScope] ?? null
   const persistedActiveDialog =
@@ -463,6 +467,18 @@ export function useWorkspaceSync(params: {
   const localBaseline = useRef(latest.current)
   const prevTrainerStyleRef = useRef(trainerStyle)
   const hasChanges = () => latest.current.fingerprint !== localBaseline.current.fingerprint
+  function resolveConflict(useRemote:boolean) {
+    if (!conflict) return
+    const baseline = {...localBaseline.current.state}
+    for (const key of conflict.keys) {
+      Object.assign(baseline,{[key]:conflict.remote[key]})
+      if (key==='trainer_draft') baseline.trainer_draft_mode = conflict.remote.trainer_draft_mode
+    }
+    localBaseline.current = {state:baseline,fingerprint:JSON.stringify(baseline)}
+    setConflict(null)
+    setWorkspaceError('')
+    if (!useRemote) void flushRef.current().catch(()=>undefined)
+  }
 
   function clearTimer() {
     if (workspaceTimerRef.current !== null) {
@@ -474,16 +490,24 @@ export function useWorkspaceSync(params: {
   function flush(): Promise<void> {
     clearTimer()
     if (inFlight.current) return inFlight.current
+    if (mountedRef.current && hasChanges()) setSyncing(true)
     const operation = enqueueRef.current('workspace', async () => {
       while (hasChanges()) {
         clearTimer()
         const local = latest.current
         const base = localBaseline.current.state
         const persist = ({ revision, state: remote }: Pick<WorkspaceOut, 'revision' | 'state'>) =>
-          saveWorkspace(projectId, {
-            expected_revision: revision,
-            state: mergeWorkspaceEdits(remote, base, local.state),
-          })
+          {
+            const {fields,conflicts} = reconcileDrafts(base,local.state,remote)
+            if (conflicts.length) {
+              if (mountedRef.current) setConflict({keys:conflicts,remote})
+              throw new Error('Конфликт черновиков')
+            }
+            return saveWorkspace(projectId, {
+              expected_revision: revision,
+              state: {...mergeWorkspaceEdits(remote, base, local.state),...fields},
+            })
+          }
         try {
           try {
             confirmed.current = await persist(confirmed.current)
@@ -507,6 +531,7 @@ export function useWorkspaceSync(params: {
         }
       }
     }).finally(() => {
+      if (mountedRef.current) setSyncing(false)
       inFlight.current = null
     })
     inFlight.current = operation
@@ -559,9 +584,13 @@ export function useWorkspaceSync(params: {
   flushRef.current = flush
   useEffect(() => {
     mountedRef.current = true
-    const retry = () => { void flushRef.current().catch(() => undefined) }
+    const lost = () => setOffline(true)
+    setOffline(!navigator.onLine)
+    window.addEventListener('offline',lost)
+    const retry = () => { setOffline(false); void flushRef.current().catch(() => undefined) }
     window.addEventListener('online', retry)
     return () => {
+      window.removeEventListener('offline',lost)
       window.removeEventListener('online', retry)
       flushPendingWorkspaceOnUnmount({
         hasChanges: hasChangesRef.current(),
@@ -574,5 +603,5 @@ export function useWorkspaceSync(params: {
       })
     }
   }, [])
-  return { workspaceError, flush, hasUnsaved: () => hasChanges() || inFlight.current !== null }
+  return { workspaceError, conflict, postpone:()=>setConflict(null), resolveConflict, offline, syncing:syncing || fingerprint!==localBaseline.current.fingerprint, flush, hasUnsaved: () => hasChanges() || inFlight.current !== null }
 }

@@ -1,3 +1,4 @@
+import { AnswerTools, RolePicker } from '../platform/AnswerTools'
 import {
   useCallback,
   useEffect,
@@ -675,6 +676,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
 
           {showSystemPrompt && (
             <div className="chat-system-prompt-panel">
+              <RolePicker pick={setSystemPromptInput}/>
               <label htmlFor="chat-system-prompt" className="chat-system-prompt-label">
                 Системная инструкция для этого чата (необязательно)
               </label>
@@ -756,7 +758,8 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
                   </div>
                 )}
                 {msg.role === 'assistant' ? (
-                  <ChatMarkdown content={msg.content} />
+                  <><ChatMarkdown content={msg.content} />
+                    <AnswerTools key={msg.id} source="chat" initial={msg.my_rating} id={msg.id} text={msg.content} projects={projects}/></>
                 ) : (
                   <p className="chat-user-text">{msg.content}</p>
                 )}

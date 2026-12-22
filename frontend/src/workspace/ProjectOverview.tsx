@@ -1,3 +1,4 @@
+import { ProjectPulse } from '../platform/ProjectActions'
 import { cloneElement, isValidElement, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { formatBacklogCycleTime } from '../api/backlog'
 import { MAX_PROJECT_MEMBERS, RECOMMENDED_TEAM_MIN } from '../api/members'
@@ -388,6 +389,7 @@ export function ProjectOverview({
           Участники
         </button>
       </section>
+      {project.role && <ProjectPulse project={project}/>}
       <section className="overview-route" aria-labelledby="overview-route-title">
         <h2 id="overview-route-title">Маршрут проекта</h2>
         {overview.phases.map(phase => {

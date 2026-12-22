@@ -97,6 +97,7 @@ export interface OnboardingOut {
 export type OnboardingPayload = Partial<OnboardingOut>
 
 export interface ProjectCreate {
+  template_id?: string
   title: string
   description?: string
 }
@@ -107,6 +108,12 @@ export interface ProjectUpdate {
 }
 
 export interface ProjectOut {
+  role?: 'owner' | 'member'
+  archived_at?: string | null
+  member_count?: number
+  pdlc_done?: number
+  pdlc_total?: number
+  needs_review_count?: number
   id: string
   title: string
   description: string
@@ -675,6 +682,8 @@ export interface SprintItemsReplaceRequest {
 }
 
 export interface SprintOut {
+  started_at?: string | null
+  completed_at?: string | null
   id: string
   project_id: string
   number: number
@@ -815,6 +824,7 @@ export interface AgentStepOut {
 }
 
 export interface DraftOut {
+  appliedVersion?: number|null
   applied_rationale?: string | null
   id: string
   status: DraftStatus | (string & {})
@@ -870,6 +880,7 @@ export interface UserMessageOut {
 }
 
 export interface AssistantMessageOut {
+  my_rating?: 'up'|'down'|null
   id: string
   turn_id: string
   reply_to_id: string

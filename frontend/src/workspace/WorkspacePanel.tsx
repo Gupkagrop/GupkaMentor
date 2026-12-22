@@ -3,6 +3,7 @@ import type { ArtifactModule, ProjectOverviewOut } from '../api/types'
 import { moduleKeyToToolId } from '../api/projects'
 import './workspaceTabFocus.css'
 import { Backlog } from './Backlog'
+import { lazy, Suspense } from 'react'
 import { Canvas } from './Canvas'
 import { ConflictBar } from './ConflictBar'
 import { ArtifactDecisionTrail } from './DecisionTrail'
@@ -20,6 +21,8 @@ import { TrainerPanel } from './TrainerPanel'
 import { useWorkspaceContext, type WorkspaceContextValue } from './WorkspaceContext'
 import { isTheoryTab, tabCount, tabLimit, theorySection, theoryTab, type Panel, type TheoryTab, type ToolId } from './panels'
 import { groups, pickerToolIds, tools } from './tools'
+
+const ProjectMap = lazy(() => import('./ProjectCanvas').then(module=>({default:module.ProjectMap})))
 
 type NonTheoryToolId = Exclude<ToolId, TheoryTab>
 type ToolRenderer = (ctx: WorkspaceContextValue, panel: Panel) => ReactNode
@@ -192,7 +195,7 @@ const WORKSPACE_TOOL_RENDERERS: Record<NonTheoryToolId, ToolRenderer> = {
   canvas: ({ state, actions }) => {
     const canvasModule = findOverviewModule(state.overview, 'canvas')
     return (
-      <>
+      <Suspense fallback={<p role="status">Загружаем карту…</p>}><ProjectMap>
         <ConflictBar controller={state.canvasEditor} />
         <Canvas
           value={state.canvasEditor.value}
@@ -214,7 +217,7 @@ const WORKSPACE_TOOL_RENDERERS: Record<NonTheoryToolId, ToolRenderer> = {
             />
           }
         />
-      </>
+      </ProjectMap></Suspense>
     )
   },
   stories: ({ state, actions }) => {

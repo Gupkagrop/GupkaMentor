@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { ProjectActions, ProjectTabs } from './platform/ProjectActions'
+import { useResource } from './platform/useResource'
 import { Favorite } from './platform/NavigationContext'
 import type { ProjectOut } from './api/types'
 import { routePath } from './router'
@@ -71,8 +74,13 @@ export function ProjectsListCard({
   onOpenDemo,
   onNavigate,
 }: ProjectsListCardProps) {
-  const sortedProjects = projects ? sortProjects(projects, sortBy) : []
-  const onboardingCount = projects ? projects.filter(item => !item.onboarding_completed).length : 0
+  const [archive,toggle] = useState(false)
+  const [changed,mark] = useState(false)
+  const extended = Boolean(projects && (!projects.length || projects[0].role))
+  const list = useResource<ProjectOut[]>(extended && (archive || changed) ? '/projects?scope='+(archive?'archived':'active') : null)
+  const visible = archive || changed ? list.data : projects
+  const sortedProjects = visible ? sortProjects(visible, sortBy) : []
+  const onboardingCount = visible ? visible.filter(item => !item.onboarding_completed).length : 0
 
   function handleLinkClick(path: string, event: React.MouseEvent<HTMLAnchorElement>) {
     if (!onNavigate || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
@@ -120,7 +128,8 @@ export function ProjectsListCard({
         </p>
       )}
       {demoError && <p className="field-error" role="alert">{demoError}</p>}
-      {loading ? (
+      {extended && <ProjectTabs archive={archive} toggle={toggle}/>}
+      {list.error ? <p role="alert">{list.error} <button onClick={list.reload}>Повторить</button></p> : loading || list.loading ? (
         <p role="status">Загрузка…</p>
       ) : error ? (
         <p className="field-error" role="alert">{error}</p>
@@ -152,9 +161,9 @@ export function ProjectsListCard({
               return (
                 <div key={item.id} className="gm-project-row">
                   <a
-                    href={path}
+                    href={archive ? undefined : path}
                     className={demo ? 'projects-item projects-item--demo' : 'projects-item'}
-                    onClick={event => handleLinkClick(path, event)}
+                    onClick={archive ? undefined : event => handleLinkClick(path, event)}
                   >
                     <span className="projects-item-copy">
                       <span className="projects-item-title-row">
@@ -165,6 +174,7 @@ export function ProjectsListCard({
                       </span>
                       {item.description.trim() && <small>{item.description}</small>}
                     </span>
+                    {item.role && <small className="ev-meta">{item.role==='owner'?'Владелец':'Участник'} · {item.member_count} чел. · {item.pdlc_done}/{item.pdlc_total} шагов{item.needs_review_count ? ' · Пересмотр '+item.needs_review_count : ''}</small>}
                     <span className="projects-item-status">
                       <span
                         className={
@@ -186,11 +196,13 @@ export function ProjectsListCard({
                       </span>
                     </span>
                   </a>
-                  <Favorite id={'project:' + item.id} label={item.title} />
+                  {!archive && <Favorite id={'project:' + item.id} label={item.title} />}
+                  {item.role && (!archive || item.role==='owner') && <ProjectActions project={item} refresh={()=>{mark(true);list.reload()}}/>}
                 </div>
               )
             })}
-            {!sortedProjects.length && (
+            {!sortedProjects.length && archive && <p>В архиве пока нет проектов.</p>}
+            {!sortedProjects.length && !archive && (
               <div className="projects-empty">
                 <p className="projects-empty-title">Проектов пока нет</p>
                 <p className="projects-empty-copy">

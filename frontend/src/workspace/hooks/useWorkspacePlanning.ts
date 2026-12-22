@@ -315,7 +315,7 @@ export function useWorkspacePlanning(params: {
           return result
         })
       } catch (error) {
-        if (error instanceof ApiError && error.code === 'BACKLOG_VERSION_CONFLICT') {
+        if (error instanceof ApiError && (error.code === 'BACKLOG_VERSION_CONFLICT' || [403,404,409].includes(error.status))) {
           try {
             await reloadBacklog()
           } catch {

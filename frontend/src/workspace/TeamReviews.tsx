@@ -1,3 +1,4 @@
+import { prefill } from './draftMerge'
 import { RussianDateInput } from './RussianDateInput'
 import { errorMessage } from '../api/client'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -727,6 +728,11 @@ export function TeamReviews({
 
             </div>
 
+            {sprints.some(s=>s.id===(currentReview.sprint_id ?? activeSprintId)) &&
+              <button type="button" className="ev-button" disabled={busy} onClick={()=>{
+                const sprint = sprints.find(s=>s.id===(currentReview.sprint_id ?? activeSprintId))
+                if (sprint) void updateCurrent(review=>prefill(review,sprint))
+              }}>Дополнить из спринта</button>}
             <label className="sprints-field">
               Краткий итог встречи
               <textarea

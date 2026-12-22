@@ -1,0 +1,36 @@
+.project-map { color:var(--gm-heading); padding:clamp(10px,2vw,26px); width:100%; min-width:0; overflow:auto; container-type:inline-size }
+.project-map :is(header,.map-controls,.map-info),.map-controls { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
+.project-map h1,.project-map h2 { font:600 21px/1.2 var(--gm-font-sans); letter-spacing:-.035em; margin:0 auto 0 0 }
+.project-map h2 { font-size:17px }
+.project-map header span,.project-map time,.project-map output { font:12px var(--gm-font-mono); color:var(--gm-body) }
+.project-map button,.map-back { border:1px solid var(--gm-edge); background:var(--gm-raised); color:var(--gm-heading); border-radius:10px; min-height:44px; padding:6px 12px; cursor:pointer; font:500 14px/1.35 var(--gm-font-sans) }
+.project-map button:hover,.map-back:hover { background:var(--gm-panel) }
+.project-map :focus-visible { outline:3px solid var(--gm-accent-blue); outline-offset:2px }
+.map-controls { margin:12px 0 8px; justify-content:flex-end }
+.map-controls button { display:grid;place-items:center; width:44px; padding:0 }
+.map-controls output { min-width:44px;text-align:center }
+.map-controls svg { width:17px }
+.map-board { height:clamp(320px,51dvh,580px); border:1px solid var(--gm-edge); border-radius:16px; background:radial-gradient(var(--gm-frame-edge) 1px, transparent 1.4px) 0 0/16px 16px,var(--gm-panel); overflow:hidden; touch-action:none; user-select:none; cursor:grab }
+.map-board:active,.map-node:active { cursor:grabbing }
+.project-map .map-node { position:absolute; width:202px; height:120px; display:grid; align-content:space-between; text-align:left; padding:13px; box-shadow:var(--gm-shadow-card); border-radius:15px; cursor:grab }
+.map-node small,.map-node span { font:13px var(--gm-font-mono); color:var(--gm-body) }
+.map-node strong { font-size:17px; line-height:1.16; letter-spacing:-.03em; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical }
+.map-node[data-status=done] small { color:var(--gm-ok-fg);background:var(--gm-ok-bg);border-radius:5px;width:fit-content;padding:2px 6px }
+.map-node[data-status=in_progress] small { color:var(--gm-accent-blue) }
+.map-node[aria-pressed=true] { border-color:var(--gm-accent-blue); outline:2px solid var(--gm-accent-blue) }
+.map-info { margin:22px 0 10px }
+.project-map ol { margin:10px 0; padding:0 }
+.project-map li { display:flex;gap:12px;align-items:center;min-height:48px; border-bottom:1px solid var(--gm-edge); font-size:14px;overflow-wrap:anywhere; padding:6px 0 }
+.project-map li button { text-align:left;border:0;background:transparent;color:var(--gm-accent-blue);padding:0 }
+.project-map li time { flex:none }
+@container (max-width:520px) {
+  .map-board { height:clamp(380px,58dvh,590px) }
+  .project-map li { display:grid; gap:4px }
+  .map-info h2 { width:100% }
+  .project-map header h1 { width:100%; margin-bottom:6px }
+  .map-controls { justify-content:center }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .map-node span { animation:map-change .8s ease-out }
+  @keyframes map-change { from { background:var(--gm-accent-soft); color:var(--gm-accent-blue) } }
+}

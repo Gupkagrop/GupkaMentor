@@ -333,6 +333,7 @@ function updateDraftInDialog(
   draftId: string,
   status: DraftOut['status'],
   rationale?: string | null,
+  appliedVersion?: number | null,
 ): Dialog {
   let changed = false
   const messages = dialog.messages.map(msg => {
@@ -340,7 +341,7 @@ function updateDraftInDialog(
     changed = true
     return {
       ...msg,
-      draft: { ...msg.draft, status },
+      draft: { ...msg.draft, status, appliedVersion },
       ...(rationale !== undefined ? { applied_rationale: rationale } : {}),
     }
   })
@@ -959,7 +960,7 @@ export function useWorkspaceTrainer(params: {
           if (!existing) return current
           return {
             ...current,
-            [dialogId]: updateDraftInDialog(existing, draftItem.id, 'applied', applied.rationale ?? null),
+            [dialogId]: updateDraftInDialog(existing, draftItem.id, 'applied', applied.rationale ?? null, applied.artifact_version),
           }
         })
 
@@ -1121,6 +1122,7 @@ export function useWorkspaceTrainer(params: {
     trainerDialog,
     draft,
     draftMode,
+    restoreDraft: (value:string, mode?:TrainerMode|null) => { setDraft(value); setDraftMode(mode ?? trainerMode) },
     setDraft: changeDraft,
     materialIds,
     setMaterialIds,

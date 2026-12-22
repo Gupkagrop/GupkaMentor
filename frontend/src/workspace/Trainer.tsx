@@ -1,3 +1,5 @@
+import { AnswerTools } from '../platform/AnswerTools'
+import { ProposalChanges } from './ProposalChanges'
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { MAX_IMPORT_FILE_BYTES, type MaterialImportOptions } from '../api/artifacts'
 import { BACKLOG_TYPE_LABELS } from '../api/backlog'
@@ -640,6 +642,7 @@ function ProposalCard({
         Куда применится: <strong>{destinationLabel}</strong>
       </p>
       <p className="trainer-proposal-summary">{draft.summary}</p>
+      <ProposalChanges draft={draft}/>
       {renderPatchSummary(draft, reviews)}
 
       {status === 'applied' && appliedRationale && (
@@ -999,7 +1002,8 @@ export function Trainer({
                 )}
 
                 {message.role === 'trainer' ? (
-                  renderTrainerMarkdown(message.text)
+                  <>{renderTrainerMarkdown(message.text)}
+                    <AnswerTools source="trainer" id={message.id} initial={message.my_rating} text={message.text}/></>
                 ) : (
                   <p className="trainer-message-text">{message.text}</p>
                 )}

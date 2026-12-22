@@ -335,6 +335,7 @@ export const projectApi = {
       method: 'POST',
       body: {
         title: payload.title.trim(),
+        ...(payload.template_id ? {template_id:payload.template_id} : {}),
         ...(payload.description !== undefined ? { description: payload.description } : {}),
       },
     })

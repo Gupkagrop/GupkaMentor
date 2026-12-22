@@ -34,6 +34,7 @@ export interface ChatExtractOut {
 }
 
 export interface ChatMessageOut {
+  my_rating?: 'up'|'down'|null
   id: string
   thread_id: string
   role: ChatMessageRole

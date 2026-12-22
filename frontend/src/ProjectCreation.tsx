@@ -1,3 +1,4 @@
+import { useResource } from './platform/useResource'
 import { useState, type FormEvent } from 'react'
 import routeIcon from '../project-route.svg'
 import workspaceIcon from '../project-workspace.svg'
@@ -45,6 +46,8 @@ export function ProjectCreation({
     name: '',
     description: '',
   })
+  const {data:templates} = useResource<{id:string;title:string;description:string}[]>('/projects/templates')
+  const [template,pick] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
@@ -63,7 +66,7 @@ export function ProjectCreation({
 
     setSaving(true)
     try {
-      onComplete(await projectApi.createProject({ title: project.name, description: project.description }))
+      onComplete(await projectApi.createProject({ title: project.name, description: project.description, template_id:template || undefined }))
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) onUnauthorized?.()
       else setNotice(errorMessage(error, 'Не удалось создать проект. Попробуйте ещё раз.'))
@@ -87,6 +90,13 @@ export function ProjectCreation({
             <h1 id="project-title">Создайте проект</h1>
             <p className="project-intro">Укажите название и при желании добавьте краткое описание проекта.</p>
             <form className="project-form" noValidate onSubmit={submit}>
+              {templates?.length ? <label className="ev-field">Начало работы
+                <select value={template} onChange={e=>pick(e.target.value)}>
+                  <option value="">С нуля</option>
+                  {templates.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}
+                </select>
+                {templates.find(t=>t.id===template)?.description}
+              </label> : null}
               <Field id="project-name" name="projectName" label="Название проекта" required maxLength={200}
                 placeholder="Введите название проекта" value={project.name} error={nameError}
                 onChange={event => {

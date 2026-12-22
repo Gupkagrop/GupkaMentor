@@ -1,3 +1,4 @@
+import { Modal } from '../platform/Actions'
 import {
   createContext,
   use,
@@ -1039,5 +1040,30 @@ export function WorkspaceProvider({
     ],
   )
 
-  return <WorkspaceContext value={value}>{children}</WorkspaceContext>
+  const conflict = layoutSync.conflict
+  function selectDraft(remote:boolean) {
+    if (!conflict) return
+    if (remote && conflict.keys.includes('trainer_draft')) trainer.restoreDraft(conflict.remote.trainer_draft ?? '',conflict.remote.trainer_draft_mode)
+    if (remote && conflict.keys.includes('material_draft')) {
+      const saved = conflict.remote.material_draft
+      setMaterialEditor({draft:saved?.draft ?? null,initial:saved?.initial ?? null,saving:false})
+    }
+    layoutSync.resolveConflict(remote)
+  }
+  return <WorkspaceContext value={value}>
+    {children}
+    {(layoutSync.offline || layoutSync.syncing || workspaceError) && !conflict &&
+      <div role="status" className="ev-saving">{layoutSync.offline ? 'Нет сети · изменения не подтверждены' : workspaceError ? 'Не сохранено' : 'Сохраняем…'}</div>}
+    {conflict && <Modal title="Черновик изменён на другом устройстве" close={()=>layoutSync.postpone()}>
+      {conflict.keys.map(key=> <section key={key}>
+        <h3>{key==='trainer_draft'?'Сообщение':'Материал'}</h3>
+        <strong>На этом устройстве</strong>
+        <pre>{(key==='trainer_draft'?trainer.draft:JSON.stringify(materialEditor.draft,null,2)) || 'Пусто'}</pre>
+        <strong>На сервере</strong>
+        <pre>{(key==='trainer_draft'?conflict.remote.trainer_draft:JSON.stringify(conflict.remote.material_draft?.draft,null,2)) || 'Пусто'}</pre>
+      </section>)}
+      <footer><button onClick={()=>selectDraft(true)}>Загрузить с сервера</button>
+        <button className="ev-main" onClick={()=>selectDraft(false)}>Сохранить мою версию</button></footer>
+    </Modal>}
+  </WorkspaceContext>
 }

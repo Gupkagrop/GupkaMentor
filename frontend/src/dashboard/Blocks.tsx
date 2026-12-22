@@ -67,6 +67,7 @@ function TaskRow({ task, retry }: { task: Assignment; retry: () => void }) {
     } catch (reason) {
       setError(problem(reason))
       setBusy(false)
+      if (reason instanceof ApiError && [403,404,409].includes(reason.status)) retry()
     }
   }
   const link = '/projects/' + task.project_id + '?tool=backlog&item=' + encodeURIComponent(task.id)

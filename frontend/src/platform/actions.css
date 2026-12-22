@@ -1,0 +1,34 @@
+.ev-diff summary { cursor:pointer; padding:12px 0; color:var(--gm-accent-blue) }
+.ev-answer { margin-block:6px; gap:4px }
+.ev-answer button { display:grid;place-items:center;background:transparent }
+.ev-diff pre,.ev-modal pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:24dvh; overflow:auto; background:var(--gm-panel); padding:12px }
+.ev-saving { position:fixed; z-index:12; left:50%; transform:translateX(-50%); top:6px; background:var(--gm-raised); color:var(--gm-body); border-radius:12px; box-shadow:var(--gm-shadow-card); padding:6px 12px; font-size:12px;pointer-events:none }
+.ev-modal { width:min(520px,96vw); max-height:90dvh; margin:auto; padding:24px; color:var(--gm-heading); background:var(--gm-raised); border:1px solid var(--gm-frame-edge); box-shadow:var(--gm-shadow-popover); border-radius:20px; overflow:auto }
+.ev-modal::backdrop { background:var(--gm-backdrop) }
+.ev-modal header,.ev-row,.ev-modal footer { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+.ev-modal header { margin-bottom:16px;flex-wrap:nowrap }
+.ev-modal h2,.ev-row h2 { font:550 20px/1.2 var(--gm-font-sans); letter-spacing:-.03em; overflow-wrap:anywhere; margin:0 auto 0 0 }
+.ev-modal p,.ev-row { font:14px/1.5 var(--gm-font-sans); color:var(--gm-body); overflow-wrap:anywhere }
+.ev-modal footer { margin-top:16px; justify-content:flex-end }
+.ev-modal :is(button,input:not([type=checkbox]),textarea,select),.ev-row :is(button,input,select,textarea),button.ev-button,.ev-field select { border:1px solid var(--gm-edge); border-radius:10px; padding:8px 12px; color:var(--gm-heading); background:var(--gm-raised); font:500 14px/1.35 var(--gm-font-sans); min-height:44px; min-width:44px; max-width:100% }
+.ev-modal :is(input:not([type=checkbox]),textarea,select),.ev-field select { width:100%;margin-block:5px 12px;background:var(--gm-panel);font-size:16px }
+.ev-modal label,.ev-field { display:block; font-size:14px; color:var(--gm-heading); line-height:1.55 }
+.ev-modal button,.ev-row button,button.ev-button { cursor:pointer }
+:is(.ev-modal,.ev-row) button:enabled:hover,button.ev-button:enabled:hover { background:var(--gm-subsurface-hover) }
+:is(.ev-modal,.ev-row) button[aria-pressed=true] { color:var(--gm-accent-blue); background:var(--gm-accent-soft); border-color:var(--gm-accent-border) }
+:is(.ev-modal,.ev-row) button.ev-main:enabled { color:var(--gm-key-dark-fg);background:var(--gm-key-dark-bg);box-shadow:var(--gm-key-dark-shadow) }
+:is(.ev-modal,.ev-row) button.ev-danger { color:var(--gm-danger-fg);background:var(--gm-danger-bg) }
+:is(.ev-modal,.ev-row) button:disabled { opacity:.55;cursor:default }
+:is(.ev-modal,.ev-row) :focus-visible,button.ev-button:focus-visible { outline:2px solid var(--gm-accent-blue);outline-offset:1px }
+.ev-summary { margin:16px 0; padding-block:14px; border-block:1px solid var(--gm-edge); gap:12px 20px }
+.ev-summary small { color:var(--gm-body);font-size:13px }
+.ev-weeks { margin-left:auto;display:flex;align-items:end;gap:4px;height:40px }
+.ev-weeks span { width:11px;border-radius:4px;background:var(--gm-accent-blue) }
+.ev-meta { color:var(--gm-body);font-size:13px;overflow-wrap:anywhere }
+@media(max-width:600px) {
+  .ev-modal { width:100%; max-width:100%; margin:auto auto 0; padding:16px 16px calc(18px + env(safe-area-inset-bottom)); border-radius:18px 18px 0 0 }
+  .gm-frame .gm-project-row { display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:0 }
+  .gm-project-row .projects-item { grid-row:1/3 }
+  .gm-project-row .gm-pin { align-self:end }
+  .gm-project-row .ev-button { align-self:start }
+}

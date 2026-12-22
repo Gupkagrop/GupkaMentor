@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { MapState } from '../workspace/projectMap'
 import { Star } from 'lucide-react'
 import { accountApi, type Profile } from '../api/account'
 import { chatApi, type ChatThreadOut } from '../api/chat'
@@ -100,6 +101,7 @@ function useCatalog(profile: Profile, route: Route, includeChats: boolean, enabl
 
 function useController(profile: Profile, route: Route) {
   const prefs = useSettings(profile.id)
+  const maps = useRef(new Map<string, MapState>())
   const [view, setView] = useState<'commands' | 'settings' | null>(null)
   const open = useCallback(() => setView('commands'), [])
   const guard = useRef<Navigate | null>(null)
@@ -132,7 +134,7 @@ function useController(profile: Profile, route: Route) {
     if (guard.current) guard.current(path)
     else navigate(path)
   }
-  return { ...prefs, rows, sections, choices, quick, favorites, view, setView, open, go, guard, refresh, failed, route }
+  return { ...prefs, maps, rows, sections, choices, quick, favorites, view, setView, open, go, guard, refresh, failed, route }
 }
 
 export type NavigationState = ReturnType<typeof useController>
