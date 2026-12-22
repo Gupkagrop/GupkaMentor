@@ -170,6 +170,7 @@ class Project(Base):
     onboarding_completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     backlog_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     next_material_no: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         UTCDateTime(), default=utc_now, onupdate=utc_now, nullable=False
@@ -193,6 +194,7 @@ class ProjectMember(Base):
     )
     role: Mapped[str] = mapped_column(String(32), default="member", nullable=False)
     joined_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
+    last_opened_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 class ProjectWorkspace(Base):

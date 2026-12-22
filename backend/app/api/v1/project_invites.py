@@ -12,7 +12,12 @@ from app.api.deps import RateLimiterDep, SessionFactoryDep, SettingsDep
 from app.core.errors import COMMON_ERROR_RESPONSES, AppError
 from app.core.security import CurrentUserDep, check_account_ban
 from app.schemas.project import ProjectOut
-from app.services.membership import join_project, require_project_owner
+from app.services.membership import (
+    ensure_project_not_archived,
+    join_project,
+    require_active_project_owner,
+    require_project_owner,
+)
 from app.services.project import to_project_out
 from app.storage.database import begin_immediate
 from app.storage.models import Project, ProjectInvite, User, utc_now
@@ -61,7 +66,7 @@ async def create_project_invite(
     token = secrets.token_urlsafe(32)
     expires = utc_now() + timedelta(days=7)
     async with begin_immediate(factory) as session:
-        await require_project_owner(session, project_id, user.id)
+        await require_active_project_owner(session, project_id, user.id)
         invite = await session.get(ProjectInvite, project_id)
         if invite is None:
             invite = ProjectInvite(project_id=project_id)
@@ -77,7 +82,7 @@ async def revoke_project_invite(
     project_id: str, user: CurrentUserDep, factory: SessionFactoryDep
 ) -> Response:
     async with begin_immediate(factory) as session:
-        await require_project_owner(session, project_id, user.id)
+        await require_active_project_owner(session, project_id, user.id)
         invite = await session.get(ProjectInvite, project_id)
         if invite:
             await session.delete(invite)
@@ -109,5 +114,6 @@ async def accept_project_invite(
         if refreshed is None or refreshed.auth_version != user.auth_version:
             raise AppError("AUTH_TOKEN_EXPIRED", "Сессия завершена. Войдите повторно.", 401)
         check_account_ban(refreshed)
+        ensure_project_not_archived(project)
         await join_project(session, project.id, refreshed)
         return to_project_out(project)

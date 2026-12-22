@@ -25,7 +25,11 @@ from app.schemas.sprint import (
     TeamAvailability,
     compute_sprint_capacity,
 )
-from app.services.membership import collect_new_member_references, get_accessible_project
+from app.services.membership import (
+    collect_new_member_references,
+    get_accessible_project,
+    require_active_project,
+)
 from app.storage.database import begin_immediate, begin_read_snapshot
 from app.storage.models import BacklogItem, ProjectMember, Sprint, SprintItem, utc_now
 
@@ -310,7 +314,7 @@ async def create_sprint(
 ) -> SprintDetailOut:
     """Создаёт черновик спринта с атомарным номером, проверкой квоты и состава задач."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        await require_active_project(session, project_id, user_id)
         if settings is not None:
             current_count = int(
                 (
@@ -388,7 +392,7 @@ async def update_sprint(
 ) -> SprintDetailOut:
     """Обновляет параметры спринта с проверкой версии и post-merge инвариантов."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        await require_active_project(session, project_id, user_id)
         sprint = await _load_project_sprint(session, project_id, sprint_id)
 
         if sprint.status == "completed":
@@ -515,7 +519,7 @@ async def replace_sprint_items(
 ) -> SprintDetailOut:
     """Атомарно заменяет состав задач спринта с проверкой версии и перегруза для active."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        await require_active_project(session, project_id, user_id)
         sprint = await _load_project_sprint(session, project_id, sprint_id)
 
         if sprint.status == "completed":
@@ -580,7 +584,7 @@ async def start_sprint(
 ) -> SprintDetailOut:
     """Переводит спринт из draft в active, проверяя версию, отсутствие другого active и перегруз."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        await require_active_project(session, project_id, user_id)
         sprint = await _load_project_sprint(session, project_id, sprint_id)
 
         if expected_version is not None and sprint.version != expected_version:
@@ -657,7 +661,7 @@ async def complete_sprint(
 ) -> SprintDetailOut:
     """Переводит активный спринт в завершённый (completed, строго read-only)."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        await require_active_project(session, project_id, user_id)
         sprint = await _load_project_sprint(session, project_id, sprint_id)
 
         if expected_version is not None and sprint.version != expected_version:

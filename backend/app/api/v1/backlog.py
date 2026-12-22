@@ -18,17 +18,43 @@ from app.schemas.backlog import (
     BacklogPriority,
     BacklogReorderRequest,
     BacklogStatus,
+    UserTasksResponse,
 )
 from app.services.backlog import (
     build_agent_brief,
     create_backlog_item,
     delete_backlog_item,
     list_backlog_items,
+    list_user_tasks,
     reorder_backlog_items,
     update_backlog_item,
 )
 
 router = APIRouter(prefix="/api/v1", tags=["backlog"], responses=COMMON_ERROR_RESPONSES)
+
+
+@router.get("/users/me/tasks")
+async def get_my_tasks(
+    current_user: CurrentUserDep,
+    session: DbSessionDep,
+    project_id: Annotated[str | None, Query(max_length=64)] = None,
+    status_filter: Annotated[BacklogStatus | None, Query(alias="status")] = None,
+    priority: Annotated[BacklogPriority | None, Query()] = None,
+    sprint_id: Annotated[str | None, Query(max_length=64)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> UserTasksResponse:
+    """Возвращает назначенные пользователю задачи по всем активным проектам без дублей."""
+    return await list_user_tasks(
+        session=session,
+        user_id=current_user.id,
+        project_id=project_id,
+        status=status_filter,
+        priority=priority,
+        sprint_id=sprint_id,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get("/projects/{project_id}/backlog")

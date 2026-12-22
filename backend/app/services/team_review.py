@@ -14,7 +14,11 @@ from app.schemas.team_review import (
     TeamReviewOut,
     TeamReviewUpdate,
 )
-from app.services.membership import collect_new_member_references, get_accessible_project
+from app.services.membership import (
+    collect_new_member_references,
+    get_accessible_project,
+    require_active_project,
+)
 from app.storage.database import begin_immediate
 from app.storage.models import ProjectMember, Sprint, TeamReview, utc_now
 
@@ -168,7 +172,7 @@ async def create_team_review(
 ) -> TeamReviewOut:
     """Создаёт запись встречи команды с проверкой квоты, спринта и участников проекта."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        await require_active_project(session, project_id, user_id)
         if settings is not None:
             current_count = int(
                 (
@@ -222,7 +226,7 @@ async def update_team_review(
 ) -> TeamReviewOut:
     """Частично обновляет запись встречи с оптимистичной блокировкой по версии."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        await require_active_project(session, project_id, user_id)
         review = await session.scalar(
             select(TeamReview).where(
                 TeamReview.id == review_id,

@@ -24,7 +24,7 @@ from app.schemas.dialog import (
     TurnOut,
     UserMessageOut,
 )
-from app.services.membership import get_accessible_project
+from app.services.membership import get_accessible_project, require_active_project
 from app.storage.database import begin_immediate as begin_immediate
 from app.storage.database import begin_read_snapshot
 from app.storage.models import AgentRun, AiDraft, Dialog, Message, User, utc_now
@@ -191,7 +191,7 @@ async def create_dialog(
 ) -> DialogOut:
     """Создаёт новый диалог в проекте (общий или привязанный к модулю)."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        await require_active_project(session, project_id, user_id)
         await enforce_dialog_quota(session, project_id, settings)
         resolved_title = (
             payload.title.strip()
@@ -231,7 +231,7 @@ async def get_or_create_module_dialog(
             return to_dialog_out(existing)
 
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        await require_active_project(session, project_id, user_id)
         dialog = await session.scalar(stmt)
         if dialog is None:
             await enforce_dialog_quota(session, project_id, settings)

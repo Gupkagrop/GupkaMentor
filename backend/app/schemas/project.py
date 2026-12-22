@@ -9,8 +9,12 @@ from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_validat
 
 OverviewModuleStatus = Literal["not_started", "in_progress", "done"]
 ProjectStatus = Literal["not_started", "in_progress", "completed"]
+ProjectScope = Literal["active", "archived", "all"]
+ProjectRole = Literal["owner", "member"]
+ResumeTargetSource = Literal["last_opened", "recent_fallback"]
 RecapActionKind = Literal["backlog", "retro_improvement"]
 RecapTargetTool = Literal["backlog", "team_reviews"]
+HubActionKind = Literal["backlog", "retro_improvement", "needs_review"]
 
 ARTIFACT_REVIEW_CHAIN: Final[tuple[str, ...]] = (
     "ikr",
@@ -163,12 +167,22 @@ class ProjectCreate(BaseModel):
 
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=500)
+    template_id: str | None = Field(default=None, max_length=64)
 
     @field_validator("title", mode="before")
     @classmethod
     def strip_title(cls, value: object) -> object:
         """Удаляет крайние пробелы у названия до проверки непустоты."""
         return value.strip() if isinstance(value, str) else value
+
+    @field_validator("template_id", mode="before")
+    @classmethod
+    def normalize_template_id(cls, value: object) -> object:
+        """Нормализует пустую строку template_id в None."""
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return cleaned or None
+        return value
 
 
 def _drop_default(schema: dict[str, Any]) -> None:
@@ -224,8 +238,114 @@ class ProjectOut(BaseModel):
     onboarding_completed: bool
     onboarding: OnboardingOut
     backlog_version: int
+    role: ProjectRole = "owner"
+    member_count: int = Field(default=1, ge=1)
+    pdlc_done: int = Field(default=0, ge=0)
+    pdlc_total: int = Field(default=7, ge=1)
+    needs_review_count: int = Field(default=0, ge=0)
+    archived_at: datetime | None = None
+    last_opened_at: datetime | None = None
+    last_activity_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class ProjectTemplateOut(BaseModel):
+    """Описание стартового шаблона проекта для быстрого запуска."""
+
+    id: str
+    title: str
+    description: str
+    onboarding: OnboardingOut
+    starter_artifacts_count: int = Field(default=1, ge=0)
+    starter_backlog_count: int = Field(default=0, ge=0)
+
+
+class ProjectOpenOut(BaseModel):
+    """Подтверждение явной отметки открытия проекта текущим участником."""
+
+    project_id: str
+    last_opened_at: datetime
+
+
+class ProjectDuplicateRequest(BaseModel):
+    """Необязательные параметры дублирования проекта как активной копии."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def strip_title(cls, value: object) -> object:
+        """Удаляет крайние пробелы у переданного названия копии."""
+        return value.strip() if isinstance(value, str) else value
+
+
+class ProjectDeleteRequest(BaseModel):
+    """Подтверждение безвозвратного удаления проекта точным совпадением названия."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    confirm_title: str = Field(min_length=1, max_length=200)
+
+
+class HubResumeTargetOut(BaseModel):
+    """Персональная точка возврата «Продолжить работу» в рабочем центре."""
+
+    project_id: str
+    project_title: str
+    source: ResumeTargetSource
+    last_opened_at: datetime | None = None
+    active_tab_kind: str | None = None
+    active_module_key: str | None = None
+    active_tab_id: str | None = None
+    active_dialog_id: str | None = None
+
+
+class HubActivityWeekOut(BaseModel):
+    """Количество событий по активным проектам пользователя за одну неделю UTC."""
+
+    week_start: str
+    events_count: int = Field(ge=0)
+
+
+class HubActionItemOut(BaseModel):
+    """Приоритизированное действие пользователя в сводке рабочего центра."""
+
+    kind: HubActionKind
+    id: str
+    project_id: str
+    project_title: str
+    title: str
+    target_tool: str
+    status: str
+    priority: str | None = None
+    module_key: str | None = None
+    review_id: str | None = None
+
+
+class ProjectsHubOut(BaseModel):
+    """Агрегированная сводка рабочего центра /dashboard."""
+
+    projects: list[ProjectOut] = Field(default_factory=list)
+    resume_target: HubResumeTargetOut | None = None
+    activity_weeks: list[HubActivityWeekOut] = Field(default_factory=list)
+    action_items: list[HubActionItemOut] = Field(default_factory=list)
+
+
+class ProjectPulseOut(BaseModel):
+    """Компактный пульс качества и готовности проекта без LLM."""
+
+    project_id: str
+    evidence_backed_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
+    cited_versions_count: int = Field(default=0, ge=0)
+    total_versions_count: int = Field(default=0, ge=0)
+    open_retro_commitments: int = Field(default=0, ge=0)
+    needs_review_modules: list[str] = Field(default_factory=list)
+    agent_ready_tasks_count: int = Field(default=0, ge=0)
+    total_open_tasks_count: int = Field(default=0, ge=0)
+    is_solo: bool = True
 
 
 class OverviewModuleOut(BaseModel):

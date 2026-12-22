@@ -56,7 +56,11 @@ from app.services.dialog import (
     to_assistant_message_out,
     to_user_message_out,
 )
-from app.services.membership import get_accessible_project, is_project_member
+from app.services.membership import (
+    ensure_project_not_archived,
+    is_project_member,
+    require_active_project,
+)
 from app.storage.database import begin_immediate, reap_stale_runs
 from app.storage.models import (
     AgentRun,
@@ -1131,6 +1135,9 @@ async def _execute_turn(
         async with asyncio.timeout_at(deadline), session_factory() as session:
             if first_message_spec is None:
                 await get_accessible_dialog(session, project_id, dialog_id, owner_id)
+                proj_row = await session.get(Project, project_id)
+                if proj_row is not None:
+                    ensure_project_not_archived(proj_row)
                 lookup = await _inspect_client_turn(
                     session,
                     dialog_id=dialog_id,
@@ -1147,7 +1154,7 @@ async def _execute_turn(
                 if lookup.status == "completed" and lookup.response is not None:
                     return lookup.response
             else:
-                await get_accessible_project(session, project_id, owner_id)
+                await require_active_project(session, project_id, owner_id)
                 existing_dlg = await session.scalar(select(Dialog).where(Dialog.id == dialog_id))
                 if existing_dlg is not None:
                     if existing_dlg.project_id != project_id:
@@ -1330,7 +1337,7 @@ async def _execute_locked_turn(
             ) as session,
         ):
             await reap_stale_runs(session, settings.stale_run_seconds)
-            project, _member = await get_accessible_project(session, project_id, owner_id)
+            project, _member = await require_active_project(session, project_id, owner_id)
             author_row = await session.get(User, owner_id)
             if author_row is not None:
                 check_account_ban(author_row)

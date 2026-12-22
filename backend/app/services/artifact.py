@@ -17,7 +17,11 @@ from app.schemas.artifact import (
     validate_artifact_data,
 )
 from app.schemas.project import ArtifactSnapshot, compute_needs_review_map
-from app.services.membership import get_accessible_project
+from app.services.membership import (
+    ensure_project_not_archived,
+    get_accessible_project,
+    require_active_project,
+)
 from app.storage.database import begin_immediate
 from app.storage.models import AiDraft, Artifact, ArtifactVersion, Message, User, utc_now
 
@@ -133,7 +137,7 @@ async def put_artifact(
 ) -> ArtifactOut:
     """Атомарно сохраняет артефакт при совпадении expected_version и пишет снимок версии."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, owner_id)
+        await require_active_project(session, project_id, owner_id)
         stmt = select(Artifact).where(
             Artifact.project_id == project_id,
             Artifact.module_type == module,
@@ -269,9 +273,17 @@ async def list_versions(
 
 
 async def _load_version(
-    session: AsyncSession, project_id: str, user_id: str, module: ArtifactModule, version: int
+    session: AsyncSession,
+    project_id: str,
+    user_id: str,
+    module: ArtifactModule,
+    version: int,
+    *,
+    for_write: bool = False,
 ) -> tuple[Artifact, ArtifactVersion, ArtifactVersionInfo]:
-    await get_accessible_project(session, project_id, user_id)
+    project, _member = await get_accessible_project(session, project_id, user_id)
+    if for_write:
+        ensure_project_not_archived(project)
     found = (
         await session.execute(
             select(
@@ -324,7 +336,9 @@ async def restore_version(
     expected_version: int,
 ) -> ArtifactOut:
     async with begin_immediate(factory) as session:
-        artifact, snapshot, _ = await _load_version(session, project_id, user_id, module, version)
+        artifact, snapshot, _ = await _load_version(
+            session, project_id, user_id, module, version, for_write=True
+        )
         if expected_version != artifact.current_version:
             raise AppError(
                 "ARTIFACT_VERSION_CONFLICT",

@@ -42,7 +42,7 @@ from app.services.backlog import (
     ensure_sprint_constraints_for_backlog_updates,
     initial_backlog_timestamps,
 )
-from app.services.membership import get_accessible_project
+from app.services.membership import ensure_project_not_archived, get_accessible_project
 from app.services.team_review import to_team_review_out
 from app.storage.database import begin_immediate
 from app.storage.models import (
@@ -1073,6 +1073,7 @@ async def apply_draft(
     clean_rationale = _normalize_rationale(rationale)
     async with locks.apply_draft_lock, begin_immediate(session_factory) as session:
         project, draft = await _get_accessible_draft(session, project_id, draft_id, owner_id)
+        ensure_project_not_archived(project)
 
         if draft.status == "applied" and draft.applied_ref_json is not None:
             return DraftApplyResponse.model_validate(draft.applied_ref_json)
@@ -1165,7 +1166,8 @@ async def dismiss_draft(
 ) -> DraftDismissResponse:
     """Отклоняет ожидающий черновик ИИ-тренера (идемпотентно для уже отклонённого)."""
     async with begin_immediate(session_factory) as session:
-        _project, draft = await _get_accessible_draft(session, project_id, draft_id, owner_id)
+        project, draft = await _get_accessible_draft(session, project_id, draft_id, owner_id)
+        ensure_project_not_archived(project)
 
         if draft.status == "dismissed":
             return DraftDismissResponse(draft_status="dismissed", id=draft.id)

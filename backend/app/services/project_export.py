@@ -34,10 +34,11 @@ __all__ = [
     "build_project_json_payload",
     "build_project_zip_bytes",
     "load_project_export_bundle",
+    "render_project_agent_spec",
     "render_project_markdown",
 ]
 
-ExportFormat = Literal["markdown", "json", "zip"]
+ExportFormat = Literal["markdown", "json", "zip", "agent_spec"]
 
 _ARTIFACT_ORDER = ("ikr", "research_plan", "research_analysis", "smarter", "canvas", "story_map")
 _ARTIFACT_LABELS: dict[str, str] = {
@@ -176,9 +177,11 @@ def _render_material_markdown(material: Material) -> str:
 
 def build_export_filename(project: Project, export_format: ExportFormat) -> str:
     """Формирует безопасное ASCII-имя файла для заголовка Content-Disposition."""
-    ext = {"markdown": "md", "json": "json", "zip": "zip"}[export_format]
     ascii_title = _ASCII_SLUG_RE.sub("-", project.title.lower()).strip("-")[:40]
     slug = ascii_title or f"project-{project.id[:8]}"
+    if export_format == "agent_spec":
+        return f"{slug}-agent-spec.md"
+    ext = {"markdown": "md", "json": "json", "zip": "zip"}[export_format]
     return f"gupkamentor-{slug}.{ext}"
 
 
@@ -438,6 +441,80 @@ def render_project_markdown(bundle: ProjectExportBundle) -> str:
             body = _render_value_markdown(review.data_json)
             if body:
                 parts.append(body)
+            parts.append("")
+
+    return "\n".join(parts).strip() + "\n"
+
+
+def render_project_agent_spec(bundle: ProjectExportBundle) -> str:
+    """Рендерит компактную спецификацию проекта SPEC.md для передачи ИИ-агенту."""
+    parts: list[str] = [
+        f"# Agent Spec — {_escape_md_text(bundle.project.title)}",
+        "",
+        f"> Сформировано из GupkaMentor ({bundle.exported_at.date().isoformat()}). "
+        "Персональные данные замаскированы.",
+        "",
+        "## Контекст проекта",
+        "",
+    ]
+    if bundle.project.description.strip():
+        parts.extend([_escape_md_text(bundle.project.description.strip()), ""])
+
+    onboarding = (
+        bundle.project.onboarding_json if isinstance(bundle.project.onboarding_json, dict) else {}
+    )
+    onboarding_labels = (
+        ("idea_summary", "Идея"),
+        ("team_info", "Команда"),
+        ("experience_level", "Опыт"),
+    )
+    for key, label in onboarding_labels:
+        raw_val = str(onboarding.get(key) or "").strip()
+        if raw_val:
+            parts.append(f"- **{label}:** {_escape_md_text(raw_val)}")
+    parts.append("")
+
+    allowed_memory_kinds = {"decision", "constraint", "fact", "preference"}
+    memory_lines = [
+        mem for mem in bundle.memory_entries if mem.kind in allowed_memory_kinds and mem.content
+    ]
+    if memory_lines:
+        parts.extend(["## Принятые решения и ограничения", ""])
+        for mem in memory_lines:
+            label = _MEMORY_LABELS.get(mem.kind, mem.kind)
+            parts.append(f"- **{label}:** {_escape_md_text(mem.content.strip())}")
+        parts.append("")
+
+    spec_artifact_order = ("ikr", "smarter", "canvas", "story_map")
+    artifacts_by_module = {a.module_type: a for a in bundle.artifacts}
+    for module_name in spec_artifact_order:
+        artifact = artifacts_by_module.get(module_name)
+        if artifact is not None:
+            parts.extend([_render_artifact_markdown(artifact), ""])
+
+    parts.extend(["## Задачи и критерии приёмки", ""])
+    if not bundle.backlog_items:
+        parts.append("_Бэклог пока пуст._")
+    else:
+        for item in bundle.backlog_items:
+            parts.append(
+                f"### {_escape_md_text(item.title)} "
+                f"(`{item.item_type}` · `{item.priority}` · `{item.status}` · `{item.executor}`)"
+            )
+            if item.epic.strip():
+                parts.append(f"- **Эпик:** {_escape_md_text(item.epic.strip())}")
+            if item.executor_reason.strip():
+                parts.append(f"- **Контекст исполнителя:** {_escape_md_text(item.executor_reason)}")
+            criteria = [
+                str(c).strip() for c in (item.acceptance_criteria_json or []) if str(c).strip()
+            ]
+            if criteria:
+                parts.append("- **Критерии приёмки:**")
+                for criterion in criteria:
+                    parts.append(f"  - {_escape_md_text(criterion)}")
+            safe_url = _safe_http_url(item.result_url)
+            if safe_url:
+                parts.append(f"- **Ссылка на результат:** [{safe_url}]({safe_url})")
             parts.append("")
 
     return "\n".join(parts).strip() + "\n"

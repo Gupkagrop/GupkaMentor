@@ -12,7 +12,7 @@ from app.schemas.workspace import (
     WorkspacePutRequest,
     WorkspaceState,
 )
-from app.services.membership import get_accessible_project
+from app.services.membership import get_accessible_project, require_active_project
 from app.storage.database import begin_immediate
 from app.storage.models import Dialog, ProjectWorkspace, UserPreference, utc_now
 
@@ -55,7 +55,7 @@ async def put_workspace(
 ) -> WorkspaceOut:
     """Атомарно сохраняет workspace с проверкой expected_revision и монотонным trainer_seen."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        _project, member = await require_active_project(session, project_id, user_id)
 
         if payload.state.active_dialog_id is not None:
             dialog_exists = await session.scalar(
@@ -123,6 +123,7 @@ async def put_workspace(
             row.revision = new_revision
             row.state_json = state_dump
             row.updated_at = now
+        member.last_opened_at = now
         await session.flush()
 
         return WorkspaceOut(

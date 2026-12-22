@@ -32,6 +32,8 @@ _EXPECTED_ENDPOINTS: set[tuple[str, str]] = {
     ("DELETE", "/api/v1/admin/users/{user_id}"),
     ("GET", "/api/v1/projects"),
     ("POST", "/api/v1/projects"),
+    ("GET", "/api/v1/projects/templates"),
+    ("GET", "/api/v1/projects/hub"),
     ("POST", "/api/v1/projects/demo"),
     ("POST", "/api/v1/projects/{project_id}/invite"),
     ("DELETE", "/api/v1/projects/{project_id}/invite"),
@@ -39,9 +41,16 @@ _EXPECTED_ENDPOINTS: set[tuple[str, str]] = {
     ("POST", "/api/v1/project-invites/join"),
     ("GET", "/api/v1/projects/{project_id}"),
     ("PATCH", "/api/v1/projects/{project_id}"),
+    ("DELETE", "/api/v1/projects/{project_id}"),
+    ("POST", "/api/v1/projects/{project_id}/open"),
+    ("POST", "/api/v1/projects/{project_id}/archive"),
+    ("POST", "/api/v1/projects/{project_id}/unarchive"),
+    ("POST", "/api/v1/projects/{project_id}/duplicate"),
     ("PUT", "/api/v1/projects/{project_id}/onboarding"),
     ("GET", "/api/v1/projects/{project_id}/overview"),
     ("GET", "/api/v1/projects/{project_id}/recap"),
+    ("GET", "/api/v1/projects/{project_id}/pulse"),
+    ("GET", "/api/v1/users/me/tasks"),
     ("GET", "/api/v1/projects/{project_id}/backlog"),
     ("POST", "/api/v1/projects/{project_id}/backlog"),
     ("POST", "/api/v1/projects/{project_id}/backlog/reorder"),
@@ -231,5 +240,5 @@ def test_openapi_matches_committed_snapshot(app: FastAPI) -> None:
         for method in methods
         if method.lower() in {"get", "post", "put", "patch", "delete"}
     }
-    assert len(actual_endpoints) == 92
+    assert len(actual_endpoints) == 101
     assert actual_endpoints == _EXPECTED_ENDPOINTS
