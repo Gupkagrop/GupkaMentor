@@ -1,6 +1,6 @@
 ---
 name: GupkaMentor
-description: "AI-native PDLC-тренер и рабочее пространство для продуктовых команд — система визуального оформления Figma 0:1 / 320:3"
+description: "AI-native PDLC-тренер и рабочее пространство для продуктовых команд — визуальная система и CSS-токены"
 colors:
   sidebar-ink: "#1b1c21"
   canvas-bg: "#f3f4f8"
@@ -98,20 +98,20 @@ components:
 # Design System: GupkaMentor
 
 > [!NOTE]
-> **Назначение файла:** Канон визуальной системы GupkaMentor по макетам Figma `0:1` / `320:3` (строго Refinement — без редизайна, тёмной темы и внешних CDN). CSS-токены: [styles.css](frontend/src/styles.css), [accountMenu.css](frontend/src/accountMenu.css), [workspace.css](frontend/src/workspace/workspace.css).
+> **Назначение файла:** Техническое описание визуальной системы GupkaMentor и CSS-токенов (светлая тема, без внешних CDN): [styles.css](frontend/src/styles.css), [accountMenu.css](frontend/src/accountMenu.css), [workspace.css](frontend/src/workspace/workspace.css).
 
 ## Overview
 
 **Creative North Star: «Спокойный академический верстак»** — светлая рабочая поверхность (`#f3f4f8` / `#ffffff`) с контрастной графитовой навигацией (`#1b1c21`) и единственным индиго-акцентом (`#4f46e5`).
 
-- **Operate:** авторизация, приглашения, проекты, онбординг, поиск, уведомления, админка и рабочее пространство `320:3`. Высота контролов `44px`, чёткие состояния фокуса/ошибки/загрузки.
+- **Operate:** авторизация, приглашения, проекты, онбординг, поиск, уведомления, админка и рабочее пространство. Высота контролов `44px`, чёткие состояния фокуса/ошибки/загрузки.
 - **Read:** FAQ (`/faq`), правовые документы (`/terms`, `/privacy`, `/consent`, `/cookies`), экспорт (`/projects/:id/export`) и теория (`65–68ch`, `text-wrap: pretty`, чистая печатная версия).
 - **Инварианты РФ:** `0` внешних CDN (локальный `@fontsource/inter` и встроенные SVG), без тёмной темы, явные пустые состояния и полная клавиатурная доступность.
 
 ## Colors & Typography
 
 - **Primary:** `#4f46e5` (главные кнопки, активные табы, ссылки, фокус), hover `#4338ca`, мягкий фон `#e0e7ff`. *Правило одного акцента:* вторичные кнопки и ссылки возврата нейтральны.
-- **Neutral:** `#1b1c21` (`.intro`, сайдбар `320:3`, `.project-benefits`), `#f3f4f8` (фон), `#ffffff` (карточки/шапка/поповеры/диалоги), `#0f172a` (заголовки), `#1e293b` (основной текст), `#64748b` (подсказки/вторичный текст), `#94a3b8` (текст на `#1b1c21`), `#e2e8f0` (рамки `1px`).
+- **Neutral:** `#1b1c21` (`.intro`, сайдбар workspace, `.project-benefits`), `#f3f4f8` (фон), `#ffffff` (карточки/шапка/поповеры/диалоги), `#0f172a` (заголовки), `#1e293b` (основной текст), `#64748b` (подсказки/вторичный текст), `#94a3b8` (текст на `#1b1c21`), `#e2e8f0` (рамки `1px`).
 - **Semantic:** `#b91c1c` (ошибки, `role="alert"`, деструктивные действия).
 - **Typography (`Inter`):** Display `30px/400`, Headline `24px/400`, Title `20px/600`, Body `14px/400` (`Read` до `14.5px`), Label `13px/500`. Числовые счётчики, даты и таблицы используют `font-variant-numeric: tabular-nums`.
 
@@ -126,7 +126,7 @@ components:
 
 - **Кнопки и поля:** `.primary-button` (`#4f46e5`, `44px`, active `scale(0.97)`), `.support-back-link` с `project-back.svg`, `.field` (`44px`, `caret-color: #4f46e5`, ошибки через `role="alert"`).
 - **Шапка и меню:** `.project-header` (`48px`), `AccountMenu` (`272px`, `overflow-wrap: anywhere`), `<details>`/`<summary>` в FAQ с кастомным SVG-chevron (`ArrowUp`/`ArrowDown`/`Home`/`End`), `.legal-toc` (`scroll-margin-top: 64px`), `ProjectsList` (бейдж `Демопроект`, сортировка, статус онбординга).
-- **Рабочее пространство `320:3`:** активная вкладка сохраняет `min-width: max-content`, список вкладок `.workspace-tabs-menu` (пункты `Левая/Правая панель`, `Переместить сюда`), живой поиск по проекту [WorkspaceSearch.tsx](frontend/src/workspace/WorkspaceSearch.tsx) (`role="combobox"`/`listbox`, `Ctrl/Cmd+K`, мобильная лупа `<= 768px`, `<mark>` без `dangerouslySetInnerHTML`, подсветка `.workspace-search-highlight` на `2600 мс` с `::after`).
+- **Рабочее пространство:** активная вкладка сохраняет `min-width: max-content`, список вкладок `.workspace-tabs-menu` (пункты `Левая/Правая панель`, `Переместить сюда`), живой поиск по проекту [WorkspaceSearch.tsx](frontend/src/workspace/WorkspaceSearch.tsx) (`role="combobox"`/`listbox`, `Ctrl/Cmd+K`, мобильная лупа `<= 768px`, `<mark>` без `dangerouslySetInnerHTML`, подсветка `.workspace-search-highlight` на `2600 мс` с `::after`).
 - **Модули PDLC и HITL:**
   - **Обзор и Анализ:** приоритетный бейдж `Нужно пересмотреть` без конкурирующего `Готово`, `ImpactMap` (`<= 520px` в 1 колонку), персональная карточка `.overview-recap` (`#f8fafc`, работает при наличии решения коллег или своей задачи/обещания);
   - **Артефакты и ИКР/SMARTER/USM/Theory:** реактивный `.artifact-save-status`, мягкая подсказка эффекта пользователя в ИКР 6.2 (без блокировки), честный счётчик `заполненность ≠ оценка` в `Smarter.tsx`, кнопка **«Собрать Canvas с ИИ»** + симметричный баннер `confirmArtifactReviewed` («Проверено — сохранить актуальность») в `Canvas`, `Smarter` и `StoryMap`, кнопки удаления цели/роли `USM` в flex-потоке, свёрнутое оглавление `Theory` при `<= 900px` / `<= 550px`;
@@ -136,7 +136,7 @@ components:
 
 ## Do's and Don'ts
 
-- **Do:** сохранять палитру Figma, общие layout-компоненты, SVG с `aria-hidden="true"`, `:focus-visible` (`2px solid #4f46e5`) и coarse touch `>= 44×44px`.
+- **Do:** сохранять базовую палитру, общие layout-компоненты, SVG с `aria-hidden="true"`, `:focus-visible` (`2px solid #4f46e5`) и coarse touch `>= 44×44px`.
 - **Don't:** добавлять тёмную тему, внешние CDN, `border-left: 3px`, `transition: all`, тяжёлые UI/animation-библиотеки или нестилизованные ссылки.
 
 ## Motion, Responsive Split & Accessibility

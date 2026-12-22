@@ -27,7 +27,6 @@
   - `TASK.md` — живое состояние проекта и бэклог
   - `DESIGN.md` — визуальная система и дизайн-токены
   - `contracts/openapi.json`, `contracts/backend-ai.md` — HTTP DTO и контракт ИИ-агента
-  - `docs/decisions/` — принятые ADR; `ai/rubrics-r1-r5.md` — рубрики качества
   - `deploy/README.md` — Docker + Caddy production-деплой
 
 ## 4. Session Orientation

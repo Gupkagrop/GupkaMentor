@@ -95,18 +95,14 @@ node --test tests/*.test.mjs
 Pop-Location
 ```
 
-Оценка качества ИИ-тренера и рубрики `R1–R5` находятся в [ai/rubrics-r1-r5.md](ai/rubrics-r1-r5.md) и [docs/product/trainer-quality-passport.md](docs/product/trainer-quality-passport.md).
-
 ## Структура проекта
 
 ```text
 GupkaMentor/
-├── ai/                   # Рубрики оценки ИИ-тренера (R1–R5)
 ├── backend/              # FastAPI, SQLAlchemy async, Alembic, AgentRunner, LLM Gateway, тесты
 │   └── data/prompts/     # Версионированные системные и режимные промпты
 ├── contracts/            # OpenAPI-схема (openapi.json) и контракт backend ↔ AI
 ├── deploy/               # Dockerfile, docker-compose.yml, Caddyfile и гайд по VPS-деплою
-├── docs/                 # Архитектурные решения (ADR) и паспорт качества тренера
 ├── frontend/             # React 19 + TypeScript + Vite SPA, публичные SEO-страницы и тесты
 ├── AGENTS.md             # Компактная карта команд и правил для ИИ-агентов
 ├── DESIGN.md             # Визуальная система и дизайн-токены

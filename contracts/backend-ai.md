@@ -1,7 +1,7 @@
 # Контракт: сервер ↔ ИИ-тренер
 
 > [!NOTE]
-> Единый контракт взаимодействия `AgentRunner` с ИИ-провайдерами. Канон взаимодействия `AgentRunner` с провайдерами (`mock`, `GigaChat-2-Pro`, усл. `Cloud.ru`), 10 режимов PDLC, 3 стилей работы тренера, 5 read-tools (`0 PII`), JSON-конверта, HITL и eval-реестра `E01–E12`. Базовый ADR: [ADR 0005](../docs/decisions/0005-llm-json-contract-and-providers.md).
+> Единый контракт взаимодействия `AgentRunner` с ИИ-провайдерами (`mock`, `GigaChat-2-Pro`, усл. `Cloud.ru`), 10 режимов PDLC, 3 стилей работы тренера, 5 read-tools (`0 PII`), JSON-конверта, HITL и eval-реестра `E01–E12`.
 
 ## 1. Провайдеры и подключение к модели
 
@@ -64,18 +64,18 @@
 | Режим | Назначение |
 |---|---|
 | `general` | Стартовый чат: идея, PDLC, ответы по методикам (`draft: null`) |
-| `ikr` | 3 уровня ИКР + воронка ИКР (Figma `1:708`) |
-| `research_plan` | 6 секций плана исследования (`confirmed_ikr` передаётся с сервера; Figma `92:212`) |
+| `ikr` | 3 уровня ИКР + воронка ИКР |
+| `research_plan` | 6 секций плана исследования (`confirmed_ikr` передаётся с сервера) |
 | `research_analysis` | Материалы (`Mxx`/`Rxx`) + синтез выводов, вердиктов гипотез и следующих шагов |
-| `smarter` | 7 критериев `S, M, A, R, T, E, R` + `final_statement` (Figma `124:2`) |
-| `canvas` | 9 блоков Lean Canvas как списки `{id, text}` (Figma `92:422`) |
-| `story_map` | User Story Map: `roles -> goals -> tasks` (Figma `92:632`) |
-| `backlog` | Бэклог: задачи `human|agent`, `AgentBrief`, `upsert_items` (Figma `92:842`) |
-| `sprint` | Спринты: цели, доступность команды, `sprint_items`, план с ИИ-агентами, DoD (Figma `92:1052`) |
+| `smarter` | 7 критериев `S, M, A, R, T, E, R` + `final_statement` |
+| `canvas` | 9 блоков Lean Canvas как списки `{id, text}` |
+| `story_map` | User Story Map: `roles -> goals -> tasks` |
+| `backlog` | Бэклог: задачи `human|agent`, `AgentBrief`, `upsert_items` |
+| `sprint` | Спринты: цели, доступность команды, `sprint_items`, план с ИИ-агентами, DoD |
 | `team_review` | Daily, Demo, Retro: прогресс, блокеры, обратная связь, шаги улучшения |
 
 ## 5. Таймауты, лимиты и eval-контур
 
 - **Таймауты и бюджет:** `LLM_TURN_DEADLINE_S = 60`, `LLM_MAX_TOKENS = 2200`, `MAX_MODEL_REQUESTS = 4`, `MAX_JSON_REPAIR_ATTEMPTS = 2` (`MIN_NEXT_CALL_REMAINING_S = 20.0` для tool-вызова, `MIN_REPAIR_REMAINING_S = 10.0` для ремонта; в ремонте выводятся `loc (err_type)` и подсказки `string_type`/`extra_forbidden`; при нехватке бюджета в первую очередь сжимаются длинные прошлые ответы ассистента до усечения срезов цитат). Клиент `frontend` ждёт `>= 75 с`, Caddy `>= 90 с`.
 - **Защита от гонок:** ключ идемпотентности `(dialog_id, author_user_id, client_message_id)` (`409 CLIENT_MESSAGE_ID_CONFLICT`); не более `1 running` на `dialog_id` (`409 GENERATION_IN_PROGRESS` → polling 2 с; конкурирующий ход → `429 LLM_BUSY` с `Retry-After`).
-- **Оценка качества:** [backend/scripts/run_evals.py](../backend/scripts/run_evals.py) (`E01–E12`: все 10 режимов, переключение контекста и конкурентность команды 5–7 чел.), [backend/scripts/run_quality_passport.py](../backend/scripts/run_quality_passport.py) (паспорт качества 3×3 → [trainer-quality-passport.md](../docs/product/trainer-quality-passport.md)) и рубрики [ai/rubrics-r1-r5.md](../ai/rubrics-r1-r5.md). Post-MVP: SSE, `PostgreSQL + pgvector`, `FTS5`/`search_materials`, `project_memory`.
+- **Оценка качества:** [backend/scripts/run_evals.py](../backend/scripts/run_evals.py) (`E01–E12`: все 10 режимов, переключение контекста и конкурентность команды 5–7 чел.) и [backend/scripts/run_quality_passport.py](../backend/scripts/run_quality_passport.py). Post-MVP: SSE, `PostgreSQL + pgvector`, `FTS5`/`search_materials`, `project_memory`.

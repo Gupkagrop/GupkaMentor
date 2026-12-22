@@ -14,6 +14,7 @@
 - [x] Перенос ветки `main` с сохранением истории коммитов в самостоятельный репозиторий `Gupkagrop/GupkaMentor` (`Public`, `MIT`).
 - [x] Полный ребрендинг в `GupkaMentor` / `gupkamentor` / `GUPKAMENTOR` (backend, frontend, UI, SEO, письма, `deploy/`, пакеты, `og-cover.png`, `contracts/openapi.json`).
 - [x] Удаление командной и хакатонной инфраструктуры (`team/`, `scripts/`, `.cursor/`, `CLAUDE.md`, `GEMINI.md`, `.githooks/`, `CODEOWNERS`, `scope-guard.yml`, `pr-labeler.yml`, вложенные `AGENTS.md`).
+- [x] Удаление оставшейся командной и хакатонной документации (`CONTRIBUTING`, дублирующие `README` в `backend`/`frontend`, `ai/`, `docs/`) и обновление ссылок в `README.md`, `AGENTS.md`, `DESIGN.md`, `contracts/backend-ai.md`.
 - [x] Инициализация агентского харнесса (`AGENTS.md`, `TASK.md`, `.antigravityignore`, `.repomixignore`, `.agents/hooks.json`, `.codex/hooks.json`), обновление `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `LICENSE` и аудит `.gitignore`.
 - [x] Полная верификация:
   - Backend: `ruff format --check .` (127 файлов), `ruff check .` (OK), `mypy` (76 файлов, OK), `alembic upgrade head && alembic check` (OK), `pytest -q -x` (**489 passed**, 1 deprecation warning).
