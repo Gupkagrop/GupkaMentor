@@ -5,10 +5,10 @@
 > Обновляется агентом в конце каждого выполненного этапа или задачи (Stage 4 SOP).
 
 ## 1. Project Health & Stage
-- **Current Phase:** Этап 3 завершён — переход к Этапу 4 (дизайн-система `DESIGN.md` и публичный лендинг `/`)
-- **Status:** Зелёный (все проверки backend, frontend, Alembic, OpenAPI, eval-контур `E01–E08, E11–E13` и adversarial-ревью пройдены)
+- **Current Phase:** Этап 4 завершён в ветке `redesign/cofounder` (лендинг `/` по мотивам `cofounder.co`, `DESIGN.md` light+dark, per-route SEO-оболочки) — ожидание выбора стиля / второго референса перед Этапом 5
+- **Status:** Зелёный (все проверки backend, frontend, Alembic, Codex `adversarial-review` и повторная приёмка `/browser` пройдены)
 - **Last Updated:** 2026-12-22
-- **Active Branch:** `main`
+- **Active Branch:** `redesign/cofounder` (ветка `main` оставлена на `1fb73cc`)
 
 ## 2. Completed Milestones
 - [x] Перенос ветки `main` с сохранением истории коммитов в самостоятельный репозиторий `Gupkagrop/GupkaMentor` (`Public`, `MIT`).
@@ -19,22 +19,22 @@
 - [x] **Этап 1 (документация и фронтенд-ключи):** переименован `df_pending_invite_route` → `gm_pending_invite_route` (`client.ts` и тесты), обновлены фикстуры `admin-invites-notifications.test.mjs`, переписаны `deploy/Caddyfile` (нативный прокси на `127.0.0.1:8000` с proxy-level `handle_errors` и без глобального `flush_interval -1`), `deploy/README.md` (`systemd` + Caddy/Nginx + SQLite WAL), `README.md`, `AGENTS.md` ($\le 80$ строк), `contracts/backend-ai.md` (OpenAI-compat шлюз и целевой Этап 2).
 
 ## 3. Active Task (Current Focus)
-- **Feature:** Завершение Этапа 3 — импорт `.md/.txt/.pdf/.docx` (`file_import.py`) и серверный экспорт проекта `markdown|json|zip` (`project_export.py`).
+- **Feature:** Завершение Этапа 4 в ветке `redesign/cofounder` — новый `DESIGN.md` (светлая `#f5f5f2` + тёмная `#151513`), публичный лендинг `/` с интерактивной песочницей PDLC, Ghibli-иллюстрациями, `motion`-анимациями и per-route статическими HTML-оболочками SEO.
 - **Target Files:**
-  - `backend/requirements.txt`, `backend/app/config.py`, `backend/app/core/errors.py`, `backend/app/main.py`
-  - `backend/app/schemas/material.py`, `backend/app/services/{file_import,project_export}.py`, `backend/app/api/v1/{materials,projects}.py`
-  - `backend/tests/{test_import_export,test_openapi_snapshot}.py`, `contracts/openapi.json`, `backend/.env.example`, `README.md`, `TASK.md`
-- **Expected Outcome:** Безопасный импорт текстовых и офисных документов с мгновенной FTS5-индексацией и обезличенный детерминированный экспорт проекта в `markdown`, `json` и `zip`.
-- **Last Actual Check:** 2026-12-22 — backend (`ruff format/check` 139 files OK, `mypy` 86 files OK, `alembic upgrade/check` OK, `export_openapi` OK, `run_evals.py --provider mock` 11/11 PASS включая `E13`, `run_quality_passport.py --provider mock --repeats 1` PASS 3/3, `pytest` **517/517 passed**); frontend (`npm run build` OK, `node --test` **197/197 passed**); Codex `gpt-6.3-astra` review (P1/P2/P3 закрыты).
-- **Still to Verify:** Живой smoke-check `> 2MB` тела запроса через Caddy на VPS при деплое (`413`, не `502`).
+  - `DESIGN.md`, `TASK.md`, `frontend/index.html`, `frontend/public/sitemap.xml`, `frontend/vite.config.ts`, `frontend/package{,-lock}.json`
+  - `frontend/src/{App.tsx,seo.ts,Legal.tsx}`, `frontend/src/landing/*`, `frontend/tests/public-pages.test.mjs`
+  - `backend/app/core/frontend_serving.py`, `backend/tests/test_security_hardening.py`
+- **Expected Outcome:** `/` доступен гостям и авторизованным пользователям без редиректа, лендинг вынесен в lazy-чанк без внешних CDN, 7 публичных маршрутов получают отдельные HTML-оболочки, все замечания Codex и `/browser` закрыты.
+- **Last Actual Check:** 2026-12-22 — backend (`ruff format/check` 139 files OK, `mypy` 86 files OK, `alembic upgrade/check` OK, `pytest` **518/518 passed**); frontend (`npm run build` OK `2.71s`, `LandingPage` lazy chunk `64.52 kB` gzip, `node --test` **198/198 passed**, 8/8 dist shells OK, 0 `.invalid`); повторная приёмка `/browser` (1440×900 Light/Dark + 390×844 mobile, 0 console/network errors).
+- **Still to Verify:** Сравнение со вторым сайтом-референсом (после присланной ссылки), выбор финального стиля для слияния в `main` и Этапа 5; живой smoke-check `> 2MB` тела через Caddy на VPS.
 - **Verification Plan:** См. секцию 2 `AGENTS.md`.
 
 ## 4. Next Immediate Steps (5-Stage Roadmap)
 - [x] **Этап 1 (завершение):** очистка Docker/GigaChat/Postgres, single-process serving `frontend/dist`, установка 5 локальных скилов в `.agents/skills/`, обновление документации и `contracts/openapi.json`.
 - [x] **Этап 2 (`AgentRunner v2`):** модульная декомпозиция `runner.py` (`83 KB → 31 KB`: `policies.py`, `guardrails.py`, `repair.py`, `memory.py`, `events.py`, `tools.py`), миграция `0011_fts5_and_project_memory` (standalone `SQLite FTS5` с нормализацией `ё→е` и таблица `project_memory`), read-tool `search_materials` (`0 PII`, без авто-выдачи права цитирования), компакция истории с редактированием PII до обрезки, нативные FastAPI SSE-эндпоинты (`POST .../messages/stream`, `POST .../first-message/stream`), гибридный BYOK (`GET /api/v1/llm/config`, `BYOK_ENABLED=false` по умолчанию, allowlist, IP pinning с сохранением TLS SNI/Host, изолированный `ProviderChainTransport`) и eval-кейс `E13`.
 - [x] **Этап 3 (Импорт/Экспорт файлов):** безопасный импорт материалов `.md/.txt/.pdf/.docx` (`POST /api/v1/projects/{id}/materials/import`, magic bytes, zip-bomb/XXE-защита, `utf-8-sig`/`cp1251`, `redact_pii`, FTS5-индексация) и серверный экспорт проекта (`GET /api/v1/projects/{id}/export?format=markdown|json|zip`, 0 пользовательских секретов).
-- [ ] **Этап 4 (Дизайн-система и лендинг):** обновление `DESIGN.md`, разработка публичного лендинга `/` по визуальным референсам и генерация per-route статических HTML-оболочек для публичных SEO-страниц (отложено до Этапа 4).
-- [ ] **Этап 5 (Редизайн UI и продуктовые фичи):** редизайн рабочего пространства и новые продуктовые возможности по обновлённой дизайн-системе.
+- [x] **Этап 4 (Дизайн-система и лендинг, `redesign/cofounder`):** обновлён `DESIGN.md` (Light `#f5f5f2` + Dark `#151513`), собран публичный лендинг `/` (lazy `motion` + `lucide-react` + локальные `@fontsource` шрифты, 5 Ghibli-иллюстраций, `HeroMosaicDissolve`, `InteractiveWorkspaceDemo`, `StoryAccordion`, `BentoSection`, `DiscoveryWordGrid` 18×7, FAQ `<details>`, `FooterGrassFringe`), генерация per-route SEO HTML-оболочек в Vite (`apply: 'build'`) и раздача через `frontend_serving.py`.
+- [ ] **Этап 5 (Редизайн UI и продуктовые фичи):** редизайн рабочего пространства и новые продуктовые возможности по выбранной дизайн-системе.
 
 ## 5. Architectural Decisions & Blockers
 - **Decisions Log:**

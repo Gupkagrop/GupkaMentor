@@ -32,6 +32,7 @@ import { AppHeader, BackLink, SkipLink, SupportPageLayout } from './ui'
 import './projectActions.css'
 
 const Admin = lazy(() => import('./Admin'))
+const LandingPage = lazy(() => import('./landing/LandingPage').then(m => ({ default: m.LandingPage })))
 const ProjectExport = lazy(() => import('./ProjectExport'))
 const Search = lazy(() => import('./Search'))
 const Notifications = lazy(() => import('./Notifications'))
@@ -230,9 +231,15 @@ export function App() {
   const redirect =
     authLoading || authError
       ? null
-      : !sessionUser && !authRoute && routeName !== 'legal' && routeName !== 'help' && routeName !== 'unknown' && routeName !== 'invite'
+      : !sessionUser &&
+          !authRoute &&
+          routeName !== 'home' &&
+          routeName !== 'legal' &&
+          routeName !== 'help' &&
+          routeName !== 'unknown' &&
+          routeName !== 'invite'
         ? '/login'
-        : sessionUser && (routeName === 'home' || routeName === 'login')
+        : sessionUser && routeName === 'login'
           ? '/projects'
           : routeName === 'workspace' && project && !project.onboarding_completed
             ? projectPath(project)
@@ -406,6 +413,35 @@ export function App() {
       </section>
     </SupportPageLayout>
   )
+
+  const landingFallback = (
+    <div
+      style={{
+        minHeight: '100dvh',
+        display: 'grid',
+        placeItems: 'center',
+        backgroundColor: '#f5f5f2',
+        color: '#4f4d4b',
+        fontFamily: 'Inter, system-ui, sans-serif',
+        fontSize: '15px',
+      }}
+    >
+      <span>GupkaMentor · Загрузка…</span>
+    </div>
+  )
+
+  if (route.name === 'home') {
+    return (
+      <Suspense fallback={landingFallback}>
+        <LandingPage
+          isAuthenticated={Boolean(sessionUser)}
+          authLoading={authLoading}
+          userName={sessionUser?.name}
+          onNavigate={go}
+        />
+      </Suspense>
+    )
+  }
 
   if (redirect) return null
   if (route.name === 'legal') return <LegalPage {...headerProps} document={route.document} />

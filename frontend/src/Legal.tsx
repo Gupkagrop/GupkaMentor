@@ -105,7 +105,7 @@ export function buildLegalDocuments(operator: PilotOperator = resolvePilotOperat
       title: 'Файлы cookie и данные браузера',
       sections: [] as readonly LegalSection[],
       paragraphs: [
-        'GupkaMentor использует только функциональный cookie gm_cookie_notice, чтобы запомнить, что вы прочитали уведомление. Срок хранения — 180 дней, флаг SameSite=Lax (и Secure по HTTPS). Его можно удалить в настройках браузера.',
+        'GupkaMentor использует функциональный cookie gm_cookie_notice (180 дней, SameSite=Lax, Secure по HTTPS), чтобы запомнить прочтение уведомления, и необязательный cookie gm_theme (365 дней, SameSite=Lax, Secure по HTTPS), который записывается только при явном переключении темы на главной странице. Их можно удалить в настройках браузера.',
         'На сайте нет рекламных, аналитических и сторонних трекинговых cookie. Токен доступа хранится в локальном хранилище браузера до выхода из аккаунта или сброса сессии. Рабочие материалы и настройки проекта хранятся на сервере.',
       ],
     },

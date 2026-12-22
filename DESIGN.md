@@ -1,146 +1,172 @@
 ---
 name: GupkaMentor
-description: "AI-native PDLC-тренер и рабочее пространство для продуктовых команд — визуальная система и CSS-токены"
+description: "AI-наставник продуктовой разработки — визуальная система светлой пасторальной мастерской и тёмной сумеречной темы (Этап 4–5)"
 colors:
-  sidebar-ink: "#1b1c21"
-  canvas-bg: "#f3f4f8"
-  surface: "#ffffff"
-  accent: "#4f46e5"
-  accent-hover: "#4338ca"
-  accent-soft: "#e0e7ff"
-  ink-body: "#1e293b"
-  ink-strong: "#0f172a"
-  muted: "#64748b"
-  on-dark-muted: "#94a3b8"
-  border: "#e2e8f0"
-  danger: "#b91c1c"
+  light:
+    canvas: "#f5f5f2"
+    panel: "#f1f1ee"
+    raised: "#fbfbf8"
+    heading: "#4f4d4c"
+    heading-soft: "#8e8c8b"
+    body: "#5b5958"
+    faint: "#767472"
+    ink: "#171717"
+    edge: "#e7e7e3"
+    frame-edge: "#e8e7e6"
+    sky: "#1a6fd1"
+    footer-green: "#549f4b"
+  dark:
+    canvas: "#151513"
+    panel: "#1d1d1a"
+    raised: "#252521"
+    heading: "#edece7"
+    body: "#c4c2ba"
+    faint: "#9c9991"
+    ink: "#f5f5f0"
+    edge: "#2f2f2a"
+    frame-edge: "#383832"
+    sky: "#2563a8"
+    footer-green: "#69b860"
+  legacy-app-stage4:
+    sidebar-ink: "#1b1c21"
+    canvas-bg: "#f3f4f8"
+    surface: "#ffffff"
+    accent: "#4f46e5"
+    accent-hover: "#4338ca"
+    danger: "#b91c1c"
 typography:
-  display:
-    fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "1.875rem"
-    fontWeight: 400
-    lineHeight: 1.25
-    letterSpacing: "0em"
-  headline:
-    fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "1.5rem"
-    fontWeight: 400
-    lineHeight: 1.333
-    letterSpacing: "0em"
-  title:
-    fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "1.25rem"
-    fontWeight: 600
-    lineHeight: 1.4
-    letterSpacing: "0em"
-  body:
-    fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "0.875rem"
-    fontWeight: 400
-    lineHeight: 1.428
-    letterSpacing: "0em"
-  label:
-    fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "0.8125rem"
-    fontWeight: 500
-    lineHeight: 1.385
-    letterSpacing: "0em"
+  wordmark:
+    fontFamily: "'EB Garamond', Georgia, serif"
+    fontWeight: "400–500"
+    source: "@fontsource/eb-garamond (cyrillic + latin)"
+  ui-and-headings:
+    fontFamily: "'Inter', system-ui, sans-serif"
+    fontWeight: "400 (двухтоновая иерархия)"
+    heroH1: "46px / 1.08"
+    sectionH2: "40px / 1.15"
+    discoveryH2: "32px / 1.15"
+    body: "14–16px / 1.5"
+    source: "@fontsource/inter (локальный)"
+  mono-labels:
+    fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
+    fontWeight: "400–500"
+    source: "@fontsource/ibm-plex-mono (cyrillic + latin)"
 rounded:
+  pixel: "0px"
   sm: "6px"
   md: "8px"
   lg: "12px"
+  frame: "16px"
   pill: "9999px"
 spacing:
-  xs: "4px"
-  sm: "8px"
-  md: "16px"
-  lg: "24px"
-  xl: "32px"
-  control: "44px"
-components:
-  button-primary:
-    backgroundColor: "{colors.accent}"
-    textColor: "{colors.surface}"
-    rounded: "{rounded.md}"
-    padding: "8px 16px"
-    height: "{spacing.control}"
-  button-primary-hover:
-    backgroundColor: "{colors.accent-hover}"
-    textColor: "{colors.surface}"
-  button-secondary:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.ink-body}"
-    rounded: "{rounded.md}"
-    padding: "6px 12px"
-  input-field:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.ink-body}"
-    rounded: "{rounded.md}"
-    padding: "0 14px"
-    height: "{spacing.control}"
-  card:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.ink-body}"
-    rounded: "{rounded.lg}"
-    padding: "32px"
-  support-header:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.ink-body}"
-    height: "48px"
-    padding: "0 16px 0 32px"
-  cookie-banner:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.ink-body}"
-    rounded: "{rounded.lg}"
-    padding: "14px 16px"
+  control-key: "41px"
+  nav-height: "64px"
+  container-marketing: "1080px"
+  faq-column: "740px"
+  section-gap: "96px"
+motion:
+  ease-standard: "cubic-bezier(0.23, 1, 0.32, 1)"
+  ease-spring-toast: "0.52s cubic-bezier(0.34, 1.56, 0.64, 1)"
+  reduced-motion: "useReducedMotion() + @media (prefers-reduced-motion: reduce)"
 ---
 
 # Design System: GupkaMentor
 
 > [!NOTE]
-> **Назначение файла:** Техническое описание визуальной системы GupkaMentor и CSS-токенов (светлая тема, без внешних CDN): [styles.css](frontend/src/styles.css), [accountMenu.css](frontend/src/accountMenu.css), [workspace.css](frontend/src/workspace/workspace.css).
+> **Назначение файла:** Новая дизайн-система GupkaMentor по мотивам светлой пасторальной мастерской для публичного лендинга `/` (Этап 4) и последующего переезда рабочего пространства (Этап 5). Все токены и стили Этапа 4 изолированы под `.gm-landing`, чтобы не ломать текущие страницы входа, FAQ, правовых документов и кабинета.
 
-## Overview
+## 1. Концепция и инварианты
 
-**Creative North Star: «Спокойный академический верстак»** — светлая рабочая поверхность (`#f3f4f8` / `#ffffff`) с контрастной графитовой навигацией (`#1b1c21`) и единственным индиго-акцентом (`#4f46e5`).
+**Творческий ориентир: «Тихая пасторальная мастерская»** — тёплая бумажная поверхность (`#f5f5f2`), ясная двухтоновая типографика, тактильные физические клавиши, пиксельные природные переходы и живые иллюстрации ручной работы. Для работы в вечернее время предусмотрена парная тема **«Сумеречная мастерская»** (`#151513`).
 
-- **Operate:** авторизация, приглашения, проекты, онбординг, поиск, уведомления, админка и рабочее пространство. Высота контролов `44px`, чёткие состояния фокуса/ошибки/загрузки.
-- **Read:** FAQ (`/faq`), правовые документы (`/terms`, `/privacy`, `/consent`, `/cookies`), экспорт (`/projects/:id/export`) и теория (`65–68ch`, `text-wrap: pretty`, чистая печатная версия).
-- **Инварианты РФ:** `0` внешних CDN (локальный `@fontsource/inter` и встроенные SVG), без тёмной темы, явные пустые состояния и полная клавиатурная доступность.
+- **Принцип одного акцента:** спокойный небесно-синий (`#1a6fd1` / `#2563a8`) отвечает за стеклянную навигацию и интерактивные маркеры; зелёный (`#549f4b` / `#69b860`) — исключительно за пиксельную кромку футера.
+- **0 внешних CDN (РФ-инвариант):** шрифты `@fontsource/eb-garamond`, `@fontsource/ibm-plex-mono`, `@fontsource/inter`, иконки `lucide-react` и все 5 растровых иллюстраций собираются локально в бандл Vite.
+- **SSR и безопасность:** никаких `window`/`document` на этапе рендера; тема хранится в функциональном cookie `gm_theme` (`SameSite=Lax`, без использования `localStorage`, чтобы не нарушать инвариант «`localStorage` только для JWT в `api/client.ts`»).
 
-## Colors & Typography
+## 2. Цветовые токены
 
-- **Primary:** `#4f46e5` (главные кнопки, активные табы, ссылки, фокус), hover `#4338ca`, мягкий фон `#e0e7ff`. *Правило одного акцента:* вторичные кнопки и ссылки возврата нейтральны.
-- **Neutral:** `#1b1c21` (`.intro`, сайдбар workspace, `.project-benefits`), `#f3f4f8` (фон), `#ffffff` (карточки/шапка/поповеры/диалоги), `#0f172a` (заголовки), `#1e293b` (основной текст), `#64748b` (подсказки/вторичный текст), `#94a3b8` (текст на `#1b1c21`), `#e2e8f0` (рамки `1px`).
-- **Semantic:** `#b91c1c` (ошибки, `role="alert"`, деструктивные действия).
-- **Typography (`Inter`):** Display `30px/400`, Headline `24px/400`, Title `20px/600`, Body `14px/400` (`Read` до `14.5px`), Label `13px/500`. Числовые счётчики, даты и таблицы используют `font-variant-numeric: tabular-nums`.
+### Светлая тема (по умолчанию, `data-theme="light"`)
 
-## Layout, Elevation & Shapes
+| Токен | Значение | Назначение |
+| --- | --- | --- |
+| `--gm-canvas` | `#f5f5f2` | Основной тёплый бумажный фон |
+| `--gm-panel` | `#f1f1ee` | Внутренние панели, песочница, подложки чипов |
+| `--gm-raised` | `#fbfbf8` | Приподнятые карточки, клавиши, окна превью |
+| `--gm-heading` | `#2f2d2c` | Основной тон заголовков |
+| `--gm-heading-soft` | `#63615f` | Вторичный тон крупных заголовков (`>= 5.7:1` на `#f5f5f2`) |
+| `--gm-body` | `#4f4d4b` | Основной текст |
+| `--gm-faint` | `#63615f` | Подписи и мелкие метки (контраст `>= 5.7:1` на `#f5f5f2`) |
+| `--gm-ink` | `#171717` | Активные акценты, жирные лиды, рамки клавиш |
+| `--gm-edge` | `#e7e7e3` | Тонкие разделители (hairline) |
+| `--gm-frame-edge` | `#e8e7e6` | Кромка машинной рамки (machined frame) |
+| `--gm-sky` | `#1a6fd1` | Декоративные акценты неба |
+| `--gm-accent-blue` | `#165db0` | Функциональный синий иконок и капсул |
+| `--gm-footer-green` | `#549f4b` | Ступенчатая травяная кромка футера (подпись `#ffffff` на `#2c6a27`) |
 
-- **Auth (`>= 768px` / `<= 767px`):** сетка `minmax(320px, 38.75%) minmax(0, 1fr)`, `min-height: 100dvh`; `.cookie-notice` на десктопе в левом нижнем углу, на мобильных — статично после формы без сдвига заголовка; форма `min(100%, 400px)`, 2-рядная сетка `.legal-links` (`2 + 3` без одинокого `FAQ`).
-- **Support Pages:** `.project-header` (`48px`) + `.project-main`, ширина карточек `760px` (поиск/чтение), `960px` (экспорт), `1060px` (админка). Брейкпоинты: `1023px`, `840px`, `767px`, `519px`, `480px`.
-- **Flat-By-Default:** карточки в покое без `box-shadow` и без `border-left: 3px` — разделение фоном и рамкой `1px solid #e2e8f0`. Тень только на поповерах/cookie (`0 10px 28px rgb(15 23 42 / 14%)`) и `<dialog>` (`0 18px 42px rgb(15 23 42 / 18%)`).
-- **Shapes:** инпуты/кнопки/алерты `8px`, компактные кнопки шапки `6px`, карточки/диалоги `12px`, аватары/бейджи `9999px`.
+### Тёмная тема («Сумеречная мастерская», `data-theme="dark"`)
 
-## Components
+| Токен | Значение | Назначение |
+| --- | --- | --- |
+| `--gm-canvas` | `#151513` | Основной сумеречный фон (`color-scheme: dark`) |
+| `--gm-panel` | `#1d1d1a` | Внутренние панели и подложки |
+| `--gm-raised` | `#252521` | Карточки и всплывающие окна |
+| `--gm-heading` | `#f2f1ec` | Основной тон заголовков |
+| `--gm-heading-soft` | `#a7a49c` | Вторичный тон крупных заголовков |
+| `--gm-body` | `#d0cec6` | Основной текст |
+| `--gm-faint` | `#a7a49c` | Подписи и моноширинные метки |
+| `--gm-ink` | `#f5f5f0` | Акцентный текст и маркеры |
+| `--gm-edge` | `#2f2f2a` | Тонкие разделители |
+| `--gm-frame-edge` | `#383832` | Кромка машинной рамки |
+| `--gm-sky` | `#2563a8` | Декоративный тон неба в тёмной теме |
+| `--gm-accent-blue` | `#7ab3ff` | Функциональный синий иконок и фокуса (`>= 7.5:1` на `#252521`) |
+| `--gm-footer-green` | `#69b860` | Травяная кромка футера в темноте (подпись `#ffffff` на `#24511f`) |
 
-- **Кнопки и поля:** `.primary-button` (`#4f46e5`, `44px`, active `scale(0.97)`), `.support-back-link` с `project-back.svg`, `.field` (`44px`, `caret-color: #4f46e5`, ошибки через `role="alert"`).
-- **Шапка и меню:** `.project-header` (`48px`), `AccountMenu` (`272px`, `overflow-wrap: anywhere`), `<details>`/`<summary>` в FAQ с кастомным SVG-chevron (`ArrowUp`/`ArrowDown`/`Home`/`End`), `.legal-toc` (`scroll-margin-top: 64px`), `ProjectsList` (бейдж `Демопроект`, сортировка, статус онбординга).
-- **Рабочее пространство:** активная вкладка сохраняет `min-width: max-content`, список вкладок `.workspace-tabs-menu` (пункты `Левая/Правая панель`, `Переместить сюда`), живой поиск по проекту [WorkspaceSearch.tsx](frontend/src/workspace/WorkspaceSearch.tsx) (`role="combobox"`/`listbox`, `Ctrl/Cmd+K`, мобильная лупа `<= 768px`, `<mark>` без `dangerouslySetInnerHTML`, подсветка `.workspace-search-highlight` на `2600 мс` с `::after`).
-- **Модули PDLC и HITL:**
-  - **Обзор и Анализ:** приоритетный бейдж `Нужно пересмотреть` без конкурирующего `Готово`, `ImpactMap` (`<= 520px` в 1 колонку), персональная карточка `.overview-recap` (`#f8fafc`, работает при наличии решения коллег или своей задачи/обещания);
-  - **Артефакты и ИКР/SMARTER/USM/Theory:** реактивный `.artifact-save-status`, мягкая подсказка эффекта пользователя в ИКР 6.2 (без блокировки), честный счётчик `заполненность ≠ оценка` в `Smarter.tsx`, кнопка **«Собрать Canvas с ИИ»** + симметричный баннер `confirmArtifactReviewed` («Проверено — сохранить актуальность») в `Canvas`, `Smarter` и `StoryMap`, кнопки удаления цели/роли `USM` в flex-потоке, свёрнутое оглавление `Theory` при `<= 900px` / `<= 550px`;
-  - **ИИ-тренер:** 3-позиционный `role="radiogroup"` («Авто» / «Тренер» / «Консультант») с немедленным `flush` в `PUT /workspace`, приоритет ответа/цитат/`ProposalCard` до свёрнутых `<details class="trainer-steps">` на узкой панели, обработка `409 DRAFT_STALE` (блокировка `Применить`, версии, «Пересобрать по последней версии») и повтор упавших `override`-ходов;
-  - **Бэклог, Retro и Экспорт:** «Задание для агента» (`result_url`, медиана `cycle_time`, чеклист, `expected_version`), секция обещаний в `Retro` выше свёрнутых блоков (`.team-reviews-promises-box`), панель `.history-export-bar` для приватного 5-секционного `.md` экспорта (без email/сырых интервью, опция «Передай решение») и `/export` (`@media print`, легенда актуальности, 4-я безопасная колонка «Результат» `http:`/`https:`).
-- **SEO и Admin:** статичные `canonical`/`og:url` `/login` в [index.html](frontend/index.html) (`rewriteSeoHtml` в `vite.config.ts`), `FAQPage` JSON-LD (`\u003c`, без `dangerouslySetInnerHTML`), `robots.txt`/`sitemap.xml`; в `/admin` по умолчанию открыта вкладка статистики, `formatTokenUsageCell` различает `0 / 0` и «Нет замера».
+## 3. Типографика
 
-## Do's and Don'ts
+1. **`EB Garamond` (400–500, кириллица + латиница)** — исключительно для словесного знака `GupkaMentor` в шапке и акцентной редакторской типографики.
+2. **`Inter` (400)** — интерфейс, основной текст и заголовки. Вместо жирного веса используется **двухтоновая иерархия** (тёмная первая фраза `#2f2d2c` + мягкая вторая `#63615f` в светлой теме; `#f2f1ec` + `#a7a49c` в тёмной).
+   - Hero `<h1>`: `46px / 1.08` (белый текст с мягким scrim в левом верхнем углу неба для контраста `>= 4.5:1`).
+   - Заголовки секций `<h2>`: `40px / 1.15`.
+   - Заголовок матрицы методов: `32px / 1.15`.
+   - Числовые счётчики (`6 из 7`, `36 из 40 ч`) — `font-variant-numeric: tabular-nums`.
+3. **`IBM Plex Mono` (400–500, кириллица + латиница)** — служебные метки этапов, трейс инструментов агента (`search_materials`, `get_materials`), коды материалов (`M01–M14`) и матрица методов `DiscoveryWordGrid`.
 
-- **Do:** сохранять базовую палитру, общие layout-компоненты, SVG с `aria-hidden="true"`, `:focus-visible` (`2px solid #4f46e5`) и coarse touch `>= 44×44px`.
-- **Don't:** добавлять тёмную тему, внешние CDN, `border-left: 3px`, `transition: all`, тяжёлые UI/animation-библиотеки или нестилизованные ссылки.
+## 4. Сетка, «машинная рамка» и тактильные элементы
 
-## Motion, Responsive Split & Accessibility
+- **Контейнеры:** лендинг — `1080px`, FAQ — `740px`, адаптивные пороги — `960px` (переход шапки в мобильное меню, сворачивание бенто и аккордеона этапов) и `920px` (компактная версия `DiscoveryWordGrid`).
+- **Machined-frame elevation:** песочница `InteractiveWorkspaceDemo`, бенто-окна и закрывающая карточка получают многослойную «машинную рамку» (`inset` светлая губа + тонкая тёмная грань `1px` + бледная внешняя окантовка, адаптированная под обе темы).
+- **Тактильные физические клавиши (`41px`):** главные кнопки (`Начать проект`, `Войти`, `Мои проекты`, `Применить черновик`) имеют высоту `41px`, чёткий верхний блик, тонкую обводку и мягкую нижнюю грань с ощутимым нажатием.
+- **Пиксельные переходы (`PixelTransitions.tsx`):**
+  - `HeroMosaicDissolve` — резкая ступенчатая пиксельная сетка на нижней кромке Hero, растворяющая сцену в `--gm-canvas` (без размытия и плавных волн).
+  - `FooterGrassFringe` — ступенчатая зелёная пиксельная трава высотой ~`76px` с вписанным словом `GupkaMentor` (`--gm-footer-green`).
+  - `DiscoveryWordGrid` — десктопная матрица (~`874px`) моноширинных символов со ступенчатыми SVG-капсулами вокруг реальных методов (`ИКР`, `ИНТЕРВЬЮ`, `SMARTER`, `CANVAS`, `STORY MAP`, `БЭКЛОГ`, `СПРИНТ`, `FTS5`, `BYOK`). Ниже `920px` — компактный набор чипов без горизонтального переполнения.
 
-- **60fps Composite-only:** анимации только по `transform`/`opacity` (`--ease-out`, `--ease-in-out`, `--ease-drawer`, `--dur-*`), без анимации геометрии и `box-shadow`. Обновления `Canvas` (`diffCanvasUpdatedBlocks`) — `.canvas-block--updated::after` (`1050ms`, `opacity`, `0` CLS); `.trainer-thinking::before` — пульсация только точки (`2.2s`).
-- **Dialog & Popovers:** `<dialog>` (`.backlog-dialog`, `.history-modal`, `.team-modal`, `.account-settings-dialog`) используют `@starting-style` + `overlay` + `transition-behavior: allow-discrete`; меню и поповеры задают `transform-origin`; `@media (prefers-reduced-motion: reduce)` полностью отключает переходы и анимации (`animation: none; transition: none;`).
-- **Split `>= 340px`, WCAG AA и Даты:** при ширине панели `< MIN_SPLIT_PANE_PX = 340px` включается переключение вкладок с переносом фокуса (`dialogFocus.ts`); контраст приглушённого текста `#475569` (`>= 6.8:1`), янтарных меток `#92400e` (`6.37:1`); `RussianDateInput` использует `ДД.ММ.ГГГГ` (сброс по `Escape`) поверх серверного `YYYY-MM-DD`.
+## 5. Иллюстрации (`frontend/src/landing/assets/`)
+
+Все 5 сцен выполнены в единой акварельной живописной манере и подключаются статическими ES-импортами (без внешних ссылок):
+
+| Файл | Секция | Позиционирование и загрузка |
+| --- | --- | --- |
+| `hero-rooftop.jpg` | Hero (полноширинный фон) | `fetchPriority="high"`, мягкий scrim в левом верхнем углу неба |
+| `story-park.jpg` | `StoryAccordion` — панель 1 «Исследование» | `loading="lazy"`, под карточкой чек-листа |
+| `story-workshop.jpg` | `StoryAccordion` — панель 2 «Проектирование» и закрывающая карточка `350×475px` | `loading="lazy"`, тёмный нижний scrim под матовой CTA-панелью |
+| `story-sunset.jpg` | `StoryAccordion` — панель 3 «Разработка» и фон правой карточки `BentoSection` | `loading="lazy"`, `object-position: center 22%` |
+| `coastal-meadow.jpg` | Фон левой карточки `BentoSection` (база знаний, `0 PII`) | `loading="lazy"`, `object-position: center 35%` |
+
+## 6. Движение и доступность
+
+- **Базовый easing:** `cubic-bezier(0.23, 1, 0.32, 1)` (спокойный выход без перелёта).
+- **Пружинное появление уведомлений Hero:** `0.52s cubic-bezier(0.34, 1.56, 0.64, 1)` (поочерёдное появление матовых плашек над правым нижним углом).
+- **Интерактивные переходы:** `motion/react` (`layoutId` на вертикальном доке 7 этапов, `AnimatePresence mode="wait"` при переключении чипов в `BentoSection`, плавный параллакс Hero через `useScroll`/`useTransform`).
+- **Свойства композитора:** анимируются только `transform` и `opacity` (без `transition: all`, без анимации геометрии и `box-shadow`, без `:hover { transform }` в CSS).
+- **Reduced motion:** все анимации уважают `useReducedMotion()` и `@media (prefers-reduced-motion: reduce)`.
+- **Клавиатура и ARIA:** `:focus-visible` (`2px`), семантические `<details>`/`<summary>` в FAQ (без заголовков внутри `<summary>`), `role="tablist"` в песочнице, без вложенных `<button>` внутри `<button>`, тач-цели `>= 44×44px` на мобильных экранах.
+
+## 7. Переход рабочего пространства на Этапе 5
+
+Текущие внутренние разделы (`/login`, `/register`, `/faq`, `/terms`, `/privacy`, `/consent`, `/cookies`, `/projects`, `/projects/:id`) временно сохраняют прежнюю светлую палитру (`#1b1c21` / `#f3f4f8` / `#4f46e5`, `theme-color: #1b1c21` в `index.html` и `manifest.webmanifest`) до завершения Этапа 5.
+
+**План переноса Этапа 5:**
+1. Поднять `--gm-*` токены (светлая + сумеречная тема `gm_theme`) в общий слой темы и синхронизировать `theme-color` / `manifest.webmanifest`.
+2. Перевести оболочки Auth, FAQ, Legal, ProjectsList и Onboarding на тёплую бумажную поверхность, тактильные `41px` клавиши и двухтоновые заголовки.
+3. Обновить панели `Workspace` (ИИ-тренер, `Canvas`, `Smarter`, `StoryMap`, `Backlog`, `Retro`) на «машинные рамки» и `IBM Plex Mono` для статусов и ссылок `[M01]`, сохранив `MIN_SPLIT_PANE_PX = 340px`, 3-позиционный переключатель режима ИИ и все контракты доступности.

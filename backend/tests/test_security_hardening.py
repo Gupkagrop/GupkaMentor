@@ -1149,3 +1149,58 @@ async def test_csp_docs_exemption_only_when_docs_enabled(
     finally:
         await prod_app.state.llm_provider.aclose()
         await prod_app.state.engine.dispose()
+
+
+async def test_public_spa_prerendered_shells_media_types_and_traversal(
+    app_client_factory: ClientOpener,
+    test_settings_factory: Callable[..., Settings],
+    tmp_path: Path,
+) -> None:
+    """Публичные маршруты отдают <slug>/index.html или fallback, .jpg/.webp MIME и 404 traversal."""
+    dist_dir = tmp_path / "dist_seo"
+    assets_dir = dist_dir / "assets"
+    faq_dir = dist_dir / "faq"
+    assets_dir.mkdir(parents=True)
+    faq_dir.mkdir(parents=True)
+    (dist_dir / "index.html").write_text("<!doctype html><html><body>HOME</body></html>", "utf-8")
+    (faq_dir / "index.html").write_text(
+        "<!doctype html><html><body>FAQ_SHELL</body></html>", "utf-8"
+    )
+    (assets_dir / "hero.jpg").write_bytes(b"\xff\xd8\xff\xe0")
+    (assets_dir / "scene.webp").write_bytes(b"RIFF\x00\x00\x00\x00WEBP")
+    (tmp_path / "secret").write_text("TOP_SECRET_CANARY", "utf-8")
+
+    settings = test_settings_factory(
+        db_name="spa_shells.sqlite",
+        frontend_dist_dir=str(dist_dir),
+    )
+    async with app_client_factory(settings=settings) as (_, client):
+        faq_resp = await client.get("/faq")
+        assert faq_resp.status_code == 200
+        assert faq_resp.headers["content-type"].startswith("text/html")
+        assert faq_resp.headers.get("cache-control") == "no-cache"
+        assert "x-robots-tag" not in faq_resp.headers
+        assert "FAQ_SHELL" in faq_resp.text
+
+        terms_resp = await client.get("/terms")
+        assert terms_resp.status_code == 200
+        assert terms_resp.headers["content-type"].startswith("text/html")
+        assert terms_resp.headers.get("cache-control") == "no-cache"
+        assert "x-robots-tag" not in terms_resp.headers
+        assert "HOME" in terms_resp.text
+
+        jpg_resp = await client.get("/assets/hero.jpg")
+        assert jpg_resp.status_code == 200
+        assert jpg_resp.headers["content-type"] == "image/jpeg"
+
+        webp_resp = await client.get("/assets/scene.webp")
+        assert webp_resp.status_code == 200
+        assert webp_resp.headers["content-type"] == "image/webp"
+
+        traversal_spa = await client.get("/../secret")
+        assert traversal_spa.status_code == 404
+        assert "TOP_SECRET_CANARY" not in traversal_spa.text
+
+        traversal_encoded = await client.get("/%2e%2e/secret")
+        assert traversal_encoded.status_code == 404
+        assert "TOP_SECRET_CANARY" not in traversal_encoded.text

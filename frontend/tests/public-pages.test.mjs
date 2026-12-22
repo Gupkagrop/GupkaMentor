@@ -181,8 +181,8 @@ test('index.html содержит корректные метаданные, Ope
   assert.match(html, /<link rel="icon" href="\/favicon\.ico" sizes="32x32" \/>/)
   assert.match(html, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png" \/>/)
   assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest" \/>/)
-  assert.match(html, /<link rel="canonical" href="\/login" \/>/)
-  assert.match(html, /<meta property="og:url" content="\/login" \/>/)
+  assert.match(html, /<link rel="canonical" href="\/" \/>/)
+  assert.match(html, /<meta property="og:url" content="\/" \/>/)
 
   const ldMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)
   assert.ok(ldMatch, 'Отсутствует JSON-LD')
@@ -199,6 +199,7 @@ test('seo.ts формирует index/canonical для публичных стр
   const { PUBLIC_SITEMAP_PATHS, applyDocumentSeo, resolveRouteSeo } = await vite.ssrLoadModule('/src/seo.ts')
 
   const publicRoutes = [
+    [{ name: 'home' }, '/'],
     [{ name: 'login' }, '/login'],
     [{ name: 'register' }, '/register'],
     [{ name: 'help' }, '/faq'],
@@ -312,7 +313,7 @@ test('public/ статические SEO-файлы, иконки и og-cover.pn
   assert.match(sitemap, /http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9/)
   assert.ok(!/<lastmod>/i.test(sitemap), 'sitemap.xml не должен содержать фиктивные <lastmod>')
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1])
-  assert.deepEqual(locs, ['/login', '/register', '/faq', '/terms', '/privacy', '/consent', '/cookies'])
+  assert.deepEqual(locs, ['/', '/login', '/register', '/faq', '/terms', '/privacy', '/consent', '/cookies'])
   assert.deepEqual(findExternalHttpUrls(sitemap), [])
 
   const manifestRaw = readFileSync(join(publicDir, 'manifest.webmanifest'), 'utf8')
@@ -404,7 +405,7 @@ test('нативный deploy/Caddyfile, frontend_serving.py и security_headers
   assert.match(securityHeaders, /"X-Robots-Tag"\] = "noindex, nofollow"/)
   assert.match(securityHeaders, /def is_api_path\(path: str\) -> bool:/)
 
-  const { resolveSiteUrl, rewriteRobotsTxt, rewriteSeoHtml, rewriteSitemapXml } =
+  const { resolveSiteUrl, rewriteRobotsTxt, rewriteSeoHtml, rewriteSitemapXml, renderRouteSeoHtml } =
     await vite.ssrLoadModule('/vite.config.ts')
 
   assert.equal(resolveSiteUrl({}), '')
@@ -417,13 +418,62 @@ test('нативный deploy/Caddyfile, frontend_serving.py и security_headers
 
   const rawIndexHtml = readFileSync(join(root, 'index.html'), 'utf8')
   const rewrittenHtml = rewriteSeoHtml(rawIndexHtml, 'https://gupkamentor.example')
-  assert.match(rewrittenHtml, /<link rel="canonical" href="https:\/\/gupkamentor\.example\/login" \/>/)
-  assert.match(rewrittenHtml, /<meta property="og:url" content="https:\/\/gupkamentor\.example\/login" \/>/)
+  assert.match(rewrittenHtml, /<link rel="canonical" href="https:\/\/gupkamentor\.example\/" \/>/)
+  assert.match(rewrittenHtml, /<meta property="og:url" content="https:\/\/gupkamentor\.example\/" \/>/)
   assert.match(rewrittenHtml, /<meta property="og:image" content="https:\/\/gupkamentor\.example\/og-cover\.png" \/>/)
   assert.match(rewrittenHtml, /<meta name="twitter:image" content="https:\/\/gupkamentor\.example\/og-cover\.png" \/>/)
   const unchangedHtml = rewriteSeoHtml(rawIndexHtml, '')
-  assert.match(unchangedHtml, /<link rel="canonical" href="\/login" \/>/)
-  assert.match(unchangedHtml, /<meta property="og:url" content="\/login" \/>/)
+  assert.match(unchangedHtml, /<link rel="canonical" href="\/" \/>/)
+  assert.match(unchangedHtml, /<meta property="og:url" content="\/" \/>/)
+
+  // renderRouteSeoHtml: XSS escaping + unique meta per public route
+  const xssHtml = renderRouteSeoHtml(
+    rawIndexHtml,
+    {
+      path: '/faq" onclick="alert(1)',
+      title: 'T & <script>alert(1)</script> "$&"',
+      description: "D <img src=x onerror='alert(2)'> & $$",
+    },
+    'https://gupkamentor.example',
+  )
+  assert.ok(!xssHtml.includes('<script>alert(1)</script>'))
+  assert.ok(!xssHtml.includes('<img src=x'))
+  assert.ok(xssHtml.includes('<title>T &amp; &lt;script&gt;alert(1)&lt;/script&gt; &quot;$&amp;&quot;</title>'))
+  assert.ok(xssHtml.includes('content="D &lt;img src=x onerror=&#39;alert(2)&#39;&gt; &amp; $$"'))
+  assert.ok(
+    xssHtml.includes('<link rel="canonical" href="https://gupkamentor.example/faq&quot; onclick=&quot;alert(1)" />'),
+  )
+
+  const { PUBLIC_ROUTE_SEO_MANIFEST } = await vite.ssrLoadModule('/src/seo.ts')
+  assert.equal(PUBLIC_ROUTE_SEO_MANIFEST.length, 8)
+  const renderedTitles = new Set()
+  const renderedDescs = new Set()
+  for (const entry of PUBLIC_ROUTE_SEO_MANIFEST) {
+    const out = renderRouteSeoHtml(rawIndexHtml, entry, 'https://gupkamentor.example')
+    const expectedUrl = `https://gupkamentor.example${entry.path}`
+    assert.ok(out.includes(`<title>${entry.title}</title>`), `title mismatch for ${entry.path}`)
+    assert.ok(out.includes(`<meta name="description" content="${entry.description}" />`), `desc mismatch for ${entry.path}`)
+    assert.ok(out.includes(`<link rel="canonical" href="${expectedUrl}" />`), `canonical mismatch for ${entry.path}`)
+    assert.ok(out.includes(`<meta property="og:url" content="${expectedUrl}" />`), `og:url mismatch for ${entry.path}`)
+    assert.ok(out.includes(`<meta property="og:title" content="${entry.title}" />`), `og:title mismatch for ${entry.path}`)
+    assert.ok(
+      out.includes(`<meta property="og:description" content="${entry.description}" />`),
+      `og:description mismatch for ${entry.path}`,
+    )
+    assert.ok(out.includes(`<meta name="twitter:title" content="${entry.title}" />`), `twitter:title mismatch for ${entry.path}`)
+    assert.ok(
+      out.includes(`<meta name="twitter:description" content="${entry.description}" />`),
+      `twitter:description mismatch for ${entry.path}`,
+    )
+    assert.ok(!renderedTitles.has(entry.title), `Duplicate rendered title: ${entry.title}`)
+    assert.ok(!renderedDescs.has(entry.description), `Duplicate rendered description: ${entry.description}`)
+    renderedTitles.add(entry.title)
+    renderedDescs.add(entry.description)
+
+    const relOut = renderRouteSeoHtml(rawIndexHtml, entry, '')
+    assert.ok(relOut.includes(`<link rel="canonical" href="${entry.path}" />`), `relative canonical mismatch for ${entry.path}`)
+    assert.ok(relOut.includes(`<meta property="og:url" content="${entry.path}" />`), `relative og:url mismatch for ${entry.path}`)
+  }
   const rewrittenLdMatch = rewrittenHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)
   assert.ok(rewrittenLdMatch)
   assert.equal(JSON.parse(rewrittenLdMatch[1]).url, 'https://gupkamentor.example/')
@@ -735,4 +785,36 @@ test('seo.ts и Help.tsx формируют безопасный JSON-LD FAQPage
   assert.equal(headChildren.length, 1)
   syncFaqJsonLd(null, mockDoc)
   assert.equal(headChildren.length, 0)
+})
+
+test('LandingPage рендерится в SSR для гостя и авторизованного пользователя без внешних URL, чужих брендов и абсолютных гарантий ПДн', async () => {
+  const { LandingPage } = await vite.ssrLoadModule('/src/landing/LandingPage.tsx')
+  const { rewriteSeoHtml } = await vite.ssrLoadModule('/vite.config.ts')
+
+  const guestHtml = renderToStaticMarkup(createElement(LandingPage, { isAuthenticated: false }))
+  assert.ok(guestHtml.includes('GupkaMentor'))
+  assert.ok(guestHtml.includes('Начать проект'))
+  assert.ok(guestHtml.includes('Войти'))
+  assert.ok(guestHtml.includes('href="/register"'))
+  assert.ok(!/0 ПДн|0 PII|0 утечек|вырезает персональные данные/i.test(guestHtml))
+  assert.deepEqual(findExternalHttpUrls(guestHtml), [])
+  assert.ok(!/cofounder/i.test(guestHtml), 'В лендинге не должно быть упоминаний Cofounder')
+
+  const authHtml = renderToStaticMarkup(
+    createElement(LandingPage, { isAuthenticated: true, userName: 'Алиса' }),
+  )
+  assert.ok(authHtml.includes('Мои проекты'))
+  assert.ok(!authHtml.includes('href="/register"'), 'Авторизованного пользователя нельзя вести на /register')
+  assert.ok(!authHtml.includes('Создать такой же проект'))
+  assert.ok(!/0 ПДн|0 PII|0 утечек|вырезает персональные данные/i.test(authHtml))
+  assert.deepEqual(findExternalHttpUrls(authHtml), [])
+  assert.ok(!/cofounder/i.test(authHtml), 'В лендинге не должно быть упоминаний Cofounder')
+
+  const rawIndex = readFileSync(join(root, 'index.html'), 'utf8')
+  const once = rewriteSeoHtml(rawIndex, 'https://gupkamentor.example')
+  const twice = rewriteSeoHtml(once, 'https://gupkamentor.example')
+  assert.equal((twice.match(/"url":/g) ?? []).length, 1, 'rewriteSeoHtml не должен дублировать JSON-LD url')
+
+  const { legalDocuments } = await vite.ssrLoadModule('/src/Legal.tsx')
+  assert.match(legalDocuments.cookies.paragraphs.join(' '), /gm_theme/)
 })

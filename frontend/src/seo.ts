@@ -9,6 +9,7 @@ export type RouteSeoMeta = {
 }
 
 export const PUBLIC_SITEMAP_PATHS = [
+  '/',
   '/login',
   '/register',
   '/faq',
@@ -17,6 +18,12 @@ export const PUBLIC_SITEMAP_PATHS = [
   '/consent',
   '/cookies',
 ] as const
+
+export type PublicRouteSeoEntry = {
+  path: (typeof PUBLIC_SITEMAP_PATHS)[number]
+  title: string
+  description: string
+}
 
 const DEFAULT_DESCRIPTION =
   'GupkaMentor — AI-native PDLC-тренер и рабочее пространство для продуктовых команд: ИКР, исследования, SMARTER, Lean Canvas, User Story Map, бэклог и спринты.'
@@ -40,7 +47,7 @@ const legalSeo: Record<LegalDocument, { title: string; description: string }> = 
   cookies: {
     title: 'Файлы cookie и данные браузера · GupkaMentor',
     description:
-      'Сведения об использовании функционального cookie gm_cookie_notice и отсутствии рекламных или сторонних трекеров в GupkaMentor.',
+      'Сведения о функциональных cookie gm_cookie_notice и gm_theme и отсутствии рекламных или сторонних трекеров в GupkaMentor.',
   },
 }
 
@@ -112,9 +119,10 @@ export function resolveRouteSeo(
     case 'home':
       return {
         title: 'GupkaMentor — AI-наставник продуктовой разработки',
-        description: DEFAULT_DESCRIPTION,
+        description:
+          'AI-наставник для продуктовых команд: от гипотезы и интервью без ПДн к ИКР, SMARTER, Lean Canvas, User Story Map, бэклогу и первому спринту.',
         robots: 'index, follow',
-        canonicalPath: '/login',
+        canonicalPath: '/',
       }
     case 'login':
       return {
@@ -167,6 +175,25 @@ export function resolveRouteSeo(
       }
   }
 }
+
+const PUBLIC_ROUTE_MAP: ReadonlyArray<readonly [Route, (typeof PUBLIC_SITEMAP_PATHS)[number]]> = [
+  [{ name: 'home' }, '/'],
+  [{ name: 'login' }, '/login'],
+  [{ name: 'register' }, '/register'],
+  [{ name: 'help' }, '/faq'],
+  [{ name: 'legal', document: 'terms' }, '/terms'],
+  [{ name: 'legal', document: 'privacy' }, '/privacy'],
+  [{ name: 'legal', document: 'consent' }, '/consent'],
+  [{ name: 'legal', document: 'cookies' }, '/cookies'],
+]
+
+/** Единый манифест SEO-метаданных публичных маршрутов для сборки Vite и тестов. */
+export const PUBLIC_ROUTE_SEO_MANIFEST: readonly PublicRouteSeoEntry[] = PUBLIC_ROUTE_MAP.map(
+  ([route, path]) => {
+    const meta = resolveRouteSeo(route)
+    return { path, title: meta.title, description: meta.description }
+  },
+)
 
 function upsertMeta(doc: Document, attrName: 'name' | 'property', attrValue: string, content: string): void {
   let tag = doc.head.querySelector(`meta[${attrName}="${attrValue}"]`)

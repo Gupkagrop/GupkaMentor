@@ -33,7 +33,11 @@ _MEDIA_TYPES = {
     ".txt": "text/plain; charset=utf-8",
     ".xml": "application/xml; charset=utf-8",
     ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
     ".ico": "image/x-icon",
+    ".woff": "font/woff",
     ".woff2": "font/woff2",
 }
 
@@ -148,6 +152,11 @@ def _serve_spa(norm_path: str, dist_resolved: Path) -> Response:
     if is_api_path(norm_path):
         return _json_not_found()
     if PUBLIC_SPA_RE.fullmatch(norm_path):
+        slug = norm_path.strip("/")
+        if slug:
+            route_html = _resolve_contained_file(dist_resolved, f"{slug}/index.html")
+            if route_html is not None:
+                return FileResponse(route_html, media_type=_HTML_MEDIA_TYPE, headers=_SPA_HEADERS)
         index_html = _resolve_contained_file(dist_resolved, "index.html")
         if index_html is None:
             return _json_not_found()
