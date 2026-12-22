@@ -91,8 +91,8 @@ class ToolDispatchResult:
 ToolHandler = Callable[[Any, ToolContext], Awaitable[ToolDispatchResult]]
 
 
-def _sanitize_gigachat_parameters(schema: dict[str, Any]) -> dict[str, Any]:
-    """Убирает anyOf/null и default=null из JSON Schema параметров для GigaChat API."""
+def _sanitize_tool_parameters(schema: dict[str, Any]) -> dict[str, Any]:
+    """Убирает anyOf/null и default=null из JSON Schema параметров инструментов."""
     cleaned = dict(schema)
     raw_props = cleaned.get("properties")
     if isinstance(raw_props, dict):
@@ -117,7 +117,7 @@ def _sanitize_gigachat_parameters(schema: dict[str, Any]) -> dict[str, Any]:
 
 @dataclass(frozen=True, slots=True)
 class ToolSpec:
-    """Декларативное описание инструмента для GigaChat functions и ToolRegistry."""
+    """Декларативное описание инструмента для LLM function-calling и ToolRegistry."""
 
     name: str
     description: str
@@ -127,12 +127,12 @@ class ToolSpec:
     few_shot_examples: tuple[dict[str, Any], ...] = ()
     return_parameters: dict[str, Any] | None = None
 
-    def to_gigachat_function(self) -> dict[str, Any]:
-        """Возвращает плоское описание функции в формате Sber GigaChat REST API."""
+    def to_function_spec(self) -> dict[str, Any]:
+        """Возвращает плоское описание функции для OpenAI-совместимого tool-calling."""
         spec: dict[str, Any] = {
             "name": self.name,
             "description": self.description,
-            "parameters": _sanitize_gigachat_parameters(self.args_model.model_json_schema()),
+            "parameters": _sanitize_tool_parameters(self.args_model.model_json_schema()),
         }
         if self.few_shot_examples:
             spec["few_shot_examples"] = [dict(ex) for ex in self.few_shot_examples]
@@ -884,9 +884,9 @@ class ToolRegistry:
         """Регистрирует инструмент в реестре."""
         self._specs[spec.name] = spec
 
-    def gigachat_functions(self) -> list[dict[str, Any]]:
+    def function_specs(self) -> list[dict[str, Any]]:
         """Возвращает плоский список описаний функций для запроса /chat/completions."""
-        return [spec.to_gigachat_function() for spec in self._specs.values()]
+        return [spec.to_function_spec() for spec in self._specs.values()]
 
     def label_for(self, tool_name: str, parsed_args: dict[str, Any] | None = None) -> str:
         """Возвращает безопасную человекочитаемую подпись шага для UI."""

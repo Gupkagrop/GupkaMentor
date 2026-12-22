@@ -563,8 +563,8 @@ def test_evaluate_gate_912_all_branches() -> None:
     # Правило 3: GO План A.
     go_res = load_mod.evaluate_gate_912(
         eval_passed=True,
-        eval_model="GigaChat-2-Pro",
-        vps_model="GigaChat-2-Pro",
+        eval_model="openrouter/free",
+        vps_model="openrouter/free",
         two_user_acceptance_passed=True,
         run_3=base_run_3,
         run_7=base_run_7,
@@ -582,8 +582,8 @@ def test_evaluate_gate_912_all_branches() -> None:
     )
     nogo_3_504 = load_mod.evaluate_gate_912(
         eval_passed=True,
-        eval_model="GigaChat-2-Pro",
-        vps_model="GigaChat-2-Pro",
+        eval_model="openrouter/free",
+        vps_model="openrouter/free",
         two_user_acceptance_passed=True,
         run_3=run_3_504,
         run_7=base_run_7,
@@ -606,8 +606,8 @@ def test_evaluate_gate_912_all_branches() -> None:
     )
     nogo_shared_504 = load_mod.evaluate_gate_912(
         eval_passed=True,
-        eval_model="GigaChat-2-Pro",
-        vps_model="GigaChat-2-Pro",
+        eval_model="openrouter/free",
+        vps_model="openrouter/free",
         two_user_acceptance_passed=True,
         run_3=base_run_3,
         run_7=base_run_7,
@@ -624,8 +624,8 @@ def test_evaluate_gate_912_all_branches() -> None:
     )
     nogo_db_timeout = load_mod.evaluate_gate_912(
         eval_passed=True,
-        eval_model="GigaChat-2-Pro",
-        vps_model="GigaChat-2-Pro",
+        eval_model="openrouter/free",
+        vps_model="openrouter/free",
         two_user_acceptance_passed=True,
         run_3=base_run_3,
         run_7=base_run_7,
@@ -639,8 +639,8 @@ def test_evaluate_gate_912_all_branches() -> None:
     bad_db_nonzero = load_mod.DbRunningCheckResult(exit_code=0, running_count=1, elapsed_s=1.2)
     nogo_db_nonzero = load_mod.evaluate_gate_912(
         eval_passed=True,
-        eval_model="GigaChat-2-Pro",
-        vps_model="GigaChat-2-Pro",
+        eval_model="openrouter/free",
+        vps_model="openrouter/free",
         two_user_acceptance_passed=True,
         run_3=base_run_3,
         run_7=base_run_7,
@@ -654,8 +654,8 @@ def test_evaluate_gate_912_all_branches() -> None:
     # П. 1: несовпадение модели, посторонний статус (429 RATE_LIMITED), отсутствие DRAFT_STALE.
     nogo_model = load_mod.evaluate_gate_912(
         eval_passed=True,
-        eval_model="GigaChat-2-Pro",
-        vps_model="GigaChat-3-Ultra",
+        eval_model="openrouter/free",
+        vps_model="Qwen/Qwen3-235B-A22B-Instruct-2507",
         two_user_acceptance_passed=True,
         run_3=base_run_3,
         run_7=base_run_7,
@@ -676,8 +676,8 @@ def test_evaluate_gate_912_all_branches() -> None:
     )
     nogo_ratelimited = load_mod.evaluate_gate_912(
         eval_passed=True,
-        eval_model="GigaChat-2-Pro",
-        vps_model="GigaChat-2-Pro",
+        eval_model="openrouter/free",
+        vps_model="openrouter/free",
         two_user_acceptance_passed=True,
         run_3=base_run_3,
         run_7=base_run_7,
@@ -698,8 +698,8 @@ def test_evaluate_gate_912_all_branches() -> None:
     )
     nogo_no_stale = load_mod.evaluate_gate_912(
         eval_passed=True,
-        eval_model="GigaChat-2-Pro",
-        vps_model="GigaChat-2-Pro",
+        eval_model="openrouter/free",
+        vps_model="openrouter/free",
         two_user_acceptance_passed=True,
         run_3=base_run_3,
         run_7=base_run_7,
@@ -713,8 +713,8 @@ def test_evaluate_gate_912_all_branches() -> None:
     # Правило 2: PLAN_B при 504 > 0 на стрессе 15-21 (без блокеров п. 1).
     plan_b_stress_504 = load_mod.evaluate_gate_912(
         eval_passed=True,
-        eval_model="GigaChat-2-Pro",
-        vps_model="GigaChat-2-Pro",
+        eval_model="openrouter/free",
+        vps_model="openrouter/free",
         two_user_acceptance_passed=True,
         run_3=base_run_3,
         run_7=base_run_7,
@@ -729,8 +729,8 @@ def test_evaluate_gate_912_all_branches() -> None:
     run_7_low_rate = _make_run_summary(total_accounts=7, succeeded_count=5, busy_count=2)
     plan_b_low_rate = load_mod.evaluate_gate_912(
         eval_passed=True,
-        eval_model="GigaChat-2-Pro",
-        vps_model="GigaChat-2-Pro",
+        eval_model="openrouter/free",
+        vps_model="openrouter/free",
         two_user_acceptance_passed=True,
         run_3=base_run_3,
         run_7=run_7_low_rate,
@@ -751,8 +751,8 @@ def test_evaluate_gate_912_all_branches() -> None:
     )
     nogo_borderline = load_mod.evaluate_gate_912(
         eval_passed=True,
-        eval_model="GigaChat-2-Pro",
-        vps_model="GigaChat-2-Pro",
+        eval_model="openrouter/free",
+        vps_model="openrouter/free",
         two_user_acceptance_passed=True,
         run_3=base_run_3,
         run_7=run_7_borderline,

@@ -12,7 +12,6 @@ from app.llm.base import (
     ChatTransport,
     OnCompletionsHttpHook,
 )
-from app.llm.gigachat import GigaChatProvider
 from app.llm.mock import MockLLMProvider
 from app.llm.openai_compat import OpenAICompatibleProvider
 
@@ -84,14 +83,6 @@ def _build_entry(provider_id: str, settings: Settings) -> ProviderEntry:
             transport=MockLLMProvider(),
             model="mock",
             max_concurrency=4,
-        )
-
-    if provider_id == "gigachat":
-        return ProviderEntry(
-            name="gigachat",
-            transport=GigaChatProvider(settings),
-            model=settings.gigachat_model,
-            max_concurrency=1,
         )
 
     if provider_id == "cloudru":
@@ -166,7 +157,5 @@ def build_llm_transport(settings: Settings) -> ChatTransport:
     chain = settings.resolved_provider_chain
     if chain == ("mock",):
         return MockLLMProvider()
-    if chain == ("gigachat",):
-        return GigaChatProvider(settings)
     entries = tuple(_build_entry(provider_id, settings) for provider_id in chain)
     return ProviderChainTransport(entries)

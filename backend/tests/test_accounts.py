@@ -118,7 +118,7 @@ async def test_moderation_measured_tokens_and_shared_project_survive_deletion(
         async with begin_immediate(app.state.session_factory) as session:
             run = await session.scalar(select(AgentRun).where(AgentRun.owner_id == user_id))
             assert run is not None
-            run.provider = "gigachat"
+            run.provider = "openrouter"
             run.prompt_tokens, run.completion_tokens = 20, 7
         users = await client.get("/api/v1/admin/users", headers=admin)
         usage = next(row for row in users.json() if row["id"] == user_id)

@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -28,101 +27,103 @@ def _make_settings(**overrides: object) -> Settings:
     return Settings(**params)  # type: ignore[arg-type]
 
 
-def test_gigachat_settings_defaults_and_no_max_model_requests() -> None:
-    """Проверяет дефолты GigaChat/max_tokens и отсутствие llm_max_model_requests."""
+def test_llm_settings_defaults_and_no_max_model_requests() -> None:
+    """Проверяет дефолты OpenAI-провайдеров/max_tokens и отсутствие llm_max_model_requests."""
     settings = _make_settings()
     assert settings.llm_max_tokens == 2200
-    assert settings.gigachat_scope == "GIGACHAT_API_PERS"
-    assert settings.gigachat_model == "GigaChat-3-Ultra"
-    assert settings.gigachat_oauth_url == "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
-    assert settings.gigachat_base_url == "https://api.giga.chat/v1"
-    assert settings.gigachat_ca_bundle is None
-    assert settings.gigachat_auth_key is None
-    assert settings.gigachat_verify_ssl is True
-    assert settings.gigachat_cancel_cooldown_sec == 2.0
-    assert settings.gigachat_use_json_schema is False
+    assert settings.llm_provider == "mock"
+    assert settings.cloudru_model == "Qwen/Qwen3-235B-A22B-Instruct-2507"
+    assert settings.cloudru_base_url == "https://foundation-models.api.cloud.ru/v1"
+    assert settings.cloudru_api_key is None
+    assert settings.openrouter_model == "openrouter/free"
+    assert settings.openrouter_base_url == "https://openrouter.ai/api/v1"
+    assert settings.openrouter_api_key is None
+    assert settings.llm_use_json_schema is False
+    assert settings.frontend_dist_dir is None
     assert "llm_max_model_requests" not in Settings.model_fields
 
 
-def test_app_settings_pin_pro_model(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_app_settings_read_env_provider_model(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(Settings.model_config, "env_file", None)
     monkeypatch.setenv("JWT_SECRET", _TEST_JWT_SECRET)
-    monkeypatch.setenv("LLM_PROVIDER", "gigachat")
-    monkeypatch.setenv("GIGACHAT_MODEL", "GigaChat-2")
+    monkeypatch.setenv("LLM_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free")
     get_settings.cache_clear()
     try:
-        assert get_settings().gigachat_model == "GigaChat-3-Ultra"
+        resolved = get_settings()
+        assert resolved.openrouter_model == "meta-llama/llama-3.3-70b-instruct:free"
+        assert resolved.active_llm_model == "meta-llama/llama-3.3-70b-instruct:free"
     finally:
         get_settings.cache_clear()
 
 
-def test_gigachat_settings_empty_str_to_none_and_basic_prefix_normalization() -> None:
-    """Проверяет empty_str_to_none и очистку префикса Basic без утечки секрета."""
-    blank = _make_settings(gigachat_auth_key="   ", gigachat_ca_bundle="  \t ")
-    assert blank.gigachat_auth_key is None
-    assert blank.gigachat_ca_bundle is None
-
-    with_basic = _make_settings(gigachat_auth_key="Basic dGVzdA==")
-    assert with_basic.gigachat_auth_key == "dGVzdA=="
-
-    with_lower_basic = _make_settings(gigachat_auth_key="  basic   dGVzdDI=  ")
-    assert with_lower_basic.gigachat_auth_key == "dGVzdDI="
-
-    only_basic = _make_settings(gigachat_auth_key="Basic   ")
-    assert only_basic.gigachat_auth_key is None
-
-
-def test_gigachat_ca_bundle_validation(tmp_path: Path) -> None:
-    """Проверяет принятие читаемого файла CA и отклонение несуществующего пути или директории."""
-    ca_file = tmp_path / "russian_ca.pem"
-    ca_file.write_text(
-        "-----BEGIN CERTIFICATE-----\ntest\n-----END CERTIFICATE-----\n", encoding="utf-8"
+def test_llm_settings_empty_str_to_none() -> None:
+    """Проверяет empty_str_to_none для опциональных ключей и FRONTEND_DIST_DIR."""
+    blank = _make_settings(
+        cloudru_api_key="   ",
+        openrouter_api_key="  \t ",
+        frontend_dist_dir="   ",
     )
-
-    ok = _make_settings(gigachat_ca_bundle=f"  {ca_file}  ")
-    assert ok.gigachat_ca_bundle == str(ca_file)
-
-    with pytest.raises(ValidationError):
-        _make_settings(gigachat_ca_bundle=str(tmp_path / "missing_ca.pem"))
-
-    with pytest.raises(ValidationError):
-        _make_settings(gigachat_ca_bundle=str(tmp_path))
+    assert blank.cloudru_api_key is None
+    assert blank.openrouter_api_key is None
+    assert blank.frontend_dist_dir is None
 
 
-def test_gigachat_prod_security_and_dev_overrides() -> None:
-    """В prod запрещены verify_ssl=False и не-https URL; в dev локальные стенды разрешены."""
+def test_llm_prod_security_and_dev_overrides() -> None:
+    """В prod запрещены http:// URL у провайдеров; в dev локальные стенды разрешены."""
     dev_local = _make_settings(
         llm_env="dev",
-        gigachat_verify_ssl=False,
-        gigachat_oauth_url="http://127.0.0.1:9443/api/v2/oauth",
-        gigachat_base_url="http://127.0.0.1:8080/v1",
+        cloudru_base_url="http://127.0.0.1:8080/v1",
+        openrouter_base_url="http://127.0.0.1:8081/api/v1",
     )
-    assert dev_local.gigachat_verify_ssl is False
+    assert dev_local.cloudru_base_url == "http://127.0.0.1:8080/v1"
+    assert dev_local.openrouter_base_url == "http://127.0.0.1:8081/api/v1"
 
-    with pytest.raises(ValidationError):
-        _make_settings(llm_env="prod", gigachat_verify_ssl=False)
-
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="https://"):
         _make_settings(
             llm_env="prod",
-            gigachat_oauth_url="http://ngw.devices.sberbank.ru:9443/api/v2/oauth",
+            llm_provider="cloudru",
+            cloudru_api_key="test-cloudru-key",
+            cloudru_base_url="http://foundation-models.api.cloud.ru/v1",
         )
 
-    with pytest.raises(ValidationError):
-        _make_settings(llm_env="prod", gigachat_base_url="http://api.giga.chat/v1")
+    with pytest.raises(ValidationError, match="https://"):
+        _make_settings(
+            llm_env="prod",
+            llm_provider="openrouter",
+            openrouter_api_key="test-or-key",
+            openrouter_base_url="http://openrouter.ai/api/v1",
+        )
 
 
-def test_gigachat_auth_key_hidden_in_validation_error() -> None:
-    """Проверяет, что hide_input_in_errors скрывает переданный ключ при ошибке валидации."""
-    leaked_secret = "super-secret-gigachat-token-" + ("x" * 2060)
-    with pytest.raises(ValidationError) as exc_info:
-        _make_settings(gigachat_auth_key=leaked_secret)
-    assert leaked_secret not in str(exc_info.value)
+def test_api_key_hidden_in_validation_error() -> None:
+    """Проверяет, что hide_input_in_errors скрывает реальные секреты при ошибке валидации."""
+    leaked_jwt = "super-secret-jwt-short"
+    with pytest.raises(ValidationError) as jwt_exc:
+        _make_settings(jwt_secret=leaked_jwt)
+    assert leaked_jwt not in str(jwt_exc.value)
+
+    leaked_api_key = "sk-or-v1-super-secret-extra-provider-key"
+    bad_extra_json = json.dumps(
+        [
+            {
+                "id": "mock",
+                "base_url": "https://openrouter.ai/api/v1",
+                "api_key": leaked_api_key,
+                "model": "openrouter/free",
+            }
+        ]
+    )
+    with pytest.raises(ValidationError) as extra_exc:
+        _make_settings(llm_extra_providers_json=bad_extra_json)
+    assert leaked_api_key not in str(extra_exc.value)
 
 
-def test_gigachat_prod_requires_auth_key() -> None:
-    with pytest.raises(ValidationError, match="GIGACHAT_AUTH_KEY"):
-        _make_settings(llm_env="prod", llm_provider="gigachat", gigachat_auth_key=None)
+def test_llm_prod_requires_api_keys() -> None:
+    with pytest.raises(ValidationError, match="CLOUDRU_API_KEY"):
+        _make_settings(llm_env="prod", llm_provider="cloudru", cloudru_api_key=None)
+    with pytest.raises(ValidationError, match="OPENROUTER_API_KEY"):
+        _make_settings(llm_env="prod", llm_provider="openrouter", openrouter_api_key=None)
     assert _make_settings(llm_env="prod", llm_provider="mock").llm_provider == "mock"
 
 
@@ -240,7 +241,7 @@ async def test_llm_chat_transport_dtos_and_backward_compatibility() -> None:
     envelope = AIEnvelope(mode="general", reply="Готов помочь с разбором проекта.")
     turn_result = AgentTurnResult(
         envelope=envelope,
-        model_id="GigaChat-2-Pro",
+        model_id="openrouter/free",
         prompt_version="v2.1",
         telemetry=telemetry,
     )

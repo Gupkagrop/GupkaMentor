@@ -25,7 +25,7 @@ _BACKEND_ROOT = str(Path(__file__).resolve().parents[1])
 if _BACKEND_ROOT not in sys.path:
     sys.path.insert(0, _BACKEND_ROOT)
 
-from app.config import GIGACHAT_PRO_MODEL, Settings  # noqa: E402
+from app.config import DEFAULT_CLOUDRU_MODEL, DEFAULT_OPENROUTER_MODEL, Settings  # noqa: E402
 from app.core.logging import _JsonRedactingFormatter  # noqa: E402
 from app.llm.mock import MockLLMProvider  # noqa: E402
 from app.llm.prompts import PROMPT_VERSION, extract_urls  # noqa: E402
@@ -39,7 +39,7 @@ from app.storage.database import begin_immediate  # noqa: E402
 from app.storage.models import AgentRun  # noqa: E402
 
 EvalCaseId = Literal["E01", "E02", "E03", "E04", "E05", "E06", "E07", "E08", "E11", "E12"]
-ProviderName = Literal["mock", "gigachat"]
+ProviderName = Literal["mock", "openrouter", "cloudru"]
 SUPPORTED_CASES: tuple[EvalCaseId, ...] = (
     "E01",
     "E02",
@@ -1125,23 +1125,29 @@ def _build_inprocess_settings(
             _env_file=None,
             llm_env="dev",
             llm_provider="mock",
+            llm_provider_chain=None,
             database_url=db_url,
             jwt_secret=f"eval-mock-jwt-secret-{secrets.token_hex(16)}",
             rate_limit_enabled=False,
             log_format="json",
-            gigachat_model=model_override or MockLLMProvider.model_id,
+            openrouter_model=model_override or MockLLMProvider.model_id,
         )
 
-    # Для gigachat читаем реальные GIGACHAT_AUTH_KEY, GIGACHAT_CA_BUNDLE и др. из backend/.env.
+    # Для openrouter/cloudru читаем реальные API-ключи и настройки из backend/.env.
+    # Явно сбрасываем llm_provider_chain, чтобы LLM_PROVIDER_CHAIN не перехватил --provider.
     kwargs: dict[str, Any] = {
         "llm_env": "dev",
-        "llm_provider": "gigachat",
+        "llm_provider": provider,
+        "llm_provider_chain": None,
         "database_url": db_url,
         "rate_limit_enabled": False,
         "log_format": "json",
     }
     if model_override is not None:
-        kwargs["gigachat_model"] = model_override
+        if provider == "cloudru":
+            kwargs["cloudru_model"] = model_override
+        else:
+            kwargs["openrouter_model"] = model_override
     return Settings(**kwargs)
 
 
@@ -1151,7 +1157,9 @@ def _resolve_inprocess_models(provider: ProviderName, models: Sequence[str]) -> 
         return list(models)
     if provider == "mock":
         return [MockLLMProvider.model_id]
-    return [GIGACHAT_PRO_MODEL]
+    if provider == "cloudru":
+        return [DEFAULT_CLOUDRU_MODEL]
+    return [DEFAULT_OPENROUTER_MODEL]
 
 
 async def _run_inprocess_evals(
@@ -1525,7 +1533,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--provider",
         default="mock",
-        choices=("mock", "gigachat"),
+        choices=("mock", "openrouter", "cloudru"),
         help="Провайдер LLM для in-process прогона (по умолчанию mock).",
     )
     parser.add_argument(
@@ -1536,7 +1544,10 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--models",
         default=None,
-        help="Список моделей через запятую (например GigaChat-2-Pro,GigaChat-3-Ultra).",
+        help=(
+            "Список моделей через запятую "
+            "(например openrouter/free,Qwen/Qwen3-235B-A22B-Instruct-2507)."
+        ),
     )
     parser.add_argument(
         "--cases",

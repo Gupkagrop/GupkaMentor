@@ -1,4 +1,4 @@
-"""CLI-инструмент «Паспорт качества тренера»: 3 кейса × N повторов (mock и GigaChat)."""
+"""CLI «Паспорт качества тренера»: 3 кейса × N повторов (mock и OpenAI-совместимые LLM)."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ _BACKEND_ROOT = str(Path(__file__).resolve().parents[1])
 if _BACKEND_ROOT not in sys.path:
     sys.path.insert(0, _BACKEND_ROOT)
 
-from app.config import GIGACHAT_PRO_MODEL  # noqa: E402
+from app.config import DEFAULT_CLOUDRU_MODEL, DEFAULT_OPENROUTER_MODEL  # noqa: E402
 from app.llm.mock import MockLLMProvider  # noqa: E402
 from app.llm.prompts import PROMPT_VERSION  # noqa: E402
 from app.main import create_app  # noqa: E402
@@ -51,7 +51,7 @@ SUPPORTED_PASSPORT_CASES: tuple[PassportCaseId, ...] = (
     "P3_smarter_gap",
 )
 
-_GIGACHAT_COOLDOWN_GAP_S = 2.1
+_PROVIDER_COOLDOWN_GAP_S = 1.0
 _R01_CONTENT = (
     "Студент второго курса тратит около 15 минут в конце месяца, "
     "чтобы вручную проверить мелкие списания за подписки в банковской выписке."
@@ -688,10 +688,13 @@ async def run_quality_passport(
     timeout_s: float,
 ) -> dict[str, Any]:
     """Запускает 3 фиксированных кейса × repeats строго в 1 поток."""
+    default_model = (
+        MockLLMProvider.model_id
+        if provider == "mock"
+        else (DEFAULT_CLOUDRU_MODEL if provider == "cloudru" else DEFAULT_OPENROUTER_MODEL)
+    )
     resolved_model = (
-        model_override.strip()
-        if model_override and model_override.strip()
-        else (MockLLMProvider.model_id if provider == "mock" else GIGACHAT_PRO_MODEL)
+        model_override.strip() if model_override and model_override.strip() else default_model
     )
     resolved_sha = resolve_build_sha(build_sha)
     generated_at_utc = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -705,8 +708,8 @@ async def run_quality_passport(
             timeout_s=timeout_s,
         )
         all_rows.extend(repeat_rows)
-        if provider == "gigachat" and repeat_idx < repeats:
-            await asyncio.sleep(_GIGACHAT_COOLDOWN_GAP_S)
+        if provider != "mock" and repeat_idx < repeats:
+            await asyncio.sleep(_PROVIDER_COOLDOWN_GAP_S)
 
     summaries: list[dict[str, Any]] = []
     for case_id in SUPPORTED_PASSPORT_CASES:
@@ -886,13 +889,16 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--provider",
         default="mock",
-        choices=("mock", "gigachat"),
+        choices=("mock", "openrouter", "cloudru"),
         help="Провайдер LLM для прогона (по умолчанию mock).",
     )
     parser.add_argument(
         "--model",
         default=None,
-        help=f"Модель провайдера (для gigachat по умолчанию {GIGACHAT_PRO_MODEL}).",
+        help=(
+            f"Модель провайдера (по умолчанию {DEFAULT_OPENROUTER_MODEL} для openrouter, "
+            f"{DEFAULT_CLOUDRU_MODEL} для cloudru)."
+        ),
     )
     parser.add_argument(
         "--repeats",

@@ -29,31 +29,33 @@
 | **Разработка** | Бэклог (`AgentBrief`) · Спринты · Daily / Demo / Retro | `result_url` + медиана `cycle_time`, ёмкость спринта, проверка обещаний Retro |
 | **Сквозные функции** | ИИ-тренер (`10` режимов, `3` стиля) · Поиск · Экспорт | Поиск `Ctrl+K`, `DecisionTrail`, экспорт решения `.md` и PDF, `5` read-tools (`0 PII`) |
 
-Дополнительно встроены: модерация аккаунтов (`ADMIN_USER_IDS`), подтверждение почты и сброс пароля через Resend, объявления, светлая дизайн-система ([DESIGN.md](DESIGN.md)) и конфигурация production-деплоя в Docker + Caddy ([deploy/README.md](deploy/README.md)).
+Дополнительно встроены: модерация аккаунтов (`ADMIN_USER_IDS`), подтверждение почты и сброс пароля через Resend, объявления, светлая дизайн-система ([DESIGN.md](DESIGN.md)) и гайд по нативному single-process VPS-деплою за Caddy или Nginx ([deploy/README.md](deploy/README.md)).
 
 ## Архитектура и стек
 
 ```mermaid
 flowchart LR
-    UI["React 19 + TypeScript (Vite SPA)"] -->|"REST API /api/v1 (JSON + JWT)"| API["FastAPI Backend"]
-    API --> DB[("SQLite WAL (Alembic)")]
-    API --> LLM["LLM Gateway (Mock / GigaChat / Cloud.ru / OpenRouter)"]
+    Client["Браузер"] --> Proxy["Caddy / Nginx (HTTPS)"]
+    Proxy --> App["FastAPI (single-process: /api/v1 + frontend/dist)"]
+    App --> DB[("SQLite WAL (Alembic)")]
+    App --> LLM["LLM Gateway (Mock / OpenRouter / Cloud.ru / Extra OpenAI-compat)"]
 ```
 
 | Слой | Технологии |
 |---|---|
 | **Frontend** | `React 19`, `TypeScript 5.9` (`strict`), `Vite 7`, `@fontsource/inter`, Vanilla CSS ([DESIGN.md](DESIGN.md)) |
-| **Backend** | `Python 3.12+`, `FastAPI`, `Pydantic v2`, `SQLAlchemy 2.x (async)`, `SQLite WAL` + `Alembic`, `JWT` + `Argon2` |
-| **ИИ-контур** | `AgentRunner`, `5` read-tools (`0 PII`), цепочка провайдеров (`mock`, `GigaChat`, `Cloud.ru`, `OpenRouter`), [contracts/backend-ai.md](contracts/backend-ai.md) |
-| **Качество и деплой** | `ruff`, `mypy --strict`, `pytest`, `node --test`, Docker + Caddy ([deploy/](deploy/)) |
+| **Backend & Serving** | `Python 3.12+`, `FastAPI`, `Pydantic v2`, `SQLAlchemy 2.x (async)`, `SQLite WAL` + `Alembic`, `JWT` + `Argon2`, раздача `frontend/dist` и security headers из одного процесса |
+| **ИИ-контур** | `AgentRunner`, `5` read-tools (`0 PII`), OpenAI-совместимый шлюз (`mock`, `openrouter`, `cloudru`, `LLM_EXTRA_PROVIDERS_JSON`), [contracts/backend-ai.md](contracts/backend-ai.md) |
+| **Качество и деплой** | `ruff`, `mypy --strict`, `pytest`, `node --test`, нативный `systemd` + Caddy / Nginx ([deploy/](deploy/)) |
 
 ## Быстрый старт
 
-### 1. Backend (`http://127.0.0.1:8000`)
+### Режим разработки (два dev-сервера)
 
-Скопируйте `backend/.env.example` в `backend/.env` и задайте уникальный `JWT_SECRET` (минимум 32 байта). Для локального запуска без внешних API-ключей используйте `LLM_PROVIDER=mock`.
+Скопируйте `backend/.env.example` в `backend/.env` и задайте уникальный `JWT_SECRET` (минимум 32 байта). Для локальной работы без внешних ключей оставьте `LLM_PROVIDER=mock`.
 
 ```powershell
+# 1. Backend (http://127.0.0.1:8000)
 uv venv backend\.venv --python 3.12
 uv pip install --python backend\.venv\Scripts\python.exe -r backend\requirements-dev.txt
 Push-Location backend
@@ -61,21 +63,28 @@ Push-Location backend
 .\.venv\Scripts\python.exe -m app.seed
 .\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000 --workers 1
 Pop-Location
-```
 
-Swagger UI (в режиме `LLM_ENV=dev`): `http://127.0.0.1:8000/docs`.  
-Демо-аккаунт сида: `demo@gupkamentor.local` / `DemoPass123!`.
-
-### 2. Frontend (`http://127.0.0.1:5173`)
-
-```powershell
+# 2. Frontend (http://127.0.0.1:5173, проксирует /api -> :8000)
 Push-Location frontend
 npm ci
 npm run dev -- --host 127.0.0.1 --port 5173
 Pop-Location
 ```
 
-Vite проксирует `/api` на `http://127.0.0.1:8000` (таймаут 90 с).
+Swagger UI (в режиме `LLM_ENV=dev`): `http://127.0.0.1:8000/docs`.  
+Демо-аккаунт сида: `demo@gupkamentor.local` / `DemoPass123!`.
+
+### Single-process сборка (как в production)
+
+Если собрана директория `frontend/dist` (или задан `FRONTEND_DIST_DIR`), FastAPI автоматически раздаёт SPA, SEO-файлы, иконки и заголовки безопасности на одном порту:
+
+```powershell
+Push-Location frontend; npm ci; npm run build; Pop-Location
+Push-Location backend
+.\.venv\Scripts\alembic.exe upgrade head
+.\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000 --workers 1
+Pop-Location
+```
 
 ## Проверки и качество
 
@@ -99,14 +108,15 @@ Pop-Location
 
 ```text
 GupkaMentor/
-├── backend/              # FastAPI, SQLAlchemy async, Alembic, AgentRunner, LLM Gateway, тесты
+├── .agents/skills/       # Проектные скилы агентов и реестр SOURCES.md
+├── backend/              # FastAPI, SQLAlchemy async, Alembic, AgentRunner, LLM Gateway, раздача dist, тесты
 │   └── data/prompts/     # Версионированные системные и режимные промпты
 ├── contracts/            # OpenAPI-схема (openapi.json) и контракт backend ↔ AI
-├── deploy/               # Dockerfile, docker-compose.yml, Caddyfile и гайд по VPS-деплою
+├── deploy/               # Нативный Caddyfile и гайд по VPS-деплою (systemd / Caddy / Nginx)
 ├── frontend/             # React 19 + TypeScript + Vite SPA, публичные SEO-страницы и тесты
 ├── AGENTS.md             # Компактная карта команд и правил для ИИ-агентов
 ├── DESIGN.md             # Визуальная система и дизайн-токены
-└── TASK.md               # Текущее состояние и бэклог развития продукта
+└── TASK.md               # Текущее состояние и 5-этапная дорожная карта продукта
 ```
 
 ## Лицензия

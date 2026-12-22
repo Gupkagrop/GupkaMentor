@@ -64,7 +64,7 @@ class ChatCompletionResponse:
 
 
 class ChatTransport(Protocol):
-    """Протокол транспорта LLM (GigaChat PERS, mock) для шлюза и AgentRunner."""
+    """Протокол транспорта LLM (OpenAI-совместимые провайдеры, mock) для шлюза и AgentRunner."""
 
     provider_name: str
     cancel_cooldown_s: float

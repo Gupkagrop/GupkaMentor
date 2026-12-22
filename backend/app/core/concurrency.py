@@ -31,7 +31,7 @@ class RuntimeLocks:
         use_legacy_slot: bool = False,
     ) -> asyncio.Semaphore:
         """Возвращает семафор конкурентности конкретного провайдера (или legacy llm_semaphore)."""
-        if use_legacy_slot or provider_name == "gigachat":
+        if use_legacy_slot:
             return self.llm_semaphore
         sem = self.provider_semaphores.get(provider_name)
         if sem is None:
@@ -46,7 +46,7 @@ class RuntimeLocks:
         use_legacy_slot: bool = False,
     ) -> float:
         """Возвращает время окончания cooldown для указанного провайдера."""
-        if use_legacy_slot or provider_name == "gigachat":
+        if use_legacy_slot:
             return self.llm_cooldown_until
         return self.provider_cooldown_until.get(provider_name, 0.0)
 
@@ -58,7 +58,7 @@ class RuntimeLocks:
         use_legacy_slot: bool = False,
     ) -> None:
         """Повышает время окончания cooldown для указанного провайдера без уменьшения."""
-        if use_legacy_slot or provider_name == "gigachat":
+        if use_legacy_slot:
             if target_until > self.llm_cooldown_until:
                 self.llm_cooldown_until = target_until
             return

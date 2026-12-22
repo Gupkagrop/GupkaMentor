@@ -24,7 +24,6 @@ from app.llm.base import (
     TurnTelemetry,
 )
 from app.llm.gateway import LLMGateway
-from app.llm.gigachat import GigaChatProvider
 from app.llm.mock import MockLLMProvider
 from app.llm.openai_compat import OpenAICompatibleProvider
 from app.llm.registry import ProviderChainTransport, ProviderEntry, build_llm_transport
@@ -115,7 +114,7 @@ async def test_openai_compat_tool_translation_and_response_parsing() -> None:
             return httpx.Response(
                 200,
                 json={
-                    "model": "GigaChat/GigaChat-4-708B-A41",
+                    "model": "Qwen/Qwen3-235B-A22B-Instruct-2507",
                     "choices": [
                         {
                             "finish_reason": "tool_calls",
@@ -162,7 +161,7 @@ async def test_openai_compat_tool_translation_and_response_parsing() -> None:
         provider_name="cloudru",
         base_url="https://foundation-models.api.cloud.ru/v1",
         api_key="test-cloudru-secret",
-        model="GigaChat/GigaChat-4-708B-A41",
+        model="Qwen/Qwen3-235B-A22B-Instruct-2507",
         extra_headers={"X-Title": "GupkaMentor"},
         client=client,
     )
@@ -187,7 +186,7 @@ async def test_openai_compat_tool_translation_and_response_parsing() -> None:
         )
         resp1 = await provider.complete(req1, deadline=loop.time() + 10.0)
         assert resp1.finish_reason == "function_call"
-        assert resp1.model_id == "GigaChat/GigaChat-4-708B-A41"
+        assert resp1.model_id == "Qwen/Qwen3-235B-A22B-Instruct-2507"
         assert resp1.tool_call is not None
         assert resp1.tool_call.name == "get_artifact"
         assert resp1.tool_call.state_id == "call_abc1"
@@ -292,18 +291,18 @@ async def test_openai_compat_errors_503_retry_429_and_size_limit(
 
 def test_settings_chain_extra_providers_and_prod_validation() -> None:
     """Проверяет цепочку провайдеров, JSON-расширение и prod-валидацию."""
-    # Обратная совместимость mock и gigachat без LLM_PROVIDER_CHAIN.
+    # Обратная совместимость mock и openrouter без LLM_PROVIDER_CHAIN.
     mock_cfg = _make_settings()
     assert mock_cfg.resolved_provider_chain == ("mock",)
     assert mock_cfg.primary_llm_provider == "mock"
     assert mock_cfg.active_llm_model == "mock"
     assert isinstance(build_llm_transport(mock_cfg), MockLLMProvider)
 
-    gc_cfg = _make_settings(llm_provider="gigachat", gigachat_auth_key="Basic ZHVtbXk=")
-    assert gc_cfg.resolved_provider_chain == ("gigachat",)
-    assert isinstance(build_llm_transport(gc_cfg), GigaChatProvider)
+    or_cfg = _make_settings(llm_provider="openrouter", openrouter_api_key="test-or-key")
+    assert or_cfg.resolved_provider_chain == ("openrouter",)
+    assert isinstance(build_llm_transport(or_cfg), ProviderChainTransport)
 
-    # Цепочка cloudru -> gigachat -> openrouter + кастомный провайдер из JSON.
+    # Цепочка cloudru -> openrouter + кастомный провайдер из JSON.
     extra_json = json.dumps(
         [
             {
@@ -318,27 +317,25 @@ def test_settings_chain_extra_providers_and_prod_validation() -> None:
     chain_cfg = _make_settings(
         llm_env="prod",
         llm_provider="mock",
-        llm_provider_chain="cloudru, gigachat, openrouter, together, cloudru",
+        llm_provider_chain="cloudru, openrouter, together, cloudru",
         cloudru_api_key="test-cloudru-key",
-        cloudru_model="GigaChat/GigaChat-4-708B-A41",
-        gigachat_auth_key="dGVzdDpzZWNyZXQ=",
+        cloudru_model="Qwen/Qwen3-235B-A22B-Instruct-2507",
         openrouter_api_key="test-or-key",
         openrouter_model="openrouter/free",
         llm_extra_providers_json=extra_json,
     )
-    assert chain_cfg.resolved_provider_chain == ("cloudru", "gigachat", "openrouter", "together")
+    assert chain_cfg.resolved_provider_chain == ("cloudru", "openrouter", "together")
     assert chain_cfg.primary_llm_provider == "cloudru"
-    assert chain_cfg.active_llm_model == "GigaChat/GigaChat-4-708B-A41"
+    assert chain_cfg.active_llm_model == "Qwen/Qwen3-235B-A22B-Instruct-2507"
 
     built = build_llm_transport(chain_cfg)
     assert isinstance(built, ProviderChainTransport)
     assert [entry.name for entry in built.entries] == [
         "cloudru",
-        "gigachat",
         "openrouter",
         "together",
     ]
-    assert [entry.max_concurrency for entry in built.entries] == [4, 1, 4, 6]
+    assert [entry.max_concurrency for entry in built.entries] == [4, 4, 6]
 
     # В prod без ключа одного из провайдеров цепочки — ошибка валидации.
     with pytest.raises(ValidationError, match="OPENROUTER_API_KEY"):
@@ -359,7 +356,7 @@ def test_settings_chain_extra_providers_and_prod_validation() -> None:
 
 
 async def test_gateway_failover_single_budget_charge_and_no_circuit_breaker() -> None:
-    """Проверяет failover cloudru -> gigachat -> openrouter, 1 списание шага и сброс на 1-го."""
+    """Проверяет failover cloudru -> backup -> openrouter, 1 списание шага и сброс на 1-го."""
     send_flags: list[bool] = []
     attempt_order: list[str] = []
 
@@ -385,10 +382,10 @@ async def test_gateway_failover_single_budget_charge_and_no_circuit_breaker() ->
         before_send: BeforePhysicalSendHook | None,
         on_http: OnCompletionsHttpHook | None,
     ) -> ChatCompletionResponse:
-        attempt_order.append("gigachat")
+        attempt_order.append("backup")
         if before_send is not None:
             before_send(request, False)
-        raise AppError(code="LLM_PROVIDER_ERROR", message="gc down", status_code=502)
+        raise AppError(code="LLM_PROVIDER_ERROR", message="backup down", status_code=502)
 
     cloudru_recovered = False
 
@@ -420,18 +417,18 @@ async def test_gateway_failover_single_budget_charge_and_no_circuit_breaker() ->
             before_send(request, False)
         return ChatCompletionResponse(
             finish_reason="stop",
-            model_id="GigaChat/GigaChat-4-708B-A41",
+            model_id="Qwen/Qwen3-235B-A22B-Instruct-2507",
             text='{"reply": "from cloudru"}',
         )
 
     cloudru = _StubTransport(provider_name="cloudru", complete_impl=_cloudru_second_turn_ok)
-    gigachat = _StubTransport(provider_name="gigachat", complete_impl=_fail_502)
+    backup = _StubTransport(provider_name="backup", complete_impl=_fail_502)
     openrouter = _StubTransport(provider_name="openrouter", complete_impl=_or_or_fail)
 
     chain = ProviderChainTransport(
         (
             ProviderEntry(name="cloudru", transport=cloudru, model="m1", max_concurrency=4),
-            ProviderEntry(name="gigachat", transport=gigachat, model="m2", max_concurrency=1),
+            ProviderEntry(name="backup", transport=backup, model="m2", max_concurrency=1),
             ProviderEntry(name="openrouter", transport=openrouter, model="m3", max_concurrency=4),
         )
     )
@@ -442,7 +439,7 @@ async def test_gateway_failover_single_budget_charge_and_no_circuit_breaker() ->
     def _before_send(_req: ChatCompletionRequest, is_retry: bool) -> None:
         send_flags.append(is_retry)
 
-    # Ход 1: cloudru (429) -> gigachat (502) -> openrouter (200); primary retry=False только 1 раз.
+    # Ход 1: cloudru (429) -> backup (502) -> openrouter (200); primary retry=False только 1 раз.
     resp1 = await gateway.call_model(
         req,
         deadline=loop.time() + 30.0,
@@ -451,10 +448,10 @@ async def test_gateway_failover_single_budget_charge_and_no_circuit_breaker() ->
         before_physical_send=_before_send,
     )
     assert resp1.model_id == "openrouter/free"
-    assert attempt_order == ["cloudru", "gigachat", "openrouter"]
+    assert attempt_order == ["cloudru", "backup", "openrouter"]
     assert send_flags == [False, True, True]
 
-    # Повторный шаг внутри того же хода пропускает упавшие cloudru/gigachat сразу в openrouter.
+    # Повторный шаг внутри того же хода пропускает упавшие cloudru/backup сразу в openrouter.
     resp_same_turn = await gateway.call_model(
         req,
         deadline=loop.time() + 30.0,
@@ -462,7 +459,7 @@ async def test_gateway_failover_single_budget_charge_and_no_circuit_breaker() ->
         telemetry=TurnTelemetry(),
     )
     assert resp_same_turn.model_id == "openrouter/free"
-    assert attempt_order == ["cloudru", "gigachat", "openrouter", "openrouter"]
+    assert attempt_order == ["cloudru", "backup", "openrouter", "openrouter"]
 
     # Ход 2 (новый экземпляр LLMGateway, без circuit-breaker): снова начинается с cloudru.
     cloudru_recovered = True
@@ -473,12 +470,12 @@ async def test_gateway_failover_single_budget_charge_and_no_circuit_breaker() ->
         min_remaining_s=0.0,
         telemetry=TurnTelemetry(),
     )
-    assert resp2.model_id == "GigaChat/GigaChat-4-708B-A41"
+    assert resp2.model_id == "Qwen/Qwen3-235B-A22B-Instruct-2507"
     assert attempt_order[-1] == "cloudru_turn2"
 
 
 async def test_gateway_per_provider_concurrency_isolation() -> None:
-    """Параллельные запросы к cloudru (4 слота) не блокируются занятым Semaphore(1) GigaChat."""
+    """Параллельные запросы к cloudru (4 слота) не блокируются занятым legacy llm_semaphore."""
     active_cloudru = 0
     max_active_cloudru = 0
     both_running = asyncio.Event()
@@ -498,12 +495,12 @@ async def test_gateway_per_provider_concurrency_isolation() -> None:
         active_cloudru -= 1
         return ChatCompletionResponse(
             finish_reason="stop",
-            model_id="GigaChat/GigaChat-4-708B-A41",
+            model_id="Qwen/Qwen3-235B-A22B-Instruct-2507",
             text="ok",
         )
 
     locks = RuntimeLocks()
-    # Имитируем занятый слот GigaChat.
+    # Имитируем занятый legacy-слот Semaphore(1).
     await locks.llm_semaphore.acquire()
     try:
         cloudru = _StubTransport(provider_name="cloudru", complete_impl=_slow_cloudru)
@@ -532,10 +529,9 @@ async def test_health_endpoint_reports_primary_chain_provider(tmp_path: Path) ->
     """GET /api/v1/health отражает основного провайдера и модель из LLM_PROVIDER_CHAIN."""
     settings = _make_settings(
         database_url=f"sqlite+aiosqlite:///{tmp_path / 'health_chain.sqlite'}",
-        llm_provider_chain="cloudru,gigachat,openrouter",
+        llm_provider_chain="cloudru,openrouter",
         cloudru_api_key="test-cloudru-key",
-        cloudru_model="GigaChat/GigaChat-4-708B-A41",
-        gigachat_auth_key="dGVzdDpzZWNyZXQ=",
+        cloudru_model="Qwen/Qwen3-235B-A22B-Instruct-2507",
         openrouter_api_key="test-or-key",
     )
     app = create_app(settings=settings)
@@ -549,4 +545,90 @@ async def test_health_endpoint_reports_primary_chain_provider(tmp_path: Path) ->
         res = await client.get("/api/v1/health")
     assert res.status_code == 200
     assert res.json()["llm_provider"] == "cloudru"
-    assert res.json()["llm_model"] == "GigaChat/GigaChat-4-708B-A41"
+    assert res.json()["llm_model"] == "Qwen/Qwen3-235B-A22B-Instruct-2507"
+
+
+async def test_openai_compat_json_schema_response_format_wire_payload(tmp_path: Path) -> None:
+    """При llm_use_json_schema=True отправляется OpenAI-формат response_format.json_schema."""
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    from app.agent.runner import AgentRunner
+    from app.agent.tools import ToolRegistry
+    from app.llm.base import LLMRequest
+
+    captured_bodies: list[dict[str, Any]] = []
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        captured_bodies.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(
+            200,
+            json={
+                "model": "openrouter/free",
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": json.dumps(
+                                {
+                                    "mode": "general",
+                                    "reply": "Ответ в строгом формате.",
+                                    "questions": [],
+                                    "quick_replies": [],
+                                    "cited_source_ids": [],
+                                    "evidence_quotes": [],
+                                    "draft": None,
+                                },
+                                ensure_ascii=False,
+                            ),
+                        },
+                    }
+                ],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+            },
+        )
+
+    settings = _make_settings(
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'json_schema.sqlite'}",
+        llm_provider="openrouter",
+        openrouter_api_key="test-or-key",
+        llm_use_json_schema=True,
+    )
+    client = httpx.AsyncClient(transport=httpx.MockTransport(_handler))
+    provider = OpenAICompatibleProvider(
+        provider_name="openrouter",
+        base_url="https://openrouter.ai/api/v1",
+        api_key="test-or-key",
+        model="openrouter/free",
+        client=client,
+    )
+    try:
+        runner = AgentRunner(
+            gateway=LLMGateway(provider, RuntimeLocks(), settings),
+            settings=settings,
+            registry=ToolRegistry(),
+        )
+        loop = asyncio.get_running_loop()
+        await runner.run_turn(
+            LLMRequest(
+                project_id="p1",
+                dialog_id="d1",
+                mode="general",
+                user_message="Привет",
+                project_title="P1",
+            ),
+            session_factory=async_sessionmaker(class_=AsyncSession),
+            owner_id="u1",
+            deadline=loop.time() + 10.0,
+        )
+    finally:
+        await client.aclose()
+
+    assert len(captured_bodies) == 1
+    rf = captured_bodies[0]["response_format"]
+    assert rf["type"] == "json_schema"
+    assert "schema" not in rf
+    assert rf["json_schema"]["name"] == "ai_envelope"
+    assert rf["json_schema"]["strict"] is True
+    assert isinstance(rf["json_schema"]["schema"], dict)
+    assert rf["json_schema"]["schema"].get("type") == "object"

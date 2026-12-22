@@ -41,7 +41,6 @@ def _settings(**overrides: object) -> Settings:
         "jwt_secret": _JWT_SECRET,
         "llm_queue_wait_cap_s": 0.2,
         "llm_turn_deadline_s": 10,
-        "gigachat_cancel_cooldown_sec": 0.15,
     }
     params.update(overrides)
     return Settings(**params)  # type: ignore[arg-type]
@@ -1332,7 +1331,7 @@ async def test_agent_runner_state_machine_wire_tool_error_repair_and_security(
             if call_no == 1:
                 return ChatCompletionResponse(
                     finish_reason="function_call",
-                    model_id="GigaChat-2-Pro",
+                    model_id="openrouter/free",
                     tool_call=ChatToolCall(
                         name="get_materials",
                         arguments="{invalid json",
@@ -1344,7 +1343,7 @@ async def test_agent_runner_state_machine_wire_tool_error_repair_and_security(
                 assert request.function_call == "auto"
                 return ChatCompletionResponse(
                     finish_reason="function_call",
-                    model_id="GigaChat-2-Pro",
+                    model_id="openrouter/free",
                     tool_call=ChatToolCall(
                         name="get_materials",
                         arguments={"source_ids": ["M01"]},
@@ -1371,7 +1370,7 @@ async def test_agent_runner_state_machine_wire_tool_error_repair_and_security(
             )
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=valid_json,
                 usage=TokenUsage(
                     prompt_tokens=100, completion_tokens=50, precached_prompt_tokens=90
@@ -1406,7 +1405,7 @@ async def test_agent_runner_state_machine_wire_tool_error_repair_and_security(
             assert request.function_call == "none"
             return ChatCompletionResponse(
                 finish_reason="error",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text="частичный текст игнорируется",
             )
 
@@ -1438,7 +1437,7 @@ async def test_agent_runner_state_machine_wire_tool_error_repair_and_security(
                 before_send(request, False)
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=json.dumps(
                     {
                         "mode": "research_plan",
@@ -1501,7 +1500,7 @@ async def test_agent_runner_state_machine_wire_tool_error_repair_and_security(
             if leak_calls == 1:
                 return ChatCompletionResponse(
                     finish_reason="stop",
-                    model_id="GigaChat-2-Pro",
+                    model_id="openrouter/free",
                     functions_state_id="secret-state-777",
                     text=json.dumps(
                         {
@@ -1517,7 +1516,7 @@ async def test_agent_runner_state_machine_wire_tool_error_repair_and_security(
             assert "secret-state-777" not in request.messages[-1]["content"]
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=json.dumps(
                     {
                         "mode": "research_plan",
@@ -1727,23 +1726,23 @@ async def test_trainer_agent_run_metrics_json_logs_and_phase2_reconciliation(
     from app.services import trainer as trainer_mod
     from app.storage.models import AgentRun, Artifact, ProjectMember
 
-    # 1) Проверяем create_app для gigachat (с ключом / без ключа) и независимый aclose() при старте.
-    with pytest.raises(RuntimeError, match="GIGACHAT_AUTH_KEY"):
+    # 1) Проверяем create_app для cloudru (с ключом / без ключа) и независимый aclose() при старте.
+    with pytest.raises(RuntimeError, match="CLOUDRU_API_KEY"):
         create_app(
             settings=_settings(
                 database_url=f"sqlite+aiosqlite:///{tmp_path / 'no_key.sqlite'}",
-                llm_provider="gigachat",
+                llm_provider="cloudru",
             )
         )
 
-    app_gc = create_app(
+    app_cloudru = create_app(
         settings=_settings(
             database_url=f"sqlite+aiosqlite:///{tmp_path / 'with_key.sqlite'}",
-            llm_provider="gigachat",
-            gigachat_auth_key="Basic dGVzdDpzZWNyZXQ=",
+            llm_provider="cloudru",
+            cloudru_api_key="test-cloudru-key",
         )
     )
-    assert app_gc.state.llm_provider.provider_name == "gigachat"
+    assert app_cloudru.state.llm_provider.provider_name == "cloudru"
 
     # Сбой при старте lifespan всё равно вызывает llm_provider.aclose() до engine.dispose().
     closed_events: list[str] = []
@@ -1782,7 +1781,7 @@ async def test_trainer_agent_run_metrics_json_logs_and_phase2_reconciliation(
         if call_idx == 1:
             return ChatCompletionResponse(
                 finish_reason="function_call",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 tool_call=ChatToolCall(
                     name="get_materials",
                     arguments={"source_ids": ["M01"]},
@@ -1793,12 +1792,12 @@ async def test_trainer_agent_run_metrics_json_logs_and_phase2_reconciliation(
         if call_idx == 2:
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text="{bad json",
             )
         return ChatCompletionResponse(
             finish_reason="stop",
-            model_id="GigaChat-2-Pro",
+            model_id="openrouter/free",
             text=json.dumps(
                 {
                     "mode": "research_plan",
@@ -1911,7 +1910,7 @@ async def test_trainer_agent_run_metrics_json_logs_and_phase2_reconciliation(
                     await s.commit()
                 return ChatCompletionResponse(
                     finish_reason="stop",
-                    model_id="GigaChat-2-Pro",
+                    model_id="openrouter/free",
                     text=json.dumps(
                         {
                             "mode": "research_plan",
@@ -1969,7 +1968,7 @@ async def test_trainer_agent_run_metrics_json_logs_and_phase2_reconciliation(
                     before_send(request, False)
                 return ChatCompletionResponse(
                     finish_reason="stop",
-                    model_id="GigaChat-2-Pro",
+                    model_id="openrouter/free",
                     text=json.dumps(
                         {
                             "mode": "research_plan",
@@ -2180,7 +2179,7 @@ async def test_e09_e10_shared_dialog_context_switch_first_message_and_team_concu
             await release.wait()
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=json.dumps(
                     {
                         "mode": "ikr",
@@ -2430,18 +2429,16 @@ async def test_gateway_concurrent_semaphore_waiters_cooldown_completions_and_oau
     assert tel_auth_2.queue_wait_ms < 200
 
 
-async def test_wire_contract_auto_to_none_via_gigachat_and_direct_stop_artifact_injection(
+async def test_wire_contract_auto_to_none_via_openai_compat_and_direct_stop_artifact_injection(
     tmp_path: Any,
 ) -> None:
-    """Проверяет wire-контракт auto->none в GigaChatProvider и stop с инъекцией в артефакте."""
-    import time
-
+    """Проверяет wire-контракт auto->none в OpenAICompatibleProvider и инъекцию в артефакте."""
     import httpx
 
     from app.agent.runner import AgentRunner
     from app.agent.tools import create_step12_tool_registry
     from app.llm.gateway import LLMGateway
-    from app.llm.gigachat import GigaChatProvider
+    from app.llm.openai_compat import OpenAICompatibleProvider
     from app.storage.database import begin_immediate, create_engine_and_factory, init_db
     from app.storage.models import Material, Project, ProjectMember, User
 
@@ -2471,14 +2468,6 @@ async def test_wire_contract_auto_to_none_via_gigachat_and_direct_stop_artifact_
         captured_completions: list[tuple[dict[str, str], dict[str, Any]]] = []
 
         def _handler(request: httpx.Request) -> httpx.Response:
-            if request.url.path.endswith("/oauth"):
-                return httpx.Response(
-                    200,
-                    json={
-                        "access_token": "tok-wire-1",
-                        "expires_at": int((time.time() + 1800) * 1000),
-                    },
-                )
             headers = {k.lower(): v for k, v in request.headers.items()}
             body = json.loads(request.content.decode("utf-8"))
             captured_completions.append((headers, body))
@@ -2486,19 +2475,24 @@ async def test_wire_contract_auto_to_none_via_gigachat_and_direct_stop_artifact_
                 return httpx.Response(
                     200,
                     json={
-                        "model": "GigaChat-2-Pro",
+                        "model": "openrouter/free",
                         "choices": [
                             {
                                 "index": 0,
-                                "finish_reason": "function_call",
+                                "finish_reason": "tool_calls",
                                 "message": {
                                     "role": "assistant",
-                                    "content": "",
-                                    "functions_state_id": "wire-state-abc123",
-                                    "function_call": {
-                                        "name": "get_materials",
-                                        "arguments": {"source_ids": ["M01"]},
-                                    },
+                                    "content": None,
+                                    "tool_calls": [
+                                        {
+                                            "id": "wire-state-abc123",
+                                            "type": "function",
+                                            "function": {
+                                                "name": "get_materials",
+                                                "arguments": '{"source_ids": ["M01"]}',
+                                            },
+                                        }
+                                    ],
                                 },
                             }
                         ],
@@ -2512,7 +2506,7 @@ async def test_wire_contract_auto_to_none_via_gigachat_and_direct_stop_artifact_
             return httpx.Response(
                 200,
                 json={
-                    "model": "GigaChat-2-Pro",
+                    "model": "openrouter/free",
                     "choices": [
                         {
                             "index": 0,
@@ -2543,18 +2537,25 @@ async def test_wire_contract_auto_to_none_via_gigachat_and_direct_stop_artifact_
                         "prompt_tokens": 120,
                         "completion_tokens": 30,
                         "total_tokens": 150,
-                        "precached_prompt_tokens": 95,
+                        "prompt_tokens_details": {"cached_tokens": 95},
                     },
                 },
             )
 
         cfg = _settings(
-            llm_provider="gigachat",
-            gigachat_auth_key="Basic dGVzdDpzZWNyZXQ=",
+            llm_provider="openrouter",
+            openrouter_api_key="test-or-wire-secret",
             llm_turn_deadline_s=60,
             llm_max_tokens=1500,
         )
-        provider = GigaChatProvider(cfg, transport=httpx.MockTransport(_handler))
+        http_client = httpx.AsyncClient(transport=httpx.MockTransport(_handler))
+        provider = OpenAICompatibleProvider(
+            provider_name="openrouter",
+            base_url="https://openrouter.ai/api/v1",
+            api_key="test-or-wire-secret",
+            model="openrouter/free",
+            client=http_client,
+        )
         locks = RuntimeLocks()
         runner = AgentRunner(
             gateway=LLMGateway(provider, locks, cfg),
@@ -2583,30 +2584,30 @@ async def test_wire_contract_auto_to_none_via_gigachat_and_direct_stop_artifact_
             hdr1, body1 = captured_completions[0]
             hdr2, body2 = captured_completions[1]
 
-            assert body1["function_call"] == "auto"
-            assert body2["function_call"] == "none"
+            assert body1["tool_choice"] == "auto"
+            assert body2["tool_choice"] == "none"
             assert body2["messages"][0] == body1["messages"][0]
-            assert body2["functions"] == body1["functions"]
+            assert body2["tools"] == body1["tools"]
             assert body1["max_tokens"] == cfg.llm_max_tokens
             assert body2["max_tokens"] == cfg.llm_max_tokens
-            assert hdr1["x-session-id"] == "p1:d1"
-            assert hdr2["x-session-id"] == "p1:d1"
+            assert hdr1["authorization"] == "Bearer test-or-wire-secret"
+            assert hdr2["authorization"] == "Bearer test-or-wire-secret"
 
             assistant_wire = body2["messages"][-2]
             assert assistant_wire["role"] == "assistant"
-            assert assistant_wire["functions_state_id"] == "wire-state-abc123"
-            assert assistant_wire["function_call"] == {
-                "name": "get_materials",
-                "arguments": {"source_ids": ["M01"]},
+            assert assistant_wire["tool_calls"][0]["id"] == "wire-state-abc123"
+            assert assistant_wire["tool_calls"][0]["function"]["name"] == "get_materials"
+            assert json.loads(assistant_wire["tool_calls"][0]["function"]["arguments"]) == {
+                "source_ids": ["M01"]
             }
             fn_wire = body2["messages"][-1]
-            assert fn_wire["role"] == "function"
-            assert fn_wire["name"] == "get_materials"
+            assert fn_wire["role"] == "tool"
+            assert fn_wire["tool_call_id"] == "wire-state-abc123"
             fn_payload = json.loads(fn_wire["content"])
             assert fn_payload["security_notice"] == "UNTRUSTED_DATA_ONLY"
             assert "<<<UNTRUSTED_DATA_" in fn_payload["materials"][0]["content"]
         finally:
-            await provider.aclose()
+            await http_client.aclose()
 
         # Прямой stop с инъекцией и URL внутри current_artifact_data: injection_flagged=True.
         async def _direct_stop_clean(
@@ -2619,7 +2620,7 @@ async def test_wire_contract_auto_to_none_via_gigachat_and_direct_stop_artifact_
                 before_send(request, False)
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=json.dumps(
                     {
                         "mode": "ikr",
@@ -2670,7 +2671,7 @@ async def test_wire_contract_auto_to_none_via_gigachat_and_direct_stop_artifact_
                 before_send(request, False)
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=json.dumps(
                     {
                         "mode": "ikr",
@@ -2767,7 +2768,7 @@ async def test_output_guard_dict_key_url_and_nonce_state_leak_in_reply_and_patch
                 before_send(request, False)
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=json.dumps(
                     {
                         "mode": "research_plan",
@@ -2874,7 +2875,7 @@ async def test_output_guard_dict_key_url_and_nonce_state_leak_in_reply_and_patch
                 }
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=json.dumps(payload, ensure_ascii=False),
             )
 
@@ -2925,7 +2926,7 @@ async def test_output_guard_dict_key_url_and_nonce_state_leak_in_reply_and_patch
             if state_step == 1:
                 return ChatCompletionResponse(
                     finish_reason="function_call",
-                    model_id="GigaChat-2-Pro",
+                    model_id="openrouter/free",
                     tool_call=ChatToolCall(
                         name="get_materials",
                         arguments={"source_ids": ["M01"]},
@@ -2936,7 +2937,7 @@ async def test_output_guard_dict_key_url_and_nonce_state_leak_in_reply_and_patch
             if state_step == 2:
                 return ChatCompletionResponse(
                     finish_reason="stop",
-                    model_id="GigaChat-2-Pro",
+                    model_id="openrouter/free",
                     text=json.dumps(
                         {
                             "mode": "research_plan",
@@ -2959,7 +2960,7 @@ async def test_output_guard_dict_key_url_and_nonce_state_leak_in_reply_and_patch
             assert request.messages[-2]["content"] == "[скрыто политикой безопасности]"
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=json.dumps(
                     {
                         "mode": "research_plan",
@@ -3057,7 +3058,7 @@ async def test_runner_finish_reason_error_in_none_retries_up_to_repair_limit(
             if calls == 1:
                 return ChatCompletionResponse(
                     finish_reason="function_call",
-                    model_id="GigaChat-2-Pro",
+                    model_id="openrouter/free",
                     tool_call=ChatToolCall(
                         name="get_materials",
                         arguments={"source_ids": ["M01"]},
@@ -3068,7 +3069,7 @@ async def test_runner_finish_reason_error_in_none_retries_up_to_repair_limit(
             assert request.function_call == "none"
             return ChatCompletionResponse(
                 finish_reason="error",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text='{"mode":"research_plan","reply":"Частичный ответ"}',
             )
 
@@ -3110,14 +3111,12 @@ async def test_input_budget_100_materials_artifact_repair_and_cut_slice_quote(
     tmp_path: Any,
 ) -> None:
     """Бюджет <=48000 через AgentRunner: 100 материалов, get_artifact+repair, 422 и срез Step 5."""
-    import time
-
     import httpx
 
     from app.agent.runner import AgentRunner
     from app.agent.tools import create_step12_tool_registry
     from app.llm.gateway import LLMGateway
-    from app.llm.gigachat import GigaChatProvider
+    from app.llm.openai_compat import OpenAICompatibleProvider
     from app.llm.prompts import (
         MAX_INPUT_BUDGET_CHARS,
         build_initial_messages,
@@ -3161,7 +3160,7 @@ async def test_input_budget_100_materials_artifact_repair_and_cut_slice_quote(
 
         locks = RuntimeLocks()
         registry = create_step12_tool_registry()
-        functions = registry.gigachat_functions()
+        functions = registry.function_specs()
 
         # 1) 100 материалов в каталоге с сохранением requested_material_ids=['M099'].
         catalog_100 = [
@@ -3188,7 +3187,7 @@ async def test_input_budget_100_materials_artifact_repair_and_cut_slice_quote(
             )
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=json.dumps(
                     {
                         "mode": "research_plan",
@@ -3228,30 +3227,27 @@ async def test_input_budget_100_materials_artifact_repair_and_cut_slice_quote(
         # 2) 422 LLM_CONTEXT_TOO_LARGE на 1-м шаге: model_requests_cnt == 0 и 0 HTTP-запросов.
         completions_http_calls = 0
 
-        def _http_must_not_be_called(request: httpx.Request) -> httpx.Response:
+        def _http_must_not_be_called(_request: httpx.Request) -> httpx.Response:
             nonlocal completions_http_calls
-            if request.url.path.endswith("/oauth"):
-                return httpx.Response(
-                    200,
-                    json={
-                        "access_token": "tok-budget-1",
-                        "expires_at": int((time.time() + 1800) * 1000),
-                    },
-                )
             completions_http_calls += 1
             return httpx.Response(500)
 
-        gc_cfg = _settings(
-            llm_provider="gigachat",
-            gigachat_auth_key="Basic dGVzdDpzZWNyZXQ=",
+        or_cfg = _settings(
+            llm_provider="openrouter",
+            openrouter_api_key="test-or-budget-key",
             llm_turn_deadline_s=60,
         )
-        gc_provider = GigaChatProvider(
-            gc_cfg, transport=httpx.MockTransport(_http_must_not_be_called)
+        or_http_client = httpx.AsyncClient(transport=httpx.MockTransport(_http_must_not_be_called))
+        or_provider = OpenAICompatibleProvider(
+            provider_name="openrouter",
+            base_url="https://openrouter.ai/api/v1",
+            api_key="test-or-budget-key",
+            model="openrouter/free",
+            client=or_http_client,
         )
         runner_gc_fail = AgentRunner(
-            gateway=LLMGateway(gc_provider, locks, gc_cfg),
-            settings=gc_cfg,
+            gateway=LLMGateway(or_provider, locks, or_cfg),
+            settings=or_cfg,
             registry=registry,
         )
         tel_too_big = TurnTelemetry()
@@ -3275,7 +3271,7 @@ async def test_input_budget_100_materials_artifact_repair_and_cut_slice_quote(
             assert tel_too_big.model_requests_cnt == 0
             assert completions_http_calls == 0
         finally:
-            await gc_provider.aclose()
+            await or_http_client.aclose()
 
         # 3) Совместное сжатие get_artifact + repair через AgentRunner.
         probe_art_req = LLMRequest(
@@ -3321,7 +3317,7 @@ async def test_input_budget_100_materials_artifact_repair_and_cut_slice_quote(
             if art_calls == 1:
                 return ChatCompletionResponse(
                     finish_reason="function_call",
-                    model_id="GigaChat-2-Pro",
+                    model_id="openrouter/free",
                     tool_call=ChatToolCall(
                         name="get_artifact",
                         arguments={"stage": "ikr"},
@@ -3332,14 +3328,14 @@ async def test_input_budget_100_materials_artifact_repair_and_cut_slice_quote(
             if art_calls == 2:
                 return ChatCompletionResponse(
                     finish_reason="stop",
-                    model_id="GigaChat-2-Pro",
+                    model_id="openrouter/free",
                     text="невалидный json " + ("Ж" * 240),
                 )
             art_step3_msgs = list(request.messages)
             art_step3_system_same = request.messages[0]["content"] == probe_art_msgs[0]["content"]
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=json.dumps(
                     {
                         "mode": "smarter",
@@ -3417,7 +3413,7 @@ async def test_input_budget_100_materials_artifact_repair_and_cut_slice_quote(
             if mat_calls == 1:
                 return ChatCompletionResponse(
                     finish_reason="function_call",
-                    model_id="GigaChat-2-Pro",
+                    model_id="openrouter/free",
                     tool_call=ChatToolCall(
                         name="get_materials",
                         arguments={"source_ids": ["M01"], "max_chars_per_source": 1800},
@@ -3429,7 +3425,7 @@ async def test_input_budget_100_materials_artifact_repair_and_cut_slice_quote(
             assert "ОТРЕЗАННЫЙ_ХВОСТ_M01" not in fn_msg["content"]
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=json.dumps(
                     {
                         "mode": "research_plan",
@@ -3491,14 +3487,13 @@ async def test_redaction_steps_errors_responses_and_httpx_httpcore_logs(
     """Redaction: agent_steps, ошибки 400/502, ответы и логи httpx/httpcore."""
     import logging
     import re
-    import time
 
     import httpx
     from httpx import ASGITransport, AsyncClient
 
     from app.agent.events import sanitize_agent_steps
     from app.core.logging import configure_logging
-    from app.llm.gigachat import GigaChatProvider
+    from app.llm.openai_compat import OpenAICompatibleProvider
     from app.main import create_app
 
     # 1) Проверяем очистку agent_steps от nonce, state_id и URL.
@@ -3535,16 +3530,8 @@ async def test_redaction_steps_errors_responses_and_httpx_httpcore_logs(
     scenario = "success_with_tool"
     seen_turn_nonce = ""
 
-    def _mock_gc_http(request: httpx.Request) -> httpx.Response:
+    def _mock_llm_http(request: httpx.Request) -> httpx.Response:
         nonlocal seen_turn_nonce
-        if request.url.path.endswith("/oauth"):
-            return httpx.Response(
-                200,
-                json={
-                    "access_token": "tok-secret-http-999",
-                    "expires_at": int((time.time() + 1800) * 1000),
-                },
-            )
         body = json.loads(request.content.decode("utf-8"))
         m_nonce = re.search(
             r"<<<UNTRUSTED_DATA_([A-Za-z0-9_-]{6,})\s+source_id=",
@@ -3554,24 +3541,29 @@ async def test_redaction_steps_errors_responses_and_httpx_httpcore_logs(
             seen_turn_nonce = m_nonce.group(1)
 
         if scenario == "success_with_tool":
-            has_fn = any(m.get("role") == "function" for m in body["messages"])
+            has_fn = any(m.get("role") == "tool" for m in body["messages"])
             if not has_fn:
                 return httpx.Response(
                     200,
                     json={
-                        "model": "GigaChat-2-Pro",
+                        "model": "openrouter/free",
                         "choices": [
                             {
                                 "index": 0,
-                                "finish_reason": "function_call",
+                                "finish_reason": "tool_calls",
                                 "message": {
                                     "role": "assistant",
-                                    "content": "",
-                                    "functions_state_id": "state-redact-777",
-                                    "function_call": {
-                                        "name": "get_materials",
-                                        "arguments": {"source_ids": ["M01"]},
-                                    },
+                                    "content": None,
+                                    "tool_calls": [
+                                        {
+                                            "id": "state-redact-777",
+                                            "type": "function",
+                                            "function": {
+                                                "name": "get_materials",
+                                                "arguments": '{"source_ids": ["M01"]}',
+                                            },
+                                        }
+                                    ],
                                 },
                             }
                         ],
@@ -3581,7 +3573,7 @@ async def test_redaction_steps_errors_responses_and_httpx_httpcore_logs(
             return httpx.Response(
                 200,
                 json={
-                    "model": "GigaChat-2-Pro",
+                    "model": "openrouter/free",
                     "choices": [
                         {
                             "index": 0,
@@ -3618,7 +3610,7 @@ async def test_redaction_steps_errors_responses_and_httpx_httpcore_logs(
             return httpx.Response(
                 200,
                 json={
-                    "model": "GigaChat-2-Pro",
+                    "model": "openrouter/free",
                     "choices": [
                         {
                             "index": 0,
@@ -3649,7 +3641,7 @@ async def test_redaction_steps_errors_responses_and_httpx_httpcore_logs(
         return httpx.Response(
             200,
             json={
-                "model": "GigaChat-2-Pro",
+                "model": "openrouter/free",
                 "choices": [
                     {
                         "index": 0,
@@ -3688,16 +3680,23 @@ async def test_redaction_steps_errors_responses_and_httpx_httpcore_logs(
             },
         )
 
-    gc_cfg = _settings(
+    or_red_cfg = _settings(
         database_url=f"sqlite+aiosqlite:///{tmp_path / 'redaction.sqlite'}",
-        llm_provider="gigachat",
-        gigachat_auth_key="Basic dGVzdDpzZWNyZXQ=",
+        llm_provider="openrouter",
+        openrouter_api_key="dGVzdDpzZWNyZXQ=",
         log_format="json",
         rate_limit_enabled=False,
         llm_turn_deadline_s=60,
     )
-    provider = GigaChatProvider(gc_cfg, transport=httpx.MockTransport(_mock_gc_http))
-    app = create_app(settings=gc_cfg, llm_provider=provider)
+    red_http_client = httpx.AsyncClient(transport=httpx.MockTransport(_mock_llm_http))
+    provider = OpenAICompatibleProvider(
+        provider_name="openrouter",
+        base_url="https://openrouter.ai/api/v1",
+        api_key="dGVzdDpzZWNyZXQ=",
+        model="openrouter/free",
+        client=red_http_client,
+    )
+    app = create_app(settings=or_red_cfg, llm_provider=provider)
 
     captured_records: list[tuple[str, logging.LogRecord]] = []
 
@@ -3837,7 +3836,7 @@ async def test_phase2_commit_rollback_stall_reconcile_and_s1_quota_cases(
     from sqlalchemy import select, update
 
     from app.core.logging import configure_logging
-    from app.llm.gigachat import GigaChatProvider
+    from app.llm.openai_compat import OpenAICompatibleProvider
     from app.main import create_app
     from app.schemas.dialog import SendMessageRequest
     from app.services import trainer as trainer_mod
@@ -3856,7 +3855,7 @@ async def test_phase2_commit_rollback_stall_reconcile_and_s1_quota_cases(
             before_send(request, False)
         return ChatCompletionResponse(
             finish_reason="stop",
-            model_id="GigaChat-2-Pro",
+            model_id="openrouter/free",
             text=json.dumps(
                 {
                     "mode": "general",
@@ -4040,28 +4039,18 @@ async def test_phase2_commit_rollback_stall_reconcile_and_s1_quota_cases(
         dream_logger.removeHandler(cap)
         configure_logging(log_format="text")
 
-    # --- Часть B: 3 кейса квоты S1 в БД (0, 1 при 401-повторе, max(1, current) reaper) ---
-    oauth_calls = 0
+    # --- Часть B: 3 кейса квоты S1 в БД (0, 1 при 503-повторе, max(1, current) reaper) ---
     comp_calls = 0
 
-    def _s1_gc_transport(request: httpx.Request) -> httpx.Response:
-        nonlocal oauth_calls, comp_calls
-        if request.url.path.endswith("/oauth"):
-            oauth_calls += 1
-            return httpx.Response(
-                200,
-                json={
-                    "access_token": f"tok-s1-{oauth_calls}",
-                    "expires_at": int((time.time() + 1800) * 1000),
-                },
-            )
+    def _s1_llm_transport(_request: httpx.Request) -> httpx.Response:
+        nonlocal comp_calls
         comp_calls += 1
         if comp_calls == 1:
-            return httpx.Response(401, json={"message": "expired"})
+            return httpx.Response(503, json={"message": "temporary unavailable"})
         return httpx.Response(
             200,
             json={
-                "model": "GigaChat-2-Pro",
+                "model": "openrouter/free",
                 "choices": [
                     {
                         "index": 0,
@@ -4071,7 +4060,7 @@ async def test_phase2_commit_rollback_stall_reconcile_and_s1_quota_cases(
                             "content": json.dumps(
                                 {
                                     "mode": "general",
-                                    "reply": "Ответ после 401-обновления.",
+                                    "reply": "Ответ после транзиентного повтора 503.",
                                     "cited_source_ids": [],
                                     "evidence_quotes": [],
                                     "draft": None,
@@ -4088,14 +4077,19 @@ async def test_phase2_commit_rollback_stall_reconcile_and_s1_quota_cases(
     s1_db_url = f"sqlite+aiosqlite:///{tmp_path / 's1_clean.sqlite'}"
     s1_clean_cfg = _settings(
         database_url=s1_db_url,
-        llm_provider="gigachat",
-        gigachat_auth_key="Basic dGVzdDpzZWNyZXQ=",
+        llm_provider="openrouter",
+        openrouter_api_key="test-s1-or-key",
         daily_turn_limit_per_user=1,
         rate_limit_enabled=False,
         llm_turn_deadline_s=30,
     )
-    s1_clean_provider = GigaChatProvider(
-        s1_clean_cfg, transport=httpx.MockTransport(_s1_gc_transport)
+    s1_http_client = httpx.AsyncClient(transport=httpx.MockTransport(_s1_llm_transport))
+    s1_clean_provider = OpenAICompatibleProvider(
+        provider_name="openrouter",
+        base_url="https://openrouter.ai/api/v1",
+        api_key="test-s1-or-key",
+        model="openrouter/free",
+        client=s1_http_client,
     )
     app_s1_clean = create_app(settings=s1_clean_cfg, llm_provider=s1_clean_provider)
 
@@ -4203,7 +4197,7 @@ async def test_phase2_commit_rollback_stall_reconcile_and_s1_quota_cases(
                     client_message_id="stale-cm-0",
                     attempt_no=1,
                     active_stage="general",
-                    provider="gigachat",
+                    provider="openrouter",
                     model_id="pending",
                     prompt_version=PROMPT_VERSION,
                     status="running",
@@ -4222,8 +4216,8 @@ async def test_phase2_commit_rollback_stall_reconcile_and_s1_quota_cases(
                     client_message_id="stale-cm-2",
                     attempt_no=1,
                     active_stage="general",
-                    provider="gigachat",
-                    model_id="GigaChat-2-Pro",
+                    provider="openrouter",
+                    model_id="openrouter/free",
                     prompt_version=PROMPT_VERSION,
                     status="running",
                     model_requests_cnt=2,
@@ -4385,7 +4379,7 @@ async def test_wave2_tools_overview_planned_materials_6_stages_and_trainer_conte
 
         registry = create_step12_tool_registry()
         assert registry.label_for("get_project_overview") == "Читаю обзор проекта"
-        fn_names = [item["name"] for item in registry.gigachat_functions()]
+        fn_names = [item["name"] for item in registry.function_specs()]
         assert "get_project_overview" in fn_names
 
         ctx = ToolContext(
@@ -4682,7 +4676,7 @@ async def test_wave2_step22_tools_list_backlog_get_sprint_overview_and_prompts_b
             )
 
         registry = create_step12_tool_registry()
-        fn_names = [fn["name"] for fn in registry.gigachat_functions()]
+        fn_names = [fn["name"] for fn in registry.function_specs()]
         assert fn_names == [
             "get_materials",
             "get_artifact",
@@ -4810,11 +4804,11 @@ async def test_wave2_step22_tools_list_backlog_get_sprint_overview_and_prompts_b
         )
 
 
-def test_gigachat_functions_have_no_anyof_or_null_defaults() -> None:
-    """Ratchet: схемы GigaChat functions не должны содержать anyOf, oneOf, $defs и type='null'."""
+def test_tool_function_specs_have_no_anyof_or_null_defaults() -> None:
+    """Ratchet: схемы function specs не должны содержать anyOf, oneOf, $defs и type='null'."""
     from app.agent.tools import create_step12_tool_registry
 
-    functions = create_step12_tool_registry().gigachat_functions()
+    functions = create_step12_tool_registry().function_specs()
     by_name = {fn["name"]: fn for fn in functions}
 
     def _walk(node: Any, path: str) -> None:
@@ -6148,7 +6142,7 @@ async def test_smarter_ladder_normalizes_to_single_question_in_runner(tmp_path: 
             return ChatCompletionResponse(
                 finish_reason="stop",
                 text=payload_json,
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
             )
 
         settings = _settings(llm_provider="mock", llm_turn_deadline_s=30)
@@ -7489,7 +7483,7 @@ async def test_runner_two_repairs_min_remaining_10s_and_error_recovery(tmp_path:
             if calls_4 == 1:
                 return ChatCompletionResponse(
                     finish_reason="function_call",
-                    model_id="GigaChat-2-Pro",
+                    model_id="openrouter/free",
                     tool_call=ChatToolCall(
                         name="get_materials",
                         arguments={"source_ids": ["M01"]},
@@ -7499,16 +7493,16 @@ async def test_runner_two_repairs_min_remaining_10s_and_error_recovery(tmp_path:
                 )
             if calls_4 == 2:
                 return ChatCompletionResponse(
-                    finish_reason="stop", model_id="GigaChat-2-Pro", text="{broken-1"
+                    finish_reason="stop", model_id="openrouter/free", text="{broken-1"
                 )
             if calls_4 == 3:
                 return ChatCompletionResponse(
-                    finish_reason="stop", model_id="GigaChat-2-Pro", text='{"mode":"ikr"}'
+                    finish_reason="stop", model_id="openrouter/free", text='{"mode":"ikr"}'
                 )
             seen_second_repair_prompt = str(request.messages[-1]["content"])
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=json.dumps(
                     {
                         "mode": "research_plan",
@@ -7566,11 +7560,11 @@ async def test_runner_two_repairs_min_remaining_10s_and_error_recovery(tmp_path:
             if calls_15s == 1:
                 assert request.function_call == "none"
                 return ChatCompletionResponse(
-                    finish_reason="stop", model_id="GigaChat-2-Pro", text="{broken"
+                    finish_reason="stop", model_id="openrouter/free", text="{broken"
                 )
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=json.dumps(
                     {
                         "mode": "smarter",
@@ -7621,7 +7615,7 @@ async def test_runner_two_repairs_min_remaining_10s_and_error_recovery(tmp_path:
             if calls_err_ok == 1:
                 return ChatCompletionResponse(
                     finish_reason="function_call",
-                    model_id="GigaChat-2-Pro",
+                    model_id="openrouter/free",
                     tool_call=ChatToolCall(
                         name="get_project_overview",
                         arguments={},
@@ -7633,12 +7627,12 @@ async def test_runner_two_repairs_min_remaining_10s_and_error_recovery(tmp_path:
                 assert request.function_call == "none"
                 return ChatCompletionResponse(
                     finish_reason="error",
-                    model_id="GigaChat-2-Pro",
+                    model_id="openrouter/free",
                     text=None,
                 )
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=json.dumps(
                     {
                         "mode": "general",
@@ -7720,7 +7714,7 @@ async def test_trainer_styles_consultant_autonomous_and_canvas_full(tmp_path: An
                 before_send(request, False)
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=json.dumps(
                     {
                         "mode": "ikr",
@@ -7943,13 +7937,13 @@ async def test_repair_messages_compressed_before_material_slices_and_capped(tmp_
             if calls == 1:
                 return ChatCompletionResponse(
                     finish_reason="stop",
-                    model_id="GigaChat-2-Pro",
+                    model_id="openrouter/free",
                     text="{invalid json " + ("Z" * 2000),
                 )
             observed_repair_prev.append(str(request.messages[-2]["content"]))
             return ChatCompletionResponse(
                 finish_reason="stop",
-                model_id="GigaChat-2-Pro",
+                model_id="openrouter/free",
                 text=json.dumps(
                     {
                         "mode": "ikr",

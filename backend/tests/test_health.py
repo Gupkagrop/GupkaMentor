@@ -334,7 +334,7 @@ async def test_current_user_dependency(app_client_factory: ClientOpener) -> None
 def test_settings_reject_placeholder_jwt_and_fail_fast_non_mock(
     test_settings_factory: Callable[..., Settings],
 ) -> None:
-    """Отклоняет заглушки JWT_SECRET (без утечки значения), CORS/лимиты и gigachat на Stage 1."""
+    """Отклоняет заглушки JWT_SECRET (без утечки значения), CORS/лимиты и cloudru без ключа."""
     with pytest.raises(ValidationError) as stub_exc:
         Settings(_env_file=None, jwt_secret="change-me-at-least-32-bytes-secret-key")  # type: ignore[call-arg]
     assert "change-me-at-least-32-bytes-secret-key" not in str(stub_exc.value)
@@ -386,31 +386,31 @@ def test_settings_reject_placeholder_jwt_and_fail_fast_non_mock(
     non_mock = Settings(  # type: ignore[call-arg]
         _env_file=None,
         llm_env=base.llm_env,
-        llm_provider="gigachat",
+        llm_provider="cloudru",
         database_url=base.database_url,
         jwt_secret=base.jwt_secret,
     )
-    with pytest.raises(RuntimeError, match="GIGACHAT_AUTH_KEY"):
+    with pytest.raises(RuntimeError, match="CLOUDRU_API_KEY"):
         create_app(settings=non_mock)
 
     with_key = Settings(  # type: ignore[call-arg]
         _env_file=None,
         llm_env=base.llm_env,
-        llm_provider="gigachat",
-        gigachat_auth_key="test-auth-key",
+        llm_provider="cloudru",
+        cloudru_api_key="test-cloudru-key",
         database_url=base.database_url,
         jwt_secret=base.jwt_secret,
     )
-    gigachat_app = create_app(settings=with_key)
-    assert gigachat_app.state.llm_provider.provider_name == "gigachat"
+    cloudru_app = create_app(settings=with_key)
+    assert cloudru_app.state.llm_provider.provider_name == "cloudru"
 
-    async def _close_gigachat_app() -> None:
+    async def _close_cloudru_app() -> None:
         try:
-            await gigachat_app.state.llm_provider.aclose()
+            await cloudru_app.state.llm_provider.aclose()
         finally:
-            await gigachat_app.state.engine.dispose()
+            await cloudru_app.state.engine.dispose()
 
-    asyncio.run(_close_gigachat_app())
+    asyncio.run(_close_cloudru_app())
 
 
 async def test_messages_history_query_uses_composite_index(app: FastAPI) -> None:
@@ -474,17 +474,17 @@ async def test_health_and_settings_build_sha_and_llm_model(
             app_build_sha="/etc/secret env=1",
         )
 
-    gigachat_settings = Settings(  # type: ignore[call-arg]
+    cloudru_settings = Settings(  # type: ignore[call-arg]
         _env_file=None,
         llm_env=base.llm_env,
-        llm_provider="gigachat",
-        gigachat_auth_key="test-auth-key",
+        llm_provider="cloudru",
+        cloudru_api_key="test-cloudru-key",
         database_url=base.database_url,
         jwt_secret=base.jwt_secret,
         app_build_sha="a29fa1e",
     )
-    assert gigachat_settings.active_llm_model == "GigaChat-3-Ultra"
-    async with app_client_factory(settings=gigachat_settings, db_name="health_meta.sqlite") as (
+    assert cloudru_settings.active_llm_model == "Qwen/Qwen3-235B-A22B-Instruct-2507"
+    async with app_client_factory(settings=cloudru_settings, db_name="health_meta.sqlite") as (
         _test_app,
         test_client,
     ):
@@ -492,8 +492,8 @@ async def test_health_and_settings_build_sha_and_llm_model(
         assert resp.status_code == 200
         assert resp.json() == {
             "status": "ok",
-            "llm_provider": "gigachat",
-            "llm_model": "GigaChat-3-Ultra",
+            "llm_provider": "cloudru",
+            "llm_model": "Qwen/Qwen3-235B-A22B-Instruct-2507",
             "build_sha": "a29fa1e",
             "db": "ok",
         }

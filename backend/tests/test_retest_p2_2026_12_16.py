@@ -282,7 +282,7 @@ async def test_conflict_returns_before_gateway(
     )
     assert transport.auth_calls == transport.completions == 0
     assert result.context_conflict is True
-    assert result.model_id == settings.gigachat_model
+    assert result.model_id == settings.active_llm_model
     assert result.prompt_version == PROMPT_VERSION
     assert result.envelope.mode == "research_analysis"
     assert result.envelope.draft is None

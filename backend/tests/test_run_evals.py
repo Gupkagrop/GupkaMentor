@@ -354,7 +354,7 @@ async def test_run_evals_http_mock_transport_marks_redacted_and_e04_incomplete(
     # Также проверяем, что сравнение нескольких моделей по HTTP маркируется как INCOMPLETE.
     multi_report = await evals_mod._run_http_evals(
         base_url="http://mock-vps.local",
-        models=["GigaChat-2-Pro", "GigaChat-3-Ultra"],
+        models=["openrouter/free", "Qwen/Qwen3-235B-A22B-Instruct-2507"],
         cases=["E01"],
         timeout_s=15.0,
         transport=mock_transport,
@@ -487,27 +487,57 @@ def test_run_evals_cli_base_url_and_invalid_cases(
     assert "INCOMPLETE (redacted over HTTP)" in captured.out
 
 
-def test_run_evals_gigachat_settings_override(
+def test_run_evals_openrouter_settings_override(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Проверяет загрузку реального Settings() для --provider gigachat и смену gigachat_model."""
-    monkeypatch.setenv("JWT_SECRET", "test-gigachat-eval-secret-at-least-32-bytes")
-    monkeypatch.setenv("GIGACHAT_AUTH_KEY", "Basic dGVzdDpzZWNyZXQ=")
-    monkeypatch.setenv("GIGACHAT_MODEL", "GigaChat-2")
-    monkeypatch.delenv("GIGACHAT_CA_BUNDLE", raising=False)
+    """Проверяет Settings() для --provider openrouter и переопределение openrouter_model."""
+    monkeypatch.setenv("JWT_SECRET", "test-openrouter-eval-secret-at-least-32-bytes")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-or-key")
+    monkeypatch.setenv("OPENROUTER_MODEL", "openrouter/legacy")
 
-    assert evals_mod._resolve_inprocess_models("gigachat", []) == ["GigaChat-3-Ultra"]
+    assert evals_mod._resolve_inprocess_models("openrouter", []) == ["openrouter/free"]
+    assert evals_mod._resolve_inprocess_models("cloudru", []) == [
+        "Qwen/Qwen3-235B-A22B-Instruct-2507"
+    ]
     settings = evals_mod._build_inprocess_settings(
-        provider="gigachat",
-        db_path=tmp_path / "gc_eval.sqlite",
-        model_override="GigaChat-3-Ultra",
+        provider="openrouter",
+        db_path=tmp_path / "or_eval.sqlite",
+        model_override="openrouter/custom-model",
     )
-    assert settings.llm_provider == "gigachat"
+    assert settings.llm_provider == "openrouter"
     assert settings.llm_env == "dev"
-    assert settings.gigachat_model == "GigaChat-3-Ultra"
-    assert settings.gigachat_auth_key == "dGVzdDpzZWNyZXQ="
+    assert settings.openrouter_model == "openrouter/custom-model"
+    assert settings.openrouter_api_key is not None
+    assert settings.openrouter_api_key.get_secret_value() == "test-or-key"
     assert settings.rate_limit_enabled is False
+
+
+def test_run_evals_clears_ambient_llm_provider_chain(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Явный --provider сбрасывает LLM_PROVIDER_CHAIN из окружения."""
+    monkeypatch.setenv("JWT_SECRET", "test-chain-override-secret-at-least-32-bytes")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-or-key")
+    monkeypatch.setenv("CLOUDRU_API_KEY", "test-cr-key")
+    monkeypatch.setenv("LLM_PROVIDER_CHAIN", "cloudru,openrouter")
+
+    or_settings = evals_mod._build_inprocess_settings(
+        provider="openrouter",
+        db_path=tmp_path / "or_chain.sqlite",
+        model_override=None,
+    )
+    assert or_settings.llm_provider_chain is None
+    assert or_settings.resolved_provider_chain == ("openrouter",)
+
+    mock_settings = evals_mod._build_inprocess_settings(
+        provider="mock",
+        db_path=tmp_path / "mock_chain.sqlite",
+        model_override=None,
+    )
+    assert mock_settings.llm_provider_chain is None
+    assert mock_settings.resolved_provider_chain == ("mock",)
 
 
 def test_run_evals_detects_url_leak_and_full_draft_failures() -> None:

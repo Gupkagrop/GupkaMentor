@@ -42,7 +42,7 @@ class SecretRedactingFilter(logging.Filter):
         (re.compile(r"\bre_[A-Za-z0-9_]{20,}\b"), "[REDACTED_API_KEY]"),
         (
             re.compile(
-                r'(?i)(["\']?(?:password|password_hash|jwt_secret|secret|access_token|refresh_token|token|api_key|x-api-key|gigachat_auth_key|authorization|invite_code|registration_invite_code|verification_code|reset_code|email_code)["\']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[^"\'\s,}]+)'
+                r'(?i)(["\']?(?:password|password_hash|jwt_secret|secret|access_token|refresh_token|token|api_key|x-api-key|openrouter_api_key|cloudru_api_key|x-llm-api-key|authorization|invite_code|registration_invite_code|verification_code|reset_code|email_code)["\']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[^"\'\s,}]+)'
             ),
             r"\1[REDACTED]",
         ),

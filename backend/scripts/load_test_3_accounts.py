@@ -919,7 +919,7 @@ def evaluate_gate_912(
     run_7_shared: dict[str, Any],
     run_stress: dict[str, Any],
     db_check: DbRunningCheckResult,
-    vps_provider: str = "gigachat",
+    vps_provider: str = "openrouter",
     requires_simultaneous_15_21_slot: bool = False,
 ) -> Gate912Result:
     """Оценивает Go/No-Go гейт 9.12 строго в порядке правил 1 -> 2 -> 3 -> 4."""
@@ -933,11 +933,11 @@ def evaluate_gate_912(
     if not eval_passed:
         rule1_reasons.append("Провал live eval E01, E02, E04, E08 для целевой модели")
     if not eval_model.strip() or not vps_model.strip() or eval_model.strip() != vps_model.strip():
+        rule1_reasons.append(f"Несовпадение модели eval ({eval_model!r}) и VPS ({vps_model!r})")
+    if vps_provider.strip().lower() not in {"openrouter", "cloudru"}:
         rule1_reasons.append(
-            f"Несовпадение GIGACHAT_MODEL eval ({eval_model!r}) и VPS ({vps_model!r})"
+            f"Провайдер VPS должен быть 'openrouter' или 'cloudru', получено: {vps_provider!r}"
         )
-    if vps_provider.strip().lower() != "gigachat":
-        rule1_reasons.append(f"Провайдер VPS должен быть 'gigachat', получено: {vps_provider!r}")
     if not two_user_acceptance_passed:
         rule1_reasons.append("Провал 2-участниковой API/VPS-приёмки")
     if (

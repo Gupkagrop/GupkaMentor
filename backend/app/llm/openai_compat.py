@@ -83,7 +83,7 @@ def _stringify_arguments(raw_args: Any) -> str:
 
 
 def _translate_tools(functions: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Преобразует описания функций формата GigaChat в массив OpenAI tools."""
+    """Преобразует описания функций реестра инструментов в массив OpenAI tools."""
     tools: list[dict[str, Any]] = []
     for fn in functions:
         name = fn.get("name")

@@ -13,6 +13,8 @@ from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core.security_headers import build_security_headers
+
 logger = logging.getLogger("gupkamentor")
 
 _HTTP_STATUS_TO_CODE: dict[int, str] = {
@@ -203,10 +205,12 @@ def register_exception_handlers(app: FastAPI, cors_origins: Sequence[str]) -> No
                     "error_code": "INTERNAL_ERROR",
                 },
             )
-        headers: dict[str, str] = {"X-Content-Type-Options": "nosniff"}
         req_path = request.url.path
-        if req_path == "/api" or req_path.startswith("/api/"):
-            headers["Cache-Control"] = "no-store"
+        headers: dict[str, str] = build_security_headers(
+            req_path,
+            request.url.scheme,
+            docs_enabled=not is_prod,
+        )
         origin = request.headers.get("origin")
         if origin and origin in allowed_origins:
             headers["Access-Control-Allow-Origin"] = origin

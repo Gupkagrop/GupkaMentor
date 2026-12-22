@@ -357,8 +357,23 @@ test('public/ статические SEO-файлы, иконки и og-cover.pn
   }
 })
 
-test('deploy/Caddyfile отдаёт все SEO-файлы без ослабления CSP/no-store, а vite.config.ts корректно резолвит origin', async () => {
+test('нативный deploy/Caddyfile, frontend_serving.py и security_headers.py соблюдают SEO/CSP/no-store контракты, а vite.config.ts резолвит origin', async () => {
   const caddyfile = readFileSync(resolve(root, '..', 'deploy', 'Caddyfile'), 'utf8')
+  assert.ok(caddyfile.includes('127.0.0.1:8000'), 'deploy/Caddyfile обязан проксировать на 127.0.0.1:8000')
+  assert.ok(!caddyfile.includes('backend:8000'), 'deploy/Caddyfile не должен содержать Docker-хост backend:8000')
+  assert.ok(!caddyfile.includes('flush_interval -1'), 'глобальный flush_interval -1 ломает отмену запросов при disconnect клиента')
+  assert.match(caddyfile, /\(security_headers\)/)
+  assert.match(caddyfile, /-Server/)
+  assert.match(caddyfile, /handle_errors 413/)
+  assert.match(caddyfile, /handle_errors \{/)
+  assert.match(caddyfile, /Cache-Control "no-store"/)
+  assert.match(caddyfile, /X-Robots-Tag "noindex, nofollow"/)
+  assert.match(caddyfile, /encode zstd gzip/)
+  assert.match(caddyfile, /max_size 2MB/)
+  assert.match(caddyfile, /read_timeout 120s/)
+  assert.match(caddyfile, /write_timeout 90s/)
+
+  const frontendServing = readFileSync(resolve(root, '..', 'backend', 'app', 'core', 'frontend_serving.py'), 'utf8')
   for (const seoPath of [
     '/robots.txt',
     '/sitemap.xml',
@@ -370,19 +385,22 @@ test('deploy/Caddyfile отдаёт все SEO-файлы без ослабле�
     '/icon-512.png',
     '/og-cover.png',
   ]) {
-    assert.ok(caddyfile.includes(`handle ${seoPath} {`), `Отсутствует handle ${seoPath} в deploy/Caddyfile`)
+    assert.ok(frontendServing.includes(`"${seoPath}":`), `Отсутствует маршрут ${seoPath} в frontend_serving.py`)
   }
-  assert.match(caddyfile, /Content-Security-Policy "default-src 'self'/)
-  assert.match(caddyfile, /X-Frame-Options "DENY"/)
-  assert.match(caddyfile, /header Cache-Control "no-store"/)
-  assert.match(caddyfile, /@public_spa path_regexp public_spa/)
-  assert.match(caddyfile, /@private_spa path_regexp private_spa/)
-  const publicBlock = caddyfile.match(/handle @public_spa \{[\s\S]*?\n\t\}/)?.[0] ?? ''
-  const privateBlock = caddyfile.match(/handle @private_spa \{[\s\S]*?\n\t\}/)?.[0] ?? ''
-  const apiBlock = caddyfile.match(/handle @api \{[\s\S]*?\n\t\}/)?.[0] ?? ''
-  assert.ok(!publicBlock.includes('X-Robots-Tag'), '@public_spa не должен отдавать X-Robots-Tag noindex')
-  assert.ok(privateBlock.includes('header X-Robots-Tag "noindex, nofollow"'), '@private_spa обязан отдавать X-Robots-Tag noindex, nofollow')
-  assert.ok(apiBlock.includes('header X-Robots-Tag "noindex, nofollow"'), '@api обязан отдавать X-Robots-Tag noindex, nofollow')
+  assert.match(frontendServing, /"Cross-Origin-Resource-Policy": "cross-origin"/)
+  assert.match(frontendServing, /PUBLIC_SPA_RE\s*=\s*re\.compile\(/)
+  assert.match(frontendServing, /PRIVATE_SPA_RE\s*=\s*re\.compile\(/)
+  const publicBranch = frontendServing.match(/if PUBLIC_SPA_RE\.fullmatch\(norm_path\):[\s\S]*?(?=if PRIVATE_SPA_RE)/)?.[0] ?? ''
+  const privateBranch = frontendServing.match(/if PRIVATE_SPA_RE\.fullmatch\(norm_path\):[\s\S]*?(?=if not_found_html)/)?.[0] ?? ''
+  assert.ok(publicBranch && !publicBranch.includes('_NO_INDEX_HEADERS'), 'PUBLIC_SPA_RE не должен отдавать X-Robots-Tag noindex')
+  assert.ok(privateBranch && privateBranch.includes('_NO_INDEX_HEADERS'), 'PRIVATE_SPA_RE обязан отдавать X-Robots-Tag noindex, nofollow')
+
+  const securityHeaders = readFileSync(resolve(root, '..', 'backend', 'app', 'core', 'security_headers.py'), 'utf8')
+  assert.match(securityHeaders, /"default-src 'self'/)
+  assert.match(securityHeaders, /"X-Frame-Options": "DENY"/)
+  assert.match(securityHeaders, /"Cache-Control"\] = "no-store"/)
+  assert.match(securityHeaders, /"X-Robots-Tag"\] = "noindex, nofollow"/)
+  assert.match(securityHeaders, /def is_api_path\(path: str\) -> bool:/)
 
   const { resolveSiteUrl, rewriteRobotsTxt, rewriteSeoHtml, rewriteSitemapXml } =
     await vite.ssrLoadModule('/vite.config.ts')
@@ -393,27 +411,27 @@ test('deploy/Caddyfile отдаёт все SEO-файлы без ослабле�
   assert.equal(resolveSiteUrl({ VITE_SITE_URL: 'https://127.0.0.1:8080' }), '')
   assert.equal(resolveSiteUrl({ VITE_SITE_URL: 'bad<script>' }), '')
   assert.equal(resolveSiteUrl({ GUPKAMENTOR_DOMAIN: 'gupkamentor.example' }), 'https://gupkamentor.example')
-  assert.equal(resolveSiteUrl({ VITE_SITE_URL: 'https://df.urfu.ru/' }), 'https://df.urfu.ru')
+  assert.equal(resolveSiteUrl({ VITE_SITE_URL: 'https://gupkamentor.example/' }), 'https://gupkamentor.example')
 
   const rawIndexHtml = readFileSync(join(root, 'index.html'), 'utf8')
-  const rewrittenHtml = rewriteSeoHtml(rawIndexHtml, 'https://df.urfu.ru')
-  assert.match(rewrittenHtml, /<link rel="canonical" href="https:\/\/df\.urfu\.ru\/login" \/>/)
-  assert.match(rewrittenHtml, /<meta property="og:url" content="https:\/\/df\.urfu\.ru\/login" \/>/)
-  assert.match(rewrittenHtml, /<meta property="og:image" content="https:\/\/df\.urfu\.ru\/og-cover\.png" \/>/)
-  assert.match(rewrittenHtml, /<meta name="twitter:image" content="https:\/\/df\.urfu\.ru\/og-cover\.png" \/>/)
+  const rewrittenHtml = rewriteSeoHtml(rawIndexHtml, 'https://gupkamentor.example')
+  assert.match(rewrittenHtml, /<link rel="canonical" href="https:\/\/gupkamentor\.example\/login" \/>/)
+  assert.match(rewrittenHtml, /<meta property="og:url" content="https:\/\/gupkamentor\.example\/login" \/>/)
+  assert.match(rewrittenHtml, /<meta property="og:image" content="https:\/\/gupkamentor\.example\/og-cover\.png" \/>/)
+  assert.match(rewrittenHtml, /<meta name="twitter:image" content="https:\/\/gupkamentor\.example\/og-cover\.png" \/>/)
   const unchangedHtml = rewriteSeoHtml(rawIndexHtml, '')
   assert.match(unchangedHtml, /<link rel="canonical" href="\/login" \/>/)
   assert.match(unchangedHtml, /<meta property="og:url" content="\/login" \/>/)
   const rewrittenLdMatch = rewrittenHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)
   assert.ok(rewrittenLdMatch)
-  assert.equal(JSON.parse(rewrittenLdMatch[1]).url, 'https://df.urfu.ru/')
+  assert.equal(JSON.parse(rewrittenLdMatch[1]).url, 'https://gupkamentor.example/')
   assert.equal(
-    rewriteRobotsTxt('Sitemap: /sitemap.xml\n', 'https://df.urfu.ru'),
-    'Sitemap: https://df.urfu.ru/sitemap.xml\n',
+    rewriteRobotsTxt('Sitemap: /sitemap.xml\n', 'https://gupkamentor.example'),
+    'Sitemap: https://gupkamentor.example/sitemap.xml\n',
   )
   assert.equal(
-    rewriteSitemapXml('<url><loc>/faq</loc></url>', 'https://df.urfu.ru'),
-    '<url><loc>https://df.urfu.ru/faq</loc></url>',
+    rewriteSitemapXml('<url><loc>/faq</loc></url>', 'https://gupkamentor.example'),
+    '<url><loc>https://gupkamentor.example/faq</loc></url>',
   )
 })
 

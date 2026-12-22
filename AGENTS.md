@@ -5,7 +5,7 @@
 
 ## 1. Project & Stack
 - **Project:** GupkaMentor (AI-native PDLC-тренер и рабочее пространство для продуктовых команд)
-- **Backend:** Python 3.12+ / FastAPI / Pydantic v2 / SQLAlchemy 2.x async / SQLite WAL / Alembic
+- **Backend & Serving:** Python 3.12+ / FastAPI / Pydantic v2 / SQLAlchemy 2.x async / SQLite WAL / Alembic (single-process раздача `frontend/dist`)
 - **Frontend:** React 19 / TypeScript 5.9 (`strict`) / Vite 7 / Vanilla CSS
 - **Package Managers:** `uv` (Python 3.12 venv in `backend/.venv`), `npm` (`frontend/package-lock.json`)
 
@@ -14,6 +14,7 @@
 - **Install Frontend:** `Push-Location frontend; npm ci; Pop-Location`
 - **Dev Backend:** `Push-Location backend; .\.venv\Scripts\alembic.exe upgrade head; .\.venv\Scripts\python.exe -m app.seed; .\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000 --workers 1; Pop-Location`
 - **Dev Frontend:** `Push-Location frontend; npm run dev -- --host 127.0.0.1 --port 5173; Pop-Location`
+- **Single-Process Build:** `Push-Location frontend; npm run build; Pop-Location` (FastAPI автоматически раздаёт `frontend/dist` при наличии `index.html`)
 - **OpenAPI Export:** `Push-Location backend; .\.venv\Scripts\python.exe -m app.export_openapi; Pop-Location`
 - **Targeted Backend Test:** `Push-Location backend; .\.venv\Scripts\python.exe -m pytest tests/test_x.py -q -x; Pop-Location`
 - **Full Backend Checks:** `Push-Location backend; .\.venv\Scripts\ruff.exe format --check .; .\.venv\Scripts\ruff.exe check .; .\.venv\Scripts\mypy.exe app scripts/load_test_3_accounts.py scripts/run_evals.py; .\.venv\Scripts\python.exe -m pytest -q -x; Pop-Location`
@@ -22,12 +23,14 @@
 
 ## 3. Architecture Boundaries & Docs Map
 - **Contract-first flow:** `frontend/src/api/` -> `contracts/openapi.json` -> `backend/app/api/v1/` -> `backend/app/services/` -> `backend/app/storage/`
-- **AI Layer:** `backend/app/agent/` (`runner.py`, `tools.py`, `0 PII` read-tools) + `backend/app/llm/` (`gateway.py`, `mock.py`, `gigachat.py`, `openai_compat.py`) + `backend/data/prompts/`
+- **Single-Process Serving:** `backend/app/core/security_headers.py` (CSP, HSTS, `no-store`, `X-Robots-Tag`) + `backend/app/core/frontend_serving.py` (`frontend/dist`, SPA/SEO)
+- **AI Layer:** `backend/app/agent/` (`runner.py`, `tools.py`, `0 PII` read-tools) + `backend/app/llm/` (`gateway.py`, `mock.py`, `openai_compat.py`, `registry.py`) + `backend/data/prompts/`
+- **Local Skills:** `.agents/skills/` (см. `.agents/skills/SOURCES.md`)
 - **Deep Specs (load on demand):**
-  - `TASK.md` — живое состояние проекта и бэклог
+  - `TASK.md` — живое состояние проекта и 5-этапная дорожная карта
   - `DESIGN.md` — визуальная система и дизайн-токены
   - `contracts/openapi.json`, `contracts/backend-ai.md` — HTTP DTO и контракт ИИ-агента
-  - `deploy/README.md` — Docker + Caddy production-деплой
+  - `deploy/README.md`, `deploy/Caddyfile` — нативный VPS-деплой (`systemd` + Caddy/Nginx)
 
 ## 4. Session Orientation
 1. Run `git status` and `git log -n 5 --oneline`.
@@ -38,7 +41,7 @@
 - **Python 3.12 venv:** Use `uv venv backend\.venv --python 3.12`; do not rely on system Python 3.14.
 - **Windows PowerShell 5.1:** Never use `&&` / `||` (use `;` and check `$LASTEXITCODE`); write UTF-8 without BOM.
 - **Local LLM mode:** Always test locally with `LLM_PROVIDER=mock` unless live keys are explicitly configured in `backend/.env`.
-- **Vite proxy timeout:** `/api -> http://127.0.0.1:8000` uses `90s` timeout for LLM turns; keep `uvicorn --workers 1` with SQLite WAL.
+- **Single worker & proxy:** Keep `uvicorn --workers 1` with SQLite WAL; Vite proxy (`/api -> :8000`) uses `90s` timeout for LLM turns.
 - **Do-Not-Touch:** Do not modify committed migrations under `backend/alembic/versions/` (always create a new revision) and never commit `.env`, keys, `*.sqlite`, or respondent PII.
 
 ## 6. Pre-Commit Gate

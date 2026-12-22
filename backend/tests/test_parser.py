@@ -1197,7 +1197,7 @@ def test_output_security_and_error_redaction() -> None:
     assert "<key>" in serialized_details
 
 
-def test_live_gigachat_prompt_and_envelope_ratchet() -> None:
+def test_live_llm_prompt_and_envelope_ratchet() -> None:
     """Ratchet: проверяет живые правила JSON/active_field в промптах и отказ невалидного draft."""
     sys_prompt = load_system_prompt()
     assert 'role="function"' in sys_prompt
@@ -1234,7 +1234,7 @@ def test_live_gigachat_prompt_and_envelope_ratchet() -> None:
     assert 'artifact_type="story_map"' in usm_prompt
     assert 'scope="field"' in usm_prompt
 
-    # Воспроизведение живого сбоя GigaChat-2-Pro E01 (пустой reply, неверный draft).
+    # Воспроизведение живого сбоя E01 (пустой reply, неверный draft).
     bad_payload = {
         "mode": "research_plan",
         "reply": "",
@@ -3561,7 +3561,7 @@ def test_story_map_full_draft_target_label_and_prompt_examples() -> None:
 
 
 def test_parser_heals_missing_object_brace_after_nested_array_in_story_map() -> None:
-    """DF-01B ratchet: чинит пропуск '}' перед ',{\"id\":...}' после tasks[] в JSON от GigaChat."""
+    """DF-01B ratchet: чинит пропуск '}' перед ',{\"id\":...}' после tasks[] в JSON от LLM."""
     raw_broken = (
         '{"mode":"story_map","reply":"Создана базовая User Story Map.","questions":[],'
         '"quick_replies":["Перейти в бэклог"],"cited_source_ids":[],"evidence_quotes":[],'
@@ -3575,7 +3575,7 @@ def test_parser_heals_missing_object_brace_after_nested_array_in_story_map() -> 
         '"expected_result":"Занято."}]}'
         "]}]}}}"
     )
-    # Имитируем реальный сбой GigaChat-2-Pro: после tasks[] у g1 пропущена '}' перед запятой,
+    # Имитируем реальный сбой LLM: после tasks[] у g1 пропущена '}' перед запятой,
     # а в конце компенсирующая лишняя '}'.
     broken_single = (
         raw_broken.replace('"expected_result":"Найдено."}]}', '"expected_result":"Найдено."}]', 1)

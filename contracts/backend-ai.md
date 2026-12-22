@@ -1,23 +1,30 @@
 # Контракт: сервер ↔ ИИ-тренер
 
 > [!NOTE]
-> Единый контракт взаимодействия `AgentRunner` с ИИ-провайдерами (`mock`, `GigaChat-2-Pro`, усл. `Cloud.ru`), 10 режимов PDLC, 3 стилей работы тренера, 5 read-tools (`0 PII`), JSON-конверта, HITL и eval-реестра `E01–E12`.
+> Единый контракт взаимодействия `AgentRunner` с OpenAI-совместимыми ИИ-провайдерами (`mock`, `openrouter`, `cloudru`, `LLM_EXTRA_PROVIDERS_JSON`), 10 режимов PDLC, 3 стилей работы тренера, 5 read-tools (`0 PII`), JSON-конверта, HITL и eval-реестра `E01–E12`.
 
 ## 1. Провайдеры и подключение к модели
 
-Настройки провайдеров хранятся строго в `.env` на backend:
+Настройки провайдеров хранятся строго в `.env` на backend (`LLM_PROVIDER_CHAIN` при задании перекрывает `LLM_PROVIDER` и включает автоматический failover по цепочке):
 
-1. **`gigachat` (прямой REST `https://api.giga.chat/v1`, без `LangChain` и `gigachat` SDK — продакшн/основной контур):**
-   - OAuth 2.0: `POST https://ngw.devices.sberbank.ru:9443/api/v2/oauth` (`scope=GIGACHAT_API_PERS`, `expires_at` нормализуется из мс, refresh за 90 с под `asyncio.Lock` и при `401` без траты лимита шагов, но внутри общего дедлайна).
-   - Целевая модель: `GigaChat-2-Pro` (однопоточный лимит учётных данных PERS — глобальный `asyncio.Semaphore(1)` захватывается **на каждый вызов модели**, БД/валидация выполняются вне семафора; после `asyncio.CancelledError` выдерживается `GIGACHAT_CANCEL_COOLDOWN_SEC = 2.0`).
-   - TLS и устойчивость: `ssl.create_default_context(cafile=...)` с сертификатами Минцифры (`verify=False` запрещён в `prod`); `httpx.AsyncClient` с `retries=0` в транспорте + 1 ограниченный транзиентный retry в `GigaChatProvider` (`1.5 с` при `remaining > 12 с` на `502/503/504` и `ConnectError`/`ReadError`/`RemoteProtocolError`; `400/422/429` не ретраятся).
-   - Tool calling: нативный гибридный цикл — Шаг 1 (`function_call="auto"`, неизменный `messages[0]` для кэша `X-Session-ID`), Шаг 2 (`functions_state_id` внутри одного хода, `role="function"` в nonce-обёртке, `function_call="none"`), при ошибке — шаги ремонта.
-2. **`openai_compat` (Cloud.ru — условный План B):** `https://foundation-models.api.cloud.ru/v1`, настраиваемый `Semaphore`; переключение допускается только после полной регрессии tool calling, строгого JSON, цитат и нагрузки.
-3. **`mock`:** детерминированный сценарный адаптер для локальной разработки, `pytest`, `run_evals.py` и `run_quality_passport.py`.
+1. **`openrouter` (OpenAI-совместимый REST `https://openrouter.ai/api/v1`):**
+   - Модель по умолчанию: `OPENROUTER_MODEL=openrouter/free`; ключ: `OPENROUTER_API_KEY`; лимит параллельности: `OPENROUTER_MAX_CONCURRENCY` (дефолт `4`).
+   - Поддерживает опциональные заголовки `OPENROUTER_SITE_URL` и `OPENROUTER_APP_TITLE` (`GupkaMentor`).
+2. **`cloudru` (OpenAI-совместимый REST `https://foundation-models.api.cloud.ru/v1`):**
+   - Модель по умолчанию: `CLOUDRU_MODEL=Qwen/Qwen3-235B-A22B-Instruct-2507`; ключ: `CLOUDRU_API_KEY`; лимит параллельности: `CLOUDRU_MAX_CONCURRENCY` (дефолт `4`).
+3. **`LLM_EXTRA_PROVIDERS_JSON` (расширение без правки кода):**
+   - JSON-массив объектов `{id, base_url, api_key, model, max_concurrency, headers}` для подключения любых дополнительных OpenAI-совместимых endpoint'ов.
+   - Идентификаторы встроенных провайдеров (`mock`, `cloudru`, `openrouter`) зарезервированы и не могут быть перезаписаны.
+4. **`mock`:** детерминированный сценарный адаптер для локальной разработки, `pytest`, `run_evals.py` и `run_quality_passport.py`.
+
+Общие параметры адаптера `OpenAICompatibleProvider` (`backend/app/llm/openai_compat.py`):
+- Изолированный `asyncio.Semaphore` на каждый провайдер (БД/валидация выполняются вне семафора); опциональный флаг `LLM_USE_JSON_SCHEMA=false`.
+- Нативный tool calling: Шаг 1 (`function_call="auto"`, неизменный `messages[0]`), Шаг 2 (результаты инструментов в nonce-обёртке, `function_call="none"`), при ошибке — шаги ремонта.
+- Единый таймаут хода `LLM_TURN_DEADLINE_S = 60` и ожидание в очереди `LLM_QUEUE_WAIT_CAP_S = 10.0`.
 
 ## 2. Промпты (SSOT) и входной контекст на ход
 
-- **SSOT промптов v2.1:** [backend/data/prompts/](../backend/data/prompts/) (загружаются `app/llm/prompts.py`). `messages[0]` (`system-v2.1.txt`) строго неизменен для кэша `X-Session-ID`; динамические инструкции, стиль и данные передаются вне `messages[0]` внутри nonce-разделителей `<<<UNTRUSTED_DATA_<nonce> ...>>>`.
+- **SSOT промптов v2.1:** [backend/data/prompts/](../backend/data/prompts/) (загружаются `app/llm/prompts.py`). `messages[0]` (`system-v2.1.txt`) строго неизменен для кэша префикса; динамические инструкции, стиль и данные передаются вне `messages[0]` внутри nonce-разделителей `<<<UNTRUSTED_DATA_<nonce> ...>>>`.
 - **Общие диалоги проекта:** видны всем участникам `project_members` (`author_user_id` у каждого сообщения); «Новый диалог» создаётся лениво через `POST /projects/{id}/dialogs/first-message` (`BEGIN IMMEDIATE`); контекст принадлежит ходу (`mode`, `style`, `active_field?`, `target_id?`, `material_ids?`), завершённые сообщения в истории помечаются `[mode=...]`.
 - **Стили тренера (`style`):** `"autonomous" | "coach" | "consultant"` (дефолт `"coach"`, сохраняется в `WorkspaceState.trainer_style`). `consultant` детерминированно обнуляет `draft = null`; `autonomous` сразу собирает черновик (пропускает 4-ступенчатую лестницу `SMARTER`, поддерживает полную сборку `Canvas` и `Story Map`).
 - **Контекст хода:** `project`, `current_artifact`/`target_state` (`version`), `related_artifacts_summary`, лёгкий каталог `available_materials` (`code`, `title`, `kind`, `status`, `chars` — **без полных текстов**), до `12` сообщений `history` и `user_message` (`<= 4000` символов, входной бюджет `MAX_INPUT_BUDGET_CHARS = 48_000`).
@@ -76,6 +83,7 @@
 
 ## 5. Таймауты, лимиты и eval-контур
 
-- **Таймауты и бюджет:** `LLM_TURN_DEADLINE_S = 60`, `LLM_MAX_TOKENS = 2200`, `MAX_MODEL_REQUESTS = 4`, `MAX_JSON_REPAIR_ATTEMPTS = 2` (`MIN_NEXT_CALL_REMAINING_S = 20.0` для tool-вызова, `MIN_REPAIR_REMAINING_S = 10.0` для ремонта; в ремонте выводятся `loc (err_type)` и подсказки `string_type`/`extra_forbidden`; при нехватке бюджета в первую очередь сжимаются длинные прошлые ответы ассистента до усечения срезов цитат). Клиент `frontend` ждёт `>= 75 с`, Caddy `>= 90 с`.
+- **Таймауты и бюджет:** `LLM_TURN_DEADLINE_S = 60`, `LLM_MAX_TOKENS = 2200`, `MAX_MODEL_REQUESTS = 4`, `MAX_JSON_REPAIR_ATTEMPTS = 2` (`MIN_NEXT_CALL_REMAINING_S = 20.0` для tool-вызова, `MIN_REPAIR_REMAINING_S = 10.0` для ремонта; в ремонте выводятся `loc (err_type)` и подсказки `string_type`/`extra_forbidden`; при нехватке бюджета в первую очередь сжимаются длинные прошлые ответы ассистента до усечения срезов цитат). Клиент `frontend` ждёт `>= 75 с`, Caddy/Nginx `>= 90 с`.
 - **Защита от гонок:** ключ идемпотентности `(dialog_id, author_user_id, client_message_id)` (`409 CLIENT_MESSAGE_ID_CONFLICT`); не более `1 running` на `dialog_id` (`409 GENERATION_IN_PROGRESS` → polling 2 с; конкурирующий ход → `429 LLM_BUSY` с `Retry-After`).
-- **Оценка качества:** [backend/scripts/run_evals.py](../backend/scripts/run_evals.py) (`E01–E12`: все 10 режимов, переключение контекста и конкурентность команды 5–7 чел.) и [backend/scripts/run_quality_passport.py](../backend/scripts/run_quality_passport.py). Post-MVP: SSE, `PostgreSQL + pgvector`, `FTS5`/`search_materials`, `project_memory`.
+- **Оценка качества:** [backend/scripts/run_evals.py](../backend/scripts/run_evals.py) (`E01–E12`: все 10 режимов, переключение контекста и конкурентность команды 5–7 чел.) и [backend/scripts/run_quality_passport.py](../backend/scripts/run_quality_passport.py).
+- **Целевая архитектура Этапа 2 (`AgentRunner v2`):** модульный харнесс, `SQLite FTS5` / `search_materials`, долговременная `project_memory`, SSE-стриминг (Caddy автоматически сбрасывает буфер для `text/event-stream` без глобального `flush_interval -1`) и гибридный режим **BYOK** (пользовательский ключ к OpenAI-совместимому провайдеру без сохранения в логах и БД в открытом виде).

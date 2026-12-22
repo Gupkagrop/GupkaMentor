@@ -139,7 +139,7 @@ class LLMGateway:
             else:
                 attempt_deadline = deadline
 
-            use_legacy_slot = (not self._is_chain) or entry.name == "gigachat"
+            use_legacy_slot = not self._is_chain
 
             try:
                 if idx > 0:

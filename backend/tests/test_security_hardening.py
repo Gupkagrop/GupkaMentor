@@ -308,15 +308,15 @@ async def test_storage_dos_s4_envelope_and_sanitized_logs(
             extra_routers=[extra],
             raise_app_exceptions=False,
         ) as (_test_app, client):
-            df_logger = logging.getLogger("gupkamentor")
-            df_handler = df_logger.handlers[0]
-            assert isinstance(df_handler, logging.StreamHandler)
-            old_stream = df_handler.setStream(log_buf)
+            gm_logger = logging.getLogger("gupkamentor")
+            gm_handler = gm_logger.handlers[0]
+            assert isinstance(gm_handler, logging.StreamHandler)
+            old_stream = gm_handler.setStream(log_buf)
             try:
                 boom = await client.get("/api/v1/test-sec/sql-boom")
                 assert boom.status_code == 500
             finally:
-                df_handler.setStream(old_stream)
+                gm_handler.setStream(old_stream)
 
             # Фильтры подключены и на uvicorn.error / httpx / httpcore.
             assert any(isinstance(f, SecretRedactingFilter) for f in uv_logger.filters)
@@ -527,23 +527,23 @@ async def test_parameterized_log_redaction_and_sqlalchemy_hide_parameters(
     uv_parent_buf = io.StringIO()
     uv_parent_handler = logging.StreamHandler(uv_parent_buf)
     uv_parent.addHandler(uv_parent_handler)
-    df_buf = io.StringIO()
+    gm_buf = io.StringIO()
     try:
         async with app_client_factory(settings=settings) as (test_app, client):
-            df_logger = logging.getLogger("gupkamentor")
-            df_handler = df_logger.handlers[0]
-            assert isinstance(df_handler, logging.StreamHandler)
-            old_stream = df_handler.setStream(df_buf)
+            gm_logger = logging.getLogger("gupkamentor")
+            gm_handler = gm_logger.handlers[0]
+            assert isinstance(gm_handler, logging.StreamHandler)
+            old_stream = gm_handler.setStream(gm_buf)
             try:
                 # 1. Обычный параметризованный лог с token=%s и invite_code=%s не бросает TypeError.
-                df_logger.info("token=%s invite_code=%s", "super-secret-value", "MY-INVITE")
+                gm_logger.info("token=%s invite_code=%s", "super-secret-value", "MY-INVITE")
             finally:
-                df_handler.setStream(old_stream)
+                gm_handler.setStream(old_stream)
 
-            df_out = df_buf.getvalue()
-            assert "super-secret-value" not in df_out
-            assert "MY-INVITE" not in df_out
-            assert "[REDACTED]" in df_out
+            gm_out = gm_buf.getvalue()
+            assert "super-secret-value" not in gm_out
+            assert "MY-INVITE" not in gm_out
+            assert "[REDACTED]" in gm_out
 
             # 2. Сбой Material: hide_parameters=True скрывает content из str(exc) и traceback.
             assert test_app.state.engine.engine.hide_parameters is True
@@ -900,18 +900,35 @@ def _read_caddyfile_text() -> str:
     )
 
 
-async def test_api_cache_control_no_store_and_caddyfile_hardening(
+async def test_security_headers_frontend_dist_and_caddyfile_native(
     app_client_factory: ClientOpener,
     test_settings_factory: Callable[..., Settings],
+    tmp_path: Path,
 ) -> None:
-    """API-ответы (включая 413 и 500) содержат Cache-Control: no-store, а Caddyfile усилен."""
+    """ASGI-проверка security headers (вкл. 413/500/HTTPS), SPA/SEO dist и нативного Caddyfile."""
+    dist_dir = tmp_path / "dist"
+    assets_dir = dist_dir / "assets"
+    assets_dir.mkdir(parents=True)
+    (dist_dir / "index.html").write_text("<!doctype html><html><body>SPA</body></html>", "utf-8")
+    (dist_dir / "404.html").write_text("<!doctype html><html><body>404</body></html>", "utf-8")
+    (assets_dir / "app.js").write_text("console.log('ok');", "utf-8")
+    (dist_dir / "og-cover.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    (dist_dir / "robots.txt").write_text("User-agent: *\nAllow: /\n", "utf-8")
+    (dist_dir / "manifest.webmanifest").write_text('{"name":"GupkaMentor"}', "utf-8")
+    (dist_dir / "secret_in_dist.txt").write_text("DIST_CANARY", "utf-8")
+    secret_outside = tmp_path / "secret_outside.txt"
+    secret_outside.write_text("OUTSIDE_CANARY", "utf-8")
+
     extra = APIRouter(prefix="/api/v1/test-sec", tags=["test"])
 
     @extra.get("/runtime-boom")
     async def runtime_boom() -> dict[str, str]:
         raise RuntimeError("unexpected failure")
 
-    settings = test_settings_factory(max_body_size_bytes=256)
+    settings = test_settings_factory(
+        max_body_size_bytes=256,
+        frontend_dist_dir=str(dist_dir),
+    )
     async with app_client_factory(
         settings=settings,
         extra_routers=[extra],
@@ -920,6 +937,14 @@ async def test_api_cache_control_no_store_and_caddyfile_hardening(
         health = await client.get("/api/v1/health")
         assert health.status_code == 200
         assert "no-store" in health.headers.get("cache-control", "").lower()
+        assert health.headers.get("x-robots-tag") == "noindex, nofollow"
+        assert "object-src 'none'" in health.headers.get("content-security-policy", "")
+        assert health.headers.get("x-frame-options") == "DENY"
+        assert health.headers.get("x-content-type-options") == "nosniff"
+        assert health.headers.get("cross-origin-opener-policy") == "same-origin"
+        assert health.headers.get("cross-origin-resource-policy") == "same-origin"
+        assert "server" not in health.headers
+        assert "strict-transport-security" not in health.headers
 
         reg = await client.post(
             "/api/v1/auth/register",
@@ -941,33 +966,186 @@ async def test_api_cache_control_no_store_and_caddyfile_hardening(
         too_big = await client.post(
             "/api/v1/auth/login",
             content=b'{"email":"x@example.com","password":"' + b"A" * 350 + b'"}',
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                "Origin": "http://localhost:5173",
+            },
         )
         assert too_big.status_code == 413
         assert "no-store" in too_big.headers.get("cache-control", "").lower()
+        assert too_big.headers.get("access-control-allow-origin") == "http://localhost:5173"
+        assert "object-src 'none'" in too_big.headers.get("content-security-policy", "")
 
-        boom = await client.get("/api/v1/test-sec/runtime-boom")
+        boom = await client.get(
+            "/api/v1/test-sec/runtime-boom",
+            headers={"Origin": "http://localhost:5173"},
+        )
         assert boom.status_code == 500
         assert "no-store" in boom.headers.get("cache-control", "").lower()
+        assert boom.headers.get("x-robots-tag") == "noindex, nofollow"
+        assert boom.headers.get("access-control-allow-origin") == "http://localhost:5173"
+        assert boom.headers.get("x-frame-options") == "DENY"
+        assert "object-src 'none'" in boom.headers.get("content-security-policy", "")
+
+        # Проверка unknown /api/* не перехватывается SPA fallback (и сохраняет 404/405).
+        api_missing = await client.get("/api/v1/does-not-exist")
+        assert api_missing.status_code == 404
+        assert api_missing.headers["content-type"].startswith("application/json")
+        assert api_missing.json()["error"]["code"] == "NOT_FOUND"
+        assert api_missing.headers.get("x-robots-tag") == "noindex, nofollow"
+
+        api_missing_post = await client.post("/api/v1/does-not-exist", json={})
+        assert api_missing_post.status_code == 404
+        assert api_missing_post.headers["content-type"].startswith("application/json")
+        assert api_missing_post.json()["error"]["code"] == "NOT_FOUND"
+        assert api_missing_post.headers.get("x-robots-tag") == "noindex, nofollow"
+
+        api_missing_delete = await client.delete("/api/nope")
+        assert api_missing_delete.status_code == 404
+        assert api_missing_delete.headers["content-type"].startswith("application/json")
+        assert api_missing_delete.json()["error"]["code"] == "NOT_FOUND"
+
+        api_wrong_method = await client.post("/api/v1/health", json={})
+        assert api_wrong_method.status_code == 405
+        assert api_wrong_method.headers["content-type"].startswith("application/json")
+        assert api_wrong_method.json()["error"]["code"] == "METHOD_NOT_ALLOWED"
+
+        # Проверка /index.html -> 301 /.
+        redir = await client.get("/index.html", follow_redirects=False)
+        assert redir.status_code == 301
+        assert redir.headers["location"] == "/"
+
+        # Проверка /assets/* (вкл. path traversal защиту).
+        asset = await client.get("/assets/app.js")
+        assert asset.status_code == 200
+        assert "max-age=31536000" in asset.headers.get("cache-control", "")
+        assert "immutable" in asset.headers.get("cache-control", "")
+        assert asset.headers["content-type"].startswith("text/javascript")
+        traversal_dist = await client.get("/assets/%2e%2e/secret_in_dist.txt")
+        assert traversal_dist.status_code == 404
+        assert "DIST_CANARY" not in traversal_dist.text
+        traversal_outside = await client.get("/assets/%2e%2e/%2e%2e/secret_outside.txt")
+        assert traversal_outside.status_code == 404
+        assert "OUTSIDE_CANARY" not in traversal_outside.text
+        traversal_raw = await client.get("/assets/../secret_in_dist.txt")
+        assert traversal_raw.status_code == 404
+        assert "DIST_CANARY" not in traversal_raw.text
+
+        # Проверка SEO и /og-cover.png CORP cross-origin + manifest media type.
+        robots = await client.get("/robots.txt")
+        assert robots.status_code == 200
+        assert "max-age=3600" in robots.headers.get("cache-control", "")
+        manifest = await client.get("/manifest.webmanifest")
+        assert manifest.status_code == 200
+        assert "application/manifest+json" in manifest.headers["content-type"]
+        og = await client.get("/og-cover.png")
+        assert og.status_code == 200
+        assert og.headers.get("cross-origin-resource-policy") == "cross-origin"
+        assert "max-age=86400" in og.headers.get("cache-control", "")
+
+        # Публичный и приватный SPA маршруты.
+        pub = await client.get("/login")
+        assert pub.status_code == 200
+        assert pub.headers.get("cache-control") == "no-cache"
+        assert "x-robots-tag" not in pub.headers
+        priv = await client.get("/projects")
+        assert priv.status_code == 200
+        assert priv.headers.get("cache-control") == "no-cache"
+        assert priv.headers.get("x-robots-tag") == "noindex, nofollow"
+
+        # Неизвестный non-API путь -> 404.html.
+        not_found = await client.get("/no-such-page")
+        assert not_found.status_code == 404
+        assert "404" in not_found.text
+        assert "no-store" in not_found.headers.get("cache-control", "").lower()
+        assert not_found.headers.get("x-robots-tag") == "noindex, nofollow"
+
+    # Проверка HSTS при HTTPS scheme.
+    from httpx import ASGITransport, AsyncClient
+
+    https_settings = test_settings_factory(
+        db_name="hsts_check.sqlite",
+        frontend_dist_dir=str(dist_dir),
+    )
+    from app.main import create_app
+
+    https_app = create_app(settings=https_settings)
+    async with (
+        https_app.router.lifespan_context(https_app),
+        AsyncClient(
+            transport=ASGITransport(app=https_app),
+            base_url="https://gupkamentor.example",
+        ) as https_client,
+    ):
+        https_resp = await https_client.get("/api/v1/health")
+        assert https_resp.status_code == 200
+        assert (
+            https_resp.headers.get("strict-transport-security")
+            == "max-age=31536000; includeSubDomains"
+        )
 
     import asyncio
 
     caddyfile = await asyncio.to_thread(_read_caddyfile_text)
-    assert "(security_headers)" in caddyfile
-    assert "object-src 'none'" in caddyfile
-    assert "Permissions-Policy" in caddyfile
-    assert 'Cross-Origin-Opener-Policy "same-origin"' in caddyfile
-    assert 'Cross-Origin-Resource-Policy "same-origin"' in caddyfile
-    assert 'Cross-Origin-Resource-Policy "cross-origin"' in caddyfile
-    assert caddyfile.count("import security_headers") >= 3
-    assert (
-        caddyfile.count(
-            'header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"'
-        )
-        >= 3
-    )
-    assert 'header Cache-Control "no-store"' in caddyfile
-    assert 'header ?Cache-Control "no-store"' not in caddyfile
-    assert 'header X-Robots-Tag "noindex, nofollow"' in caddyfile
-    assert "redir /index.html / 301" in caddyfile
-    assert "handle /index.html" not in caddyfile
+    assert "backend:8000" not in caddyfile
+
+
+def test_resolve_contained_file_security_checks(tmp_path: Path) -> None:
+    """Unit-проверка _resolve_contained_file: traversal, двоеточие, NUL, backslash, symlink."""
+    from app.core.frontend_serving import _resolve_contained_file
+
+    base_dir = tmp_path / "assets"
+    sub_dir = base_dir / "sub"
+    sub_dir.mkdir(parents=True)
+    ok_file = sub_dir / "ok.js"
+    ok_file.write_text("ok", "utf-8")
+    outside_file = tmp_path / "outside.js"
+    outside_file.write_text("CANARY", "utf-8")
+
+    assert _resolve_contained_file(base_dir, "sub/ok.js") == ok_file.resolve()
+    assert _resolve_contained_file(base_dir, "") is None
+    assert _resolve_contained_file(base_dir, "../outside.js") is None
+    assert _resolve_contained_file(base_dir, "sub/../../outside.js") is None
+    assert _resolve_contained_file(base_dir, "sub\\ok.js") is None
+    assert _resolve_contained_file(base_dir, "sub/ok.js\x00.png") is None
+    assert _resolve_contained_file(base_dir, "C:/Windows/win.ini") is None
+    assert _resolve_contained_file(base_dir, "sub/stream:name") is None
+    assert _resolve_contained_file(base_dir, "/sub/ok.js") is None
+
+    link_path = base_dir / "escape.js"
+    try:
+        link_path.symlink_to(outside_file)
+    except OSError:
+        pass
+    else:
+        assert _resolve_contained_file(base_dir, "escape.js") is None
+
+
+async def test_csp_docs_exemption_only_when_docs_enabled(
+    app_client_factory: ClientOpener,
+    test_settings_factory: Callable[..., Settings],
+) -> None:
+    """CSP пропускается на /docs только в dev (docs_enabled=True); в prod CSP принудителен."""
+    from httpx import ASGITransport, AsyncClient
+
+    from app.main import create_app
+
+    dev_settings = test_settings_factory(db_name="csp_dev.sqlite", llm_env="dev")
+    async with app_client_factory(settings=dev_settings) as (_, dev_client):
+        dev_docs = await dev_client.get("/docs")
+        assert dev_docs.status_code == 200
+        assert "content-security-policy" not in dev_docs.headers
+
+    prod_settings = test_settings_factory(db_name="csp_prod.sqlite", llm_env="prod")
+    prod_app = create_app(settings=prod_settings)
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=prod_app),
+            base_url="http://test",
+        ) as prod_client:
+            prod_docs = await prod_client.get("/docs")
+            assert prod_docs.status_code == 404
+            assert "object-src 'none'" in prod_docs.headers.get("content-security-policy", "")
+    finally:
+        await prod_app.state.llm_provider.aclose()
+        await prod_app.state.engine.dispose()

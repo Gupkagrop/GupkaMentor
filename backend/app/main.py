@@ -34,8 +34,10 @@ from app.core.errors import (
     BodySizeLimitMiddleware,
     register_exception_handlers,
 )
+from app.core.frontend_serving import mount_frontend_dist
 from app.core.logging import configure_logging
 from app.core.rate_limit import RateLimiter
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.llm.base import ChatTransport
 from app.llm.registry import build_llm_transport
 from app.storage.database import (
@@ -118,8 +120,9 @@ def create_app(
     else:
         app_instance.state.llm_provider = llm_provider
 
-    # Порядок add_middleware: BodySizeLimitMiddleware добавляется первым, чтобы
-    # CORSMiddleware оборачивал его снаружи и добавлял CORS-заголовки даже на 413.
+    # Порядок add_middleware (LIFO): BodySizeLimitMiddleware внутри, затем CORSMiddleware,
+    # а SecurityHeadersMiddleware добавляется последним (снаружи всех), чтобы заголовки
+    # безопасности и CORS попадали на 413/404/422/429 ответы без потери CORS-заголовков.
     app_instance.add_middleware(
         BodySizeLimitMiddleware,
         max_body_size=resolved_settings.max_body_size_bytes,
@@ -132,6 +135,7 @@ def create_app(
         allow_headers=["*"],
         expose_headers=["Retry-After"],
     )
+    app_instance.add_middleware(SecurityHeadersMiddleware, docs_enabled=not is_prod)
     register_exception_handlers(app_instance, resolved_settings.cors_origin_list)
 
     for router in (
@@ -156,6 +160,8 @@ def create_app(
         app_instance.include_router(router)
     for extra_router in extra_routers:
         app_instance.include_router(extra_router)
+
+    mount_frontend_dist(app_instance, resolved_settings)
 
     return app_instance
 

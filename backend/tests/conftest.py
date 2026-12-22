@@ -60,6 +60,7 @@ def test_settings_factory(tmp_path: Path) -> Callable[..., Settings]:
         max_materials_per_project: int = 100,
         max_dialogs_per_project: int = 100,
         log_format: Literal["text", "json"] = "text",
+        frontend_dist_dir: str | None = None,
     ) -> Settings:
         db_path = tmp_path / db_name
         return Settings(  # type: ignore[call-arg]
@@ -91,6 +92,7 @@ def test_settings_factory(tmp_path: Path) -> Callable[..., Settings]:
             max_materials_per_project=max_materials_per_project,
             max_dialogs_per_project=max_dialogs_per_project,
             log_format=log_format,
+            frontend_dist_dir=frontend_dist_dir,
         )
 
     return _make_settings

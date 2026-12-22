@@ -493,21 +493,21 @@ test('A-P2-11: обработчик storage в App.tsx читает токен �
   assert.match(storageBlock, /readStoredAccessToken\(\)/)
 })
 
-test('A-P2-13: маршрут /invite#token сохраняется в sessionStorage (df_pending_invite_route) через Login -> Registration и очищается после onComplete', () => {
-  assert.equal(routerMod.PENDING_INVITE_ROUTE_KEY, 'df_pending_invite_route')
+test('A-P2-13: маршрут /invite#token сохраняется в sessionStorage (gm_pending_invite_route) через Login -> Registration и очищается после onComplete', () => {
+  assert.equal(routerMod.PENDING_INVITE_ROUTE_KEY, 'gm_pending_invite_route')
   assert.equal(typeof routerMod.savePendingInviteRoute, 'function')
   assert.equal(typeof routerMod.readPendingInviteRoute, 'function')
   assert.equal(typeof routerMod.consumePendingInviteRoute, 'function')
 
   const invitePath = '/invite#AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde'
   routerMod.savePendingInviteRoute('/projects')
-  assert.equal(sessionStore.get('df_pending_invite_route'), undefined)
+  assert.equal(sessionStore.get('gm_pending_invite_route'), undefined)
 
   routerMod.savePendingInviteRoute(invitePath)
-  assert.equal(sessionStore.get('df_pending_invite_route'), invitePath)
+  assert.equal(sessionStore.get('gm_pending_invite_route'), invitePath)
   assert.equal(routerMod.readPendingInviteRoute(), invitePath)
   assert.equal(routerMod.consumePendingInviteRoute(), invitePath)
-  assert.equal(sessionStore.get('df_pending_invite_route'), undefined)
+  assert.equal(sessionStore.get('gm_pending_invite_route'), undefined)
 
   const loginSrc = readSrc('Login.tsx')
   assert.match(loginSrc, /savePendingInviteRoute/)

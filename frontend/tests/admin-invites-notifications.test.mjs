@@ -269,7 +269,7 @@ test('Admin, AnnouncementEditor, AdminMetrics и /admin guard в App.tsx', async
     metrics: {
       timezone: 'Asia/Yekaterinburg',
       build_sha: 'a29fa1e',
-      llm_model: 'GigaChat-2-Pro',
+      llm_model: 'openrouter/free',
       retained_projects_created: 3,
       retained_projects_total: 5,
       days: [],
@@ -279,7 +279,7 @@ test('Admin, AnnouncementEditor, AdminMetrics и /admin guard в App.tsx', async
   assert.match(metricsContentHtml, /Сборка:/)
   assert.match(metricsContentHtml, /a29fa1e/)
   assert.match(metricsContentHtml, /Модель ИИ:/)
-  assert.match(metricsContentHtml, /GigaChat-2-Pro/)
+  assert.match(metricsContentHtml, /openrouter\/free/)
 
   assert.deepEqual(routerMod.parseRoute('/admin', ''), { name: 'admin' })
   const appSource = readFileSync(join(root, 'src', 'App.tsx'), 'utf8')
@@ -358,7 +358,7 @@ test('Admin: разделяет вкладки Наблюдение/Действ
     metrics: {
       timezone: 'Asia/Yekaterinburg',
       build_sha: 'b123456',
-      llm_model: 'GigaChat-2-Pro',
+      llm_model: 'Qwen/Qwen3-235B-A22B-Instruct-2507',
       retained_projects_created: 1,
       retained_projects_total: 2,
       days: [

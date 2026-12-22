@@ -3,7 +3,7 @@ import type { ErrorCode, ErrorResponse, JsonObject } from './types'
 export const API_BASE = '/api/v1'
 export const API_TIMEOUT_MS = 90_000
 export const TOKEN_STORAGE_KEY = 'gupkamentor.auth.token.v1'
-export const PENDING_INVITE_ROUTE_KEY = 'df_pending_invite_route'
+export const PENDING_INVITE_ROUTE_KEY = 'gm_pending_invite_route'
 
 let cachedToken: string | null | undefined
 let unauthorizedHandler: ((failedToken: string | null) => void) | null = null

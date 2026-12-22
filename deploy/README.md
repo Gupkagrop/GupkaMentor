@@ -1,13 +1,17 @@
-# Деплой GupkaMentor на VPS (Docker + Caddy)
+# Деплой GupkaMentor на Linux VPS (single-process FastAPI + Caddy/Nginx)
 
 > [!NOTE]
-> Инструкция по выкладке, миграции Alembic, откату и проверке GupkaMentor (`backend` + SPA `frontend` за Caddy с автоматическим HTTPS) на production VPS.
+> Инструкция по нативному развёртыванию, миграциям Alembic, резервному копированию SQLite WAL, откату и проверке `GupkaMentor` на Linux VPS без контейнеризации: один процесс `uvicorn --workers 1` обслуживает API (`/api/v1/*`) и собранную статику SPA (`frontend/dist`) за обратным прокси (Caddy или Nginx).
 
-## 1. Подготовка внешнего `.env` и сертификата на VPS
+## 1. Подготовка окружения и `.env`
 
-Создайте `.env` **строго вне Git** (например `/etc/gupkamentor/prod.env`, шаблон — [backend/.env.example](../backend/.env.example)) и разместите на хосте PEM-цепочку Минцифры (`GIGACHAT_CA_HOST_PATH`). Если файла по пути нет, Compose прервёт запуск (для `mock`-стенда укажите `GIGACHAT_CA_HOST_PATH=/etc/ssl/certs/ca-certificates.crt`).
+Требования к серверу: Python `3.12+` (`uv`), Node.js `22+` (`npm`), `sqlite3`, `systemd` и Caddy (либо Nginx + Certbot).
+
+Создайте конфигурацию **строго вне Git** (например `/etc/gupkamentor/prod.env`, права `600`, шаблон — [backend/.env.example](../backend/.env.example)) и каталоги с явным разделением владельцев:
 
 ```bash
+sudo install -d -o root -g root -m 700 /etc/gupkamentor /var/backups/gupkamentor
+sudo install -d -o gupkamentor -g gupkamentor -m 750 /var/lib/gupkamentor
 openssl rand -hex 32  # сгенерируйте JWT_SECRET (>= 32 байт, не change-me-*)
 ```
 
@@ -15,21 +19,30 @@ openssl rand -hex 32  # сгенерируйте JWT_SECRET (>= 32 байт, н�
 
 ```dotenv
 LLM_ENV=prod
-LLM_PROVIDER=gigachat
+LLM_PROVIDER=openrouter
+# Альтернатива с автоматическим failover:
+# LLM_PROVIDER_CHAIN=openrouter,cloudru
+# Дополнительные OpenAI-совместимые провайдеры (JSON-массив):
+# LLM_EXTRA_PROVIDERS_JSON=[{"id":"custom","base_url":"https://api.example.com/v1","api_key":"...","model":"model-id","max_concurrency":4}]
+
+OPENROUTER_API_KEY=<ключ_OpenRouter>
+OPENROUTER_MODEL=openrouter/free
+# CLOUDRU_API_KEY=<ключ_Cloud_ru>
+# CLOUDRU_MODEL=Qwen/Qwen3-235B-A22B-Instruct-2507
+
+DATABASE_URL=sqlite+aiosqlite:////var/lib/gupkamentor/gupkamentor.sqlite
+FRONTEND_DIST_DIR=/opt/gupkamentor/frontend/dist
+
 JWT_SECRET=<сгенерированный_секрет_минимум_32_байта>
 JWT_EXPIRE_HOURS=24
-GUPKAMENTOR_DOMAIN=<vps-ip>.sslip.io
-CADDY_BIND_HOST=0.0.0.0
-CORS_ORIGINS=https://<vps-ip>.sslip.io
-
-GIGACHAT_AUTH_KEY=<ключ_GigaChat_PERS>
-GIGACHAT_SCOPE=GIGACHAT_API_PERS
-GIGACHAT_CA_HOST_PATH=/etc/ssl/certs/russian_trusted_root_ca.pem
-GIGACHAT_CA_BUNDLE=/etc/ssl/certs/russian_trusted_root_ca.pem
+CORS_ORIGINS=https://gupkamentor.example
+FORWARDED_ALLOW_IPS=127.0.0.1
 
 REGISTRATION_INVITE_CODE=<секретный_код_команды>
 # REGISTRATION_ALLOWED_EMAIL_DOMAINS=example.com
 # ADMIN_USER_IDS=uuid1,uuid2
+# RESEND_API_KEY=
+# RESEND_FROM_EMAIL=
 
 RATE_LIMIT_ENABLED=true
 AUTH_REGISTER_RATE_LIMIT_PER_MIN=10
@@ -38,6 +51,7 @@ TRAINER_MESSAGE_RATE_LIMIT_PER_MIN=30
 LLM_TURN_DEADLINE_S=60
 LLM_QUEUE_WAIT_CAP_S=10.0
 LLM_MAX_TOKENS=2200
+LLM_USE_JSON_SCHEMA=false
 STALE_RUN_SECONDS=75
 MAX_BODY_SIZE_BYTES=1048576
 AUTH_ARGON2_MAX_CONCURRENCY=1
@@ -45,161 +59,175 @@ AUTH_ARGON2_WAIT_TIMEOUT_S=2.0
 DAILY_TURN_LIMIT_PER_USER=100
 DAILY_TURN_LIMIT_GLOBAL=500
 LOG_FORMAT=json
-FORWARDED_ALLOW_IPS=172.28.0.10,127.0.0.1
-
-# Опционально (подставляются при сборке SPA):
-# VITE_OPERATOR_NAME="GupkaMentor"
-# VITE_OPERATOR_CONTACT="через страницу вопросов и ответов (/faq) или мейнтейнера проекта"
-# VITE_SITE_URL=https://<vps-ip>.sslip.io
 ```
 
-> [!WARNING]
-> Порт `8000` закрыт снаружи (`expose`); `LLM_ENV=prod` отключает `create_all()`, `/docs`, `/redoc`, `/openapi.json` и требует `GIGACHAT_AUTH_KEY`. В [Caddyfile](Caddyfile) включены `(security_headers)` (`COOP`/`CORP`, `cross-origin` для `/og-cover.png`, HSTS, `X-Frame-Options: DENY`, `X-Robots-Tag` на ошибках), `301 /index.html -> /` и `Cache-Control: no-store` на `/api/*`.
-
-## 2. Бэкап, сборка, миграции Alembic и запуск
+> [!NOTE]
+> **Миграция существующего `.env`:** удалите из старого файла устаревшие OAuth/TLS-переменные предыдущего провайдера, переведите `LLM_PROVIDER` (или `LLM_PROVIDER_CHAIN`) на `openrouter` / `cloudru`, проверьте новый дефолт `CLOUDRU_MODEL=Qwen/Qwen3-235B-A22B-Instruct-2507` и при необходимости добавьте `LLM_USE_JSON_SCHEMA=false`.
 
 > [!WARNING]
-> **Не храните бэкапы внутри `/data` (`backend_data` volume).** В `/data` должна находиться только рабочая БД (`gupkamentor.sqlite`, `-wal`, `-shm`). Временный снимок `sqlite3 .backup` в `/data` нужно сразу копировать на хост в `/var/backups/gupkamentor/` и удалять из `/data`, а на хосте хранить не более 7 последних копий: иначе том переполняется, а при повреждении или удалении Docker volume бэкапы теряются вместе с основной БД.
+> В режиме `LLM_ENV=prod` автоматически отключаются `create_all()`, `/docs`, `/redoc` и `/openapi.json`, а также требуется настроенный ключ для выбранного провайдера. Заголовки безопасности (`CSP`, `X-Frame-Options: DENY`, `COOP`/`CORP`, `cross-origin` для `/og-cover.png`, `HSTS` по эффективной схеме `https` при `--proxy-headers --forwarded-allow-ips=127.0.0.1`), `Cache-Control: no-store` на `/api/*`, `X-Robots-Tag: noindex, nofollow` для приватных SPA-маршрутов и `301 /index.html -> /` выставляет сам FastAPI (`backend/app/core/security_headers.py` и `backend/app/core/frontend_serving.py`); прокси дополнительно страхует ответы `413` и `502/503`.
+
+## 2. Сборка, миграции Alembic и `systemd`
+
+Разместите репозиторий в `/opt/gupkamentor` от имени системного пользователя `gupkamentor`. Чтобы открытые вкладки не получали частично перезаписанные ассеты во время обновления, собирайте `frontend/dist` во временный каталог и переключайте его атомарно.
 
 ```bash
 set -euo pipefail
-ENV_FILE=/etc/gupkamentor/prod.env
-COMPOSE="docker compose -p gupkamentor --env-file ${ENV_FILE} -f deploy/docker-compose.yml"
-TS=$(date -u +%Y%m%dT%H%M%SZ)
-BACKUP_DIR="/var/backups/gupkamentor"
-BACKUP_PATH="${BACKUP_DIR}/gupkamentor.backup-${TS}.sqlite"
-TMP_BACKUP="/data/.gupkamentor.backup-${TS}.sqlite"
+APP_DIR=/opt/gupkamentor
+cd "${APP_DIR}"
 
-$COMPOSE config --quiet
-CA_HOST_PATH=$(grep -E '^GIGACHAT_CA_HOST_PATH=' "${ENV_FILE}" | tail -n1 | cut -d= -f2- || true)
-test -f "${CA_HOST_PATH:-/etc/ssl/certs/russian_trusted_root_ca.pem}"
+# 1. Backend venv на Python 3.12 через uv
+uv venv backend/.venv --python 3.12
+uv pip install --python backend/.venv/bin/python -r backend/requirements.txt
 
-# 1. Фиксация rollback-образов до пересборки
-BACKEND_TAG=$($COMPOSE config --images | grep -E '(^|[-_/])backend(:|$)' | head -n1)
-CADDY_TAG=$($COMPOSE config --images | grep -E '(^|[-_/])caddy(:|$)' | head -n1)
-BACKEND_C=$($COMPOSE ps -q backend)
-CADDY_C=$($COMPOSE ps -q caddy)
-ROLLBACK_BACKEND=""; ROLLBACK_CADDY=""
-if [ -n "${BACKEND_C}" ] && [ -n "${CADDY_C}" ]; then
-  ROLLBACK_BACKEND="gupkamentor-backend:rollback-${TS}"
-  ROLLBACK_CADDY="gupkamentor-caddy:rollback-${TS}"
-  docker tag "$(docker inspect --format '{{.Image}}' "${BACKEND_C}")" "${ROLLBACK_BACKEND}"
-  docker tag "$(docker inspect --format '{{.Image}}' "${CADDY_C}")" "${ROLLBACK_CADDY}"
-fi
-(umask 077; printf 'ENV_FILE=%q\nTS=%q\nBACKUP_PATH=%q\nBACKEND_TAG=%q\nCADDY_TAG=%q\nROLLBACK_BACKEND=%q\nROLLBACK_CADDY=%q\n' \
-  "${ENV_FILE}" "${TS}" "${BACKUP_PATH}" "${BACKEND_TAG}" "${CADDY_TAG}" "${ROLLBACK_BACKEND}" "${ROLLBACK_CADDY}" > "${HOME}/.gupkamentor-rollback.env")
+# 2. Frontend production-сборка через staging-каталог с атомарной заменой
+cd "${APP_DIR}/frontend"
+npm ci
+rm -rf dist.next dist.prev
+VITE_SITE_URL="https://gupkamentor.example" npm run build -- --outDir dist.next
+if [ -d dist ]; then mv dist dist.prev; fi
+mv dist.next dist
+rm -rf dist.prev
 
-# 2. Сборка с BUILD_SHA и проверка Caddyfile
-BUILD_SHA=$(git rev-parse --short=7 HEAD) $COMPOSE build --build-arg BUILD_SHA="$(git rev-parse --short=7 HEAD)"
-CADDY_DOMAIN=$($COMPOSE config --format json caddy | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["caddy"]["environment"]["GUPKAMENTOR_DOMAIN"])')
-docker run --rm --network none -e "GUPKAMENTOR_DOMAIN=${CADDY_DOMAIN}" "${CADDY_TAG}" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-
-# 3. Остановка backend, онлайн-бэкап SQLite (вынос из /data на хост + ротация 7 копий), миграции и старт
-$COMPOSE stop backend
-install -d -m 700 "${BACKUP_DIR}"
-BACKUP_CID="gupkamentor-backup-${TS}"
-trap 'docker rm -f "${BACKUP_CID}" >/dev/null 2>&1 || true' EXIT
-BACKUP_STATUS=$($COMPOSE run -T --name "${BACKUP_CID}" --no-deps -e TMP_BACKUP="${TMP_BACKUP}" backend python -c "
-import os, sqlite3, stat
-db, tmp = '/data/gupkamentor.sqlite', os.environ['TMP_BACKUP']
-try:
-    st = os.stat(db)
-except FileNotFoundError:
-    print('NO_DB')
-else:
-    if not stat.S_ISREG(st.st_mode):
-        raise RuntimeError(f'Unexpected path type: {db}')
-    try:
-        with sqlite3.connect(db) as src, sqlite3.connect(tmp) as dst:
-            src.backup(dst)
-    except Exception:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        raise
-    print('OK')
-")
-case "${BACKUP_STATUS}" in
-  OK)
-    docker cp "${BACKUP_CID}:${TMP_BACKUP}" "${BACKUP_PATH}"
-    chmod 600 "${BACKUP_PATH}"
-    docker rm -f "${BACKUP_CID}" >/dev/null
-    trap - EXIT
-    $COMPOSE run --rm --no-deps -e TMP_BACKUP="${TMP_BACKUP}" backend rm -f "${TMP_BACKUP}"
-    ;;
-  NO_DB)
-    echo "NO_DB: /data/gupkamentor.sqlite не найден (свежая установка), бэкап пропущен."
-    docker rm -f "${BACKUP_CID}" >/dev/null
-    trap - EXIT
-    ;;
-  *)
-    echo "Неожиданный статус бэкапа: ${BACKUP_STATUS}" >&2
-    exit 1
-    ;;
-esac
-for pattern in 'gupkamentor.backup-*.sqlite' 'gupkamentor.before-restore-*.sqlite'; do
-  mapfile -t OLD_BACKUPS < <(find "${BACKUP_DIR}" -maxdepth 1 -type f -name "${pattern}" | sort -r | tail -n +8)
-  if [ "${#OLD_BACKUPS[@]}" -gt 0 ]; then
-    rm -f "${OLD_BACKUPS[@]}"
-  fi
-done
-$COMPOSE run --rm --no-deps backend alembic upgrade head
-$COMPOSE run --rm --no-deps backend alembic check
-$COMPOSE up --wait --wait-timeout 120
-$COMPOSE ps
+# 3. Миграции и проверка схемы SQLite (от имени владельца БД)
+cd "${APP_DIR}/backend"
+set -a; source /etc/gupkamentor/prod.env; set +a
+APP_BUILD_SHA="$(git -C "${APP_DIR}" rev-parse --short=7 HEAD)"
+export APP_BUILD_SHA
+sudo -u gupkamentor -E ./.venv/bin/alembic upgrade head
+sudo -u gupkamentor -E ./.venv/bin/alembic check
 ```
 
-### Откат при сбое
+Юнит `/etc/systemd/system/gupkamentor.service`:
+
+```ini
+[Unit]
+Description=GupkaMentor (FastAPI API + SPA)
+After=network.target
+
+[Service]
+Type=simple
+User=gupkamentor
+Group=gupkamentor
+WorkingDirectory=/opt/gupkamentor/backend
+EnvironmentFile=/etc/gupkamentor/prod.env
+ExecStart=/opt/gupkamentor/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-server-header
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/gupkamentor
+
+[Install]
+WantedBy=multi-user.target
+```
+
+> [!IMPORTANT]
+> Обязательно сохраняйте `--workers 1` для `SQLite WAL`: несколько процессов `uvicorn` конкурируют за write-lock и сбрасывают in-memory rate-limit/семафоры.
+
+Активация сервиса:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now gupkamentor
+sudo systemctl status gupkamentor --no-pager
+```
+
+## 3. Обратный прокси (Caddy или Nginx)
+
+### Вариант A: Caddy (рекомендуется, автоматический HTTPS, требуется `Caddy >= 2.8`)
+
+Скопируйте [deploy/Caddyfile](Caddyfile) в `/etc/caddy/Caddyfile` (`handle_errors 413` требует `Caddy >= 2.8`; при деплое проверьте, что тело `> 2MB` возвращает `413`, а не `502`), задайте `GUPKAMENTOR_DOMAIN=gupkamentor.example` в окружении сервиса Caddy (`/etc/caddy/caddy.env` или override юнита), проверьте и перезагрузите конфигурацию:
+
+```bash
+sudo GUPKAMENTOR_DOMAIN=gupkamentor.example caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+sudo systemctl reload caddy
+```
+
+В [deploy/Caddyfile](Caddyfile) заданы независимые заголовки `(security_headers)` с режимом set-if-absent (`?`) внутри `handle_errors` (чтобы не перезаписывать заголовки FastAPI, включая `CORP: cross-origin` и dev `/docs`), глобальный `-Server` и `?Strict-Transport-Security` по `@https`, JSON-ошибки `413`/`502`/`503` (`no-store`, `noindex, nofollow`) для `/api/*` и увеличенные таймауты (`read_timeout 120s`, `write_timeout 90s`, `response_header_timeout 95s`). Глобальный `flush_interval -1` не используется, чтобы сохранялась корректная отмена долгих запросов при отключении клиента (`request.is_disconnected()`); для будущих SSE-маршрутов Этапа 2 Caddy автоматически сбрасывает буфер для `text/event-stream`.
+
+### Вариант B: Nginx
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name gupkamentor.example;
+
+    # ssl_certificate / ssl_certificate_key настраиваются Certbot
+    client_max_body_size 2m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 90s;
+        proxy_read_timeout 120s;
+    }
+}
+```
+
+## 4. Бэкап SQLite WAL и откат
 
 > [!WARNING]
-> При откате БД до раннего снимка возвращается старый `auth_version`, а также восстанавливаются учётные записи, удалённые или заблокированные после создания снимка. Поэтому перед запуском контейнеров обязательна ротация `JWT_SECRET` в `/etc/gupkamentor/prod.env` (чтобы отозванные JWT-сессии не ожили), а сразу после отката проведите ручной аудит и повторно заблокируйте/удалите такие учётные записи.
+> Храните резервные копии отдельно от каталога рабочей БД `/var/lib/gupkamentor/` (`gupkamentor:gupkamentor 0750`) — в `/var/backups/gupkamentor/` (`root:root 0700`) с правами `600` и ротацией (7 последних снимков).
+
+Скрипт онлайн-бэкапа (`/usr/local/bin/gupkamentor-backup.sh`, запускается от `root`):
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+DB_PATH="/var/lib/gupkamentor/gupkamentor.sqlite"
+BACKUP_DIR="/var/backups/gupkamentor"
+TS="$(date -u +%Y%m%dT%H%M%SZ)"
+OUT="${BACKUP_DIR}/gupkamentor.backup-${TS}.sqlite"
+
+test -f "${DB_PATH}"
+install -d -o root -g root -m 700 "${BACKUP_DIR}"
+sqlite3 "${DB_PATH}" ".backup '${OUT}'"
+chmod 600 "${OUT}"
+sqlite3 -readonly "${OUT}" "PRAGMA integrity_check;" | grep -qx "ok"
+find "${BACKUP_DIR}" -maxdepth 1 -type f -name 'gupkamentor.backup-*.sqlite' | sort -r | tail -n +8 | xargs -r rm -f
+```
+
+### Откат релиза (WAL-safe, от `root`)
+
+> [!WARNING]
+> При откате БД до раннего снимка возвращается старый `auth_version` и могут ожить удалённые/заблокированные позже аккаунты. До запуска сервиса обязательно выполните ротацию `JWT_SECRET` в `/etc/gupkamentor/prod.env` и проверьте список учётных записей.
 
 ```bash
 set -euo pipefail
-source "${HOME}/.gupkamentor-rollback.env"
-test -f "${BACKUP_PATH}"
-docker image inspect "${ROLLBACK_BACKEND}" "${ROLLBACK_CADDY}" >/dev/null
-COMPOSE="docker compose -p gupkamentor --env-file ${ENV_FILE} -f deploy/docker-compose.yml"
-$COMPOSE stop backend
-BACKUP_DIR="/var/backups/gupkamentor"
-RESTORE_TS=$(date -u +%Y%m%dT%H%M%SZ)
-BEFORE_HOST="${BACKUP_DIR}/gupkamentor.before-restore-${RESTORE_TS}.sqlite"
-TMP_RESTORE="/data/.gupkamentor.restore-${RESTORE_TS}.sqlite"
-TMP_BEFORE="/data/.gupkamentor.before-restore-${RESTORE_TS}.sqlite"
-RESTORE_CID="gupkamentor-restore-${RESTORE_TS}"
-trap 'docker rm -f "${RESTORE_CID}" >/dev/null 2>&1 || true' EXIT
-$COMPOSE run -T --name "${RESTORE_CID}" --no-deps -e TMP_RESTORE="${TMP_RESTORE}" -e TMP_BEFORE="${TMP_BEFORE}" backend python -c "
-import os, shutil, sqlite3, sys
-r, b = os.environ['TMP_RESTORE'], os.environ['TMP_BEFORE']
-try:
-    with open(r, 'wb') as f:
-        shutil.copyfileobj(sys.stdin.buffer, f)
-    with sqlite3.connect(f'file:{r}?mode=ro', uri=True) as src:
-        assert src.execute('PRAGMA quick_check').fetchall() == [('ok',)]
-        assert not src.execute('PRAGMA foreign_key_check').fetchall()
-        with sqlite3.connect('/data/gupkamentor.sqlite') as dst:
-            with sqlite3.connect(b) as bf: dst.backup(bf)
-            src.backup(dst)
-finally:
-    if os.path.exists(r):
-        os.remove(r)
-" < "${BACKUP_PATH}"
-docker cp "${RESTORE_CID}:${TMP_BEFORE}" "${BEFORE_HOST}"
-chmod 600 "${BEFORE_HOST}"
-docker rm -f "${RESTORE_CID}" >/dev/null
-trap - EXIT
-$COMPOSE run --rm --no-deps -e TMP_BEFORE="${TMP_BEFORE}" backend rm -f "${TMP_BEFORE}"
-for pattern in 'gupkamentor.backup-*.sqlite' 'gupkamentor.before-restore-*.sqlite'; do
-  mapfile -t OLD_BACKUPS < <(find "${BACKUP_DIR}" -maxdepth 1 -type f -name "${pattern}" | sort -r | tail -n +8)
-  if [ "${#OLD_BACKUPS[@]}" -gt 0 ]; then
-    for f in "${OLD_BACKUPS[@]}"; do
-      if [ "${f}" != "${BACKUP_PATH}" ] && [ "${f}" != "${BEFORE_HOST}" ]; then
-        rm -f "${f}"
-      fi
-    done
-  fi
-done
-# Обязательная ротация JWT_SECRET до поднятия контейнеров, чтобы отозванные после бэкапа JWT-сессии не ожили
-python3 - "${ENV_FILE}" <<'PY'
+BACKUP_FILE="/var/backups/gupkamentor/gupkamentor.backup-<TS>.sqlite"
+DB_DIR="/var/lib/gupkamentor"
+DB_PATH="${DB_DIR}/gupkamentor.sqlite"
+BEFORE_FILE="/var/backups/gupkamentor/gupkamentor.before-restore-$(date -u +%Y%m%dT%H%M%SZ).sqlite"
+RESTORE_TMP="${DB_DIR}/.gupkamentor.restore.tmp"
+PREV_COMMIT="<sha_предыдущего_релиза>"
+
+test -f "${BACKUP_FILE}"
+sqlite3 -readonly "${BACKUP_FILE}" "PRAGMA integrity_check;" | grep -qx "ok"
+
+sudo systemctl stop gupkamentor
+# Снимок текущего состояния через .backup (не голый cp)
+sudo sqlite3 "${DB_PATH}" ".backup '${BEFORE_FILE}'"
+sudo chmod 600 "${BEFORE_FILE}"
+sudo sqlite3 -readonly "${BEFORE_FILE}" "PRAGMA integrity_check;" | grep -qx "ok"
+
+# Восстановление во временный файл, проверка целостности и атомарная замена
+sudo rm -f "${RESTORE_TMP}"
+sudo sqlite3 "${BACKUP_FILE}" ".backup '${RESTORE_TMP}'"
+sudo sqlite3 -readonly "${RESTORE_TMP}" "PRAGMA integrity_check;" | grep -qx "ok"
+sudo chown gupkamentor:gupkamentor "${RESTORE_TMP}"
+sudo chmod 640 "${RESTORE_TMP}"
+sudo rm -f "${DB_PATH}-wal" "${DB_PATH}-shm"
+sudo mv -f "${RESTORE_TMP}" "${DB_PATH}"
+
+# Ротация JWT_SECRET, чтобы отозванные после снимка сессии не восстановились
+sudo python3 - /etc/gupkamentor/prod.env <<'PY'
 import pathlib, re, secrets, sys
 p = pathlib.Path(sys.argv[1])
 updated, n = re.subn(r'(?m)^JWT_SECRET=.*$', f'JWT_SECRET={secrets.token_hex(32)}', p.read_text(encoding='utf-8'))
@@ -207,27 +235,25 @@ if n != 1:
     raise SystemExit(f'JWT_SECRET rotation failed in {p}: matched {n} lines')
 p.write_text(updated, encoding='utf-8')
 PY
-docker tag "${ROLLBACK_BACKEND}" "${BACKEND_TAG}"
-docker tag "${ROLLBACK_CADDY}" "${CADDY_TAG}"
-$COMPOSE up --no-build --force-recreate --wait --wait-timeout 120 backend caddy
+
+cd /opt/gupkamentor
+git checkout "${PREV_COMMIT}"
+uv pip install --python backend/.venv/bin/python -r backend/requirements.txt
+cd frontend && npm ci && rm -rf dist.next dist.prev && VITE_SITE_URL="https://gupkamentor.example" npm run build -- --outDir dist.next && ( [ -d dist ] && mv dist dist.prev || true ) && mv dist.next dist && rm -rf dist.prev
+sudo systemctl start gupkamentor
 ```
 
-## 3. Верификация после деплоя
-
-- **Почта (Resend) и `/admin`:** задайте `RESEND_FROM_EMAIL`/`RESEND_API_KEY` и UUID в `ADMIN_USER_IDS`; проверьте `200` для админа и `403` для обычного пользователя.
-- **Проверочные запросы (подставьте свой `DOMAIN` и `COMPOSE`):**
+## 5. Верификация после деплоя
 
 ```bash
 DOMAIN='gupkamentor.example'
-curl -fsS "https://${DOMAIN}/api/v1/health"                                  # status=ok, db=ok, GigaChat-2-Pro, build_sha
+curl -fsS "https://${DOMAIN}/api/v1/health"  # status=ok, db=ok, llm_model, build_sha
 curl -sSI "https://${DOMAIN}/projects/demo-check" | grep -iE "HTTP/|cache-control|content-security-policy|strict-transport-security|x-frame-options|x-robots-tag"
 for p in /robots.txt /sitemap.xml /favicon.svg /manifest.webmanifest /og-cover.png; do
   curl -fsS -o /dev/null -w "%{http_code} ${p}\n" "https://${DOMAIN}${p}"
 done
 curl -sS -o /dev/null -w "%{http_code}\n" "https://${DOMAIN}/assets/missing-check.js"  # 404
 for p in /docs /redoc /openapi.json; do
-  $COMPOSE exec -T backend python -c "import urllib.request, urllib.error
-try: urllib.request.urlopen('http://127.0.0.1:8000${p}'); raise SystemExit(1)
-except urllib.error.HTTPError as e: assert e.code == 404; print('OK 404:', '${p}')"
+  curl -sS -o /dev/null -w "%{http_code} ${p}\n" "http://127.0.0.1:8000${p}"          # 404 в prod
 done
 ```

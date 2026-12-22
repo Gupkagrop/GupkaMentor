@@ -17,7 +17,6 @@ from app.llm.base import (
     TurnTelemetry,
 )
 from app.llm.gateway import LLMGateway
-from app.llm.gigachat import GigaChatProvider
 from app.llm.mock import MockLLMProvider
 from app.llm.openai_compat import OpenAICompatibleProvider
 from app.llm.parser import parse_and_validate_envelope
@@ -32,7 +31,6 @@ __all__ = [
     "ChatTransport",
     "FinishReason",
     "FunctionCallMode",
-    "GigaChatProvider",
     "InsufficientRemainingTimeError",
     "LLMGateway",
     "LLMRequest",

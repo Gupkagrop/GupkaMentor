@@ -11,13 +11,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 _FORBIDDEN_SECRET_PREFIXES = ("change-me", "replace-me", "placeholder", "changeme")
-_GIGACHAT_MODEL_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 _LLM_MODEL_RE = re.compile(r"^[A-Za-z0-9._:/-]{1,128}$")
 _PROVIDER_ID_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
-_BUILTIN_PROVIDERS = frozenset({"mock", "gigachat", "cloudru", "openrouter"})
+_BUILTIN_PROVIDERS = frozenset({"mock", "cloudru", "openrouter"})
 _BUILD_SHA_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
-GIGACHAT_PRO_MODEL = "GigaChat-3-Ultra"
-DEFAULT_CLOUDRU_MODEL = "GigaChat/GigaChat-4-708B-A41"
+DEFAULT_CLOUDRU_MODEL = "Qwen/Qwen3-235B-A22B-Instruct-2507"
 DEFAULT_OPENROUTER_MODEL = "openrouter/free"
 
 
@@ -108,24 +106,8 @@ class Settings(BaseSettings):
     openrouter_max_concurrency: int = Field(default=4, ge=1, le=32)
 
     llm_extra_providers_json: SecretStr | None = None
-
-    gigachat_auth_key: str | None = Field(default=None, max_length=2048)
-    gigachat_scope: str = Field(default="GIGACHAT_API_PERS", min_length=1, max_length=128)
-    gigachat_model: str = Field(default=GIGACHAT_PRO_MODEL, min_length=1, max_length=64)
-    gigachat_oauth_url: str = Field(
-        default="https://ngw.devices.sberbank.ru:9443/api/v2/oauth",
-        min_length=1,
-        max_length=512,
-    )
-    gigachat_base_url: str = Field(
-        default="https://api.giga.chat/v1",
-        min_length=1,
-        max_length=512,
-    )
-    gigachat_ca_bundle: str | None = Field(default=None, max_length=1024)
-    gigachat_verify_ssl: bool = True
-    gigachat_cancel_cooldown_sec: float = Field(default=2.0, ge=0.0, le=30.0)
-    gigachat_use_json_schema: bool = False
+    llm_use_json_schema: bool = False
+    frontend_dist_dir: str | None = Field(default=None, max_length=1024)
 
     database_url: str = "sqlite+aiosqlite:///./gupkamentor.sqlite"
     jwt_secret: str
@@ -185,11 +167,10 @@ class Settings(BaseSettings):
         "openrouter_api_key",
         "openrouter_site_url",
         "llm_extra_providers_json",
+        "frontend_dist_dir",
         "daily_turn_limit_per_user",
         "daily_turn_limit_global",
         "registration_invite_code",
-        "gigachat_auth_key",
-        "gigachat_ca_bundle",
         "resend_api_key",
         "resend_from_email",
         mode="before",
@@ -211,42 +192,7 @@ class Settings(BaseSettings):
             raise ValueError("LLM_PROVIDER содержит недопустимые символы")
         return cleaned
 
-    @field_validator("gigachat_auth_key", mode="before")
-    @classmethod
-    def normalize_gigachat_auth_key(cls, value: Any) -> Any:
-        """Счищает опциональный префикс 'Basic ' у ключа авторизации GigaChat."""
-        if not isinstance(value, str):
-            return value
-        stripped = value.strip()
-        if not stripped:
-            return None
-        lowered = stripped.lower()
-        if lowered == "basic":
-            return None
-        if lowered.startswith(("basic ", "basic\t")):
-            cleaned = stripped[5:].strip()
-            return cleaned if cleaned else None
-        return stripped
-
-    @field_validator("gigachat_ca_bundle")
-    @classmethod
-    def validate_gigachat_ca_bundle(cls, value: str | None) -> str | None:
-        """Проверяет существование и доступность файла корневого сертификата GigaChat."""
-        if value is None:
-            return None
-        path = Path(value)
-        if not path.is_file():
-            raise ValueError("GIGACHAT_CA_BUNDLE должен указывать на существующий файл")
-        try:
-            with path.open("rb"):
-                pass
-        except OSError as exc:
-            raise ValueError("GIGACHAT_CA_BUNDLE недоступен для чтения") from exc
-        return value
-
     @field_validator(
-        "gigachat_oauth_url",
-        "gigachat_base_url",
         "cloudru_base_url",
         "openrouter_base_url",
     )
@@ -256,15 +202,6 @@ class Settings(BaseSettings):
         cleaned = value.strip().rstrip("/")
         if not cleaned.startswith(("https://", "http://")):
             raise ValueError("URL провайдера LLM должен начинаться с http:// или https://")
-        return cleaned
-
-    @field_validator("gigachat_model")
-    @classmethod
-    def validate_gigachat_model(cls, value: str) -> str:
-        """Проверяет формат идентификатора модели GigaChat."""
-        cleaned = value.strip()
-        if not _GIGACHAT_MODEL_RE.fullmatch(cleaned):
-            raise ValueError("GIGACHAT_MODEL содержит недопустимые символы")
         return cleaned
 
     @field_validator("cloudru_model", "openrouter_model")
@@ -311,18 +248,8 @@ class Settings(BaseSettings):
             raise ValueError(f"Неизвестные ИИ-провайдеры в конфигурации: {', '.join(unknown)}")
 
         if self.llm_env == "prod":
-            if not self.gigachat_verify_ssl:
-                raise ValueError("GIGACHAT_VERIFY_SSL=false запрещён при LLM_ENV=prod")
-            if not (
-                self.gigachat_oauth_url.startswith("https://")
-                and self.gigachat_base_url.startswith("https://")
-            ):
-                raise ValueError("URL GigaChat обязаны использовать https:// при LLM_ENV=prod")
             for provider_id in chain:
-                if provider_id == "gigachat":
-                    if self.gigachat_auth_key is None:
-                        raise ValueError("Для GigaChat в production требуется GIGACHAT_AUTH_KEY")
-                elif provider_id == "cloudru":
+                if provider_id == "cloudru":
                     if (
                         self.cloudru_api_key is None
                         or not self.cloudru_api_key.get_secret_value().strip()
@@ -428,8 +355,6 @@ class Settings(BaseSettings):
         primary = self.primary_llm_provider
         if primary == "mock":
             return "mock"
-        if primary == "gigachat":
-            return self.gigachat_model
         if primary == "cloudru":
             return self.cloudru_model
         if primary == "openrouter":
@@ -437,7 +362,7 @@ class Settings(BaseSettings):
         extra_cfg = self.extra_llm_providers.get(primary)
         if extra_cfg is not None:
             return extra_cfg.model
-        return self.gigachat_model
+        return self.openrouter_model
 
     @property
     def admin_user_id_set(self) -> frozenset[str]:
@@ -447,4 +372,4 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Возвращает кэшированный экземпляр настроек приложения."""
-    return Settings(gigachat_model=GIGACHAT_PRO_MODEL)  # type: ignore[call-arg]
+    return Settings()  # type: ignore[call-arg]

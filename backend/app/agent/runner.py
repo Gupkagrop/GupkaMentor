@@ -1144,7 +1144,7 @@ def _build_safe_repair_message(
 
 
 def _safe_assistant_tool_call_arguments(raw_args: dict[str, Any] | str) -> dict[str, Any]:
-    """Гарантирует dict для assistant.function_call.arguments в истории GigaChat."""
+    """Гарантирует dict для assistant.function_call.arguments в истории диалога."""
     if isinstance(raw_args, dict):
         return raw_args
     try:
@@ -1155,11 +1155,14 @@ def _safe_assistant_tool_call_arguments(raw_args: dict[str, Any] | str) -> dict[
 
 
 def _build_strict_envelope_response_format() -> dict[str, Any]:
-    """Формирует JSON-schema формат для опционального response_format на шаге синтеза."""
+    """Формирует OpenAI-совместимый JSON Schema response_format для шага синтеза."""
     return {
         "type": "json_schema",
-        "strict": True,
-        "schema": AIEnvelope.model_json_schema(),
+        "json_schema": {
+            "name": "ai_envelope",
+            "strict": True,
+            "schema": AIEnvelope.model_json_schema(),
+        },
     }
 
 
@@ -1240,7 +1243,7 @@ class AgentRunner:
                     quick_replies=[],
                     draft=None,
                 ),
-                model_id=self._settings.gigachat_model,
+                model_id=self._settings.active_llm_model,
                 prompt_version=PROMPT_VERSION,
                 telemetry=resolved_telemetry,
                 context_conflict=True,
@@ -1266,15 +1269,13 @@ class AgentRunner:
             mode=llm_request.mode,
         )
         collector = AgentStepCollector()
-        functions = self._registry.gigachat_functions()
+        functions = self._registry.function_specs()
         session_id = f"{llm_request.project_id}:{llm_request.dialog_id}"
         response_format_none = (
-            _build_strict_envelope_response_format()
-            if self._settings.gigachat_use_json_schema
-            else None
+            _build_strict_envelope_response_format() if self._settings.llm_use_json_schema else None
         )
 
-        # Фаза A: проактивная подготовка OAuth до входа в Semaphore(1).
+        # Фаза A: проактивная подготовка авторизации до входа в семафор провайдера.
         await self._gateway.prepare_auth(deadline=deadline)
 
         is_canvas_full = llm_request.mode == "canvas" and not (

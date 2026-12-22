@@ -1,12 +1,12 @@
 (security_headers) {
 	header {
 		?X-Content-Type-Options "nosniff"
-		X-Frame-Options "DENY"
-		Referrer-Policy "strict-origin-when-cross-origin"
-		Permissions-Policy "camera=(), microphone=(), geolocation=()"
-		Cross-Origin-Opener-Policy "same-origin"
+		?X-Frame-Options "DENY"
+		?Referrer-Policy "strict-origin-when-cross-origin"
+		?Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		?Cross-Origin-Opener-Policy "same-origin"
 		?Cross-Origin-Resource-Policy "same-origin"
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		?Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		-Server
 	}
 }
@@ -15,153 +15,41 @@
 	encode zstd gzip
 
 	@https protocol https
-	header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	header @https ?Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	header -Server
 
-	import security_headers
+	request_body {
+		max_size 2MB
+	}
 
-	@api path /api /api/*
-	handle @api {
-		request_body {
-			max_size 2MB
-		}
-		header Cache-Control "no-store"
-		header X-Robots-Tag "noindex, nofollow"
-		reverse_proxy backend:8000 {
-			transport http {
-				dial_timeout 5s
-				response_header_timeout 95s
-				read_timeout 120s
-				write_timeout 90s
-			}
+	reverse_proxy 127.0.0.1:8000 {
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 95s
+			read_timeout 120s
+			write_timeout 90s
 		}
 	}
 
 	handle_errors 413 {
-		header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		@https_413 protocol https
+		header @https_413 ?Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		import security_headers
-		header @api Cache-Control "no-store"
-		header @api Content-Type "application/json; charset=utf-8"
-		respond @api `{"error":{"code":"PAYLOAD_TOO_LARGE","message":"Размер тела запроса превышает допустимый лимит","details":null}}` {err.status_code}
+		@api_413 path /api /api/*
+		header @api_413 Cache-Control "no-store"
+		header @api_413 X-Robots-Tag "noindex, nofollow"
+		header @api_413 Content-Type "application/json; charset=utf-8"
+		respond @api_413 `{"error":{"code":"PAYLOAD_TOO_LARGE","message":"Размер тела запроса превышает допустимый лимит","details":null}}` 413
 	}
 
 	handle_errors {
-		header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		@https_err protocol https
+		header @https_err ?Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		import security_headers
-		handle @api {
-			header Cache-Control "no-store"
-			header Content-Type "application/json; charset=utf-8"
-			respond `{"error":{"code":"INTERNAL_ERROR","message":"API временно недоступен. Повторите запрос позже.","details":null}}` {err.status_code}
-		}
-		handle {
-			root * /srv
-			header Cache-Control "no-store"
-			header X-Robots-Tag "noindex, nofollow"
-			map {err.status_code} {error_page} {
-				404 /404.html
-				503 /503.html
-				default /500.html
-			}
-			rewrite * {error_page}
-			file_server
-		}
-	}
-
-	handle /assets/* {
-		root * /srv
-		@existing_asset file
-		header @existing_asset Cache-Control "public, max-age=31536000, immutable"
-		file_server
-	}
-
-	@public_spa path_regexp public_spa ^/(login|register|faq|terms|privacy|consent|cookies)?/?$
-	handle @public_spa {
-		root * /srv
-		rewrite * /index.html
-		header Cache-Control "no-cache"
-		file_server
-	}
-
-	@private_spa path_regexp private_spa ^/(search|notifications|admin|invite|projects(/[^/]+(/(onboarding|export))?)?)/?$
-	handle @private_spa {
-		root * /srv
-		rewrite * /index.html
-		header Cache-Control "no-cache"
-		header X-Robots-Tag "noindex, nofollow"
-		file_server
-	}
-
-	redir /index.html / 301
-
-	handle /robots.txt {
-		root * /srv
-		header Cache-Control "public, max-age=3600"
-		file_server
-	}
-
-	handle /sitemap.xml {
-		root * /srv
-		header Cache-Control "public, max-age=3600"
-		file_server
-	}
-
-	handle /manifest.webmanifest {
-		root * /srv
-		header Content-Type "application/manifest+json; charset=utf-8"
-		header Cache-Control "public, max-age=3600"
-		file_server
-	}
-
-	handle /favicon.svg {
-		root * /srv
-		header Cache-Control "public, max-age=86400"
-		file_server
-	}
-
-	handle /favicon.ico {
-		root * /srv
-		header Cache-Control "public, max-age=86400"
-		file_server
-	}
-
-	handle /apple-touch-icon.png {
-		root * /srv
-		header Cache-Control "public, max-age=86400"
-		file_server
-	}
-
-	handle /icon-192.png {
-		root * /srv
-		header Cache-Control "public, max-age=86400"
-		file_server
-	}
-
-	handle /icon-512.png {
-		root * /srv
-		header Cache-Control "public, max-age=86400"
-		file_server
-	}
-
-	handle /og-cover.png {
-		root * /srv
-		header Cross-Origin-Resource-Policy "cross-origin"
-		header Cache-Control "public, max-age=86400"
-		file_server
-	}
-
-	handle /error.css {
-		root * /srv
-		file_server
-	}
-
-	handle /500 {
-		error 500
-	}
-
-	handle /503 {
-		error 503
-	}
-
-	handle {
-		error 404
+		@api_err path /api /api/*
+		header @api_err Cache-Control "no-store"
+		header @api_err X-Robots-Tag "noindex, nofollow"
+		header @api_err Content-Type "application/json; charset=utf-8"
+		respond @api_err `{"error":{"code":"INTERNAL_ERROR","message":"API временно недоступен. Повторите запрос позже.","details":null}}` {err.status_code}
 	}
 }
