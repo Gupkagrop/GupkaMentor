@@ -1,7 +1,6 @@
 import { ApiError, apiRequest, errorMessage } from './client'
 import type {
   CapacityUnit,
-  ProjectMemberOut,
   SprintCapacitySummary,
   SprintCreate,
   SprintDetailOut,
@@ -98,47 +97,6 @@ export function canStartSprint(
   if (sprint.capacity_summary.over_capacity) return false
   if (sprint.start_date && sprint.end_date && sprint.end_date < sprint.start_date) return false
   return !allSprints.some(other => other.id !== sprint.id && other.status === 'active')
-}
-
-/** Создаёт локальный черновик спринта до отправки на сервер. */
-export function createSprintDraft(
-  number: number,
-  members: readonly ProjectMemberOut[],
-  projectId: string,
-): SprintDetailOut {
-  const now = new Date().toISOString()
-  const team_availability: TeamAvailability = {
-    members: members.map(member => ({ user_id: member.user_id, hours: 0 })),
-    reserve_hours: 0,
-    notes: '',
-  }
-  const capacity_summary = computeSprintCapacity({
-    capacity_unit: 'hours',
-    capacity_limit: null,
-    team_availability,
-    items: [],
-  })
-
-  return {
-    id: crypto.randomUUID(),
-    project_id: projectId,
-    number,
-    title: `Спринт ${number}`,
-    status: 'draft',
-    goal: '',
-    start_date: null,
-    end_date: null,
-    team_availability,
-    capacity_unit: 'hours',
-    capacity_limit: capacity_summary.capacity_limit,
-    implementation_plan: [],
-    definition_of_done: '',
-    version: 0,
-    capacity_summary,
-    created_at: now,
-    updated_at: now,
-    items: [],
-  }
 }
 
 /** HTTP-клиент спринтов проекта и управления их составом/статусами. */

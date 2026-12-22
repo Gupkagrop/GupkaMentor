@@ -9,24 +9,17 @@ import type {
   ArtifactVersionInfo,
   CanvasBlockKey,
   CanvasData,
-  CanvasItem,
   HypothesisItem,
   HypothesisVerdict,
-  HypothesisVerdictItem,
   IkrData,
   MaterialCreate,
   MaterialKind,
   MaterialOut,
   MaterialStatus,
   MaterialUpdate,
-  ResearchAnalysisData,
-  ResearchFindingItem,
   ResearchPlanData,
   SmarterData,
   StoryMapData,
-  UsmGoal,
-  UsmRole,
-  UsmTask,
 } from './types'
 
 export const MAX_ARTIFACT_JSON_BYTES = 65_536
@@ -115,37 +108,6 @@ export function createEmptyCanvas(): CanvasData {
     cost_structure: [],
     revenue_streams: [],
   }
-}
-
-function isCanvasItem(value: unknown): value is CanvasItem {
-  if (typeof value !== 'object' || value === null) return false
-  const rec = value as Record<string, unknown>
-  return typeof rec.id === 'string' && typeof rec.text === 'string'
-}
-
-/** Проверяет наличие ровно 9 блоков Lean Canvas без посторонних полей. */
-export function hasExactCanvasBlocks(value: unknown): value is CanvasData {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  const rec = value as Record<string, unknown>
-  const keys = Object.keys(rec)
-  if (keys.length !== CANVAS_BLOCK_KEYS.length) return false
-  return CANVAS_BLOCK_KEYS.every(blockKey => {
-    const items = rec[blockKey]
-    return Array.isArray(items) && items.every(isCanvasItem)
-  })
-}
-
-/** Проверяет, что все идентификаторы элементов Lean Canvas непустые и уникальны. */
-export function validateCanvasUniqueIds(data: CanvasData): boolean {
-  const seen = new Set<string>()
-  for (const blockKey of CANVAS_BLOCK_KEYS) {
-    for (const item of data[blockKey]) {
-      const id = item.id.trim()
-      if (!id || seen.has(id)) return false
-      seen.add(id)
-    }
-  }
-  return true
 }
 
 // --- Базовые HTTP-функции артефактов ---
@@ -412,11 +374,6 @@ export const canvasApi = {
 
 export const MAX_STORY_MAP_NODES = 500
 
-/** Создаёт пустую структуру User Story Map. */
-export function createEmptyStoryMap(): StoryMapData {
-  return { roles: [] }
-}
-
 /** Подсчитывает общее число узлов дерева USM (роли + цели + задачи). */
 export function countStoryMapNodes(data: StoryMapData): number {
   let total = data.roles.length
@@ -432,48 +389,6 @@ export function countStoryMapNodes(data: StoryMapData): number {
 /** Проверяет, что добавление delta узлов не превысит лимит в 500 узлов. */
 export function canAddStoryMapNodes(data: StoryMapData, delta = 1): boolean {
   return delta >= 0 && countStoryMapNodes(data) + delta <= MAX_STORY_MAP_NODES
-}
-
-function isUsmTask(value: unknown): value is UsmTask {
-  if (typeof value !== 'object' || value === null) return false
-  const rec = value as Record<string, unknown>
-  return (
-    typeof rec.id === 'string' &&
-    typeof rec.title === 'string' &&
-    typeof rec.short_description === 'string' &&
-    typeof rec.description === 'string' &&
-    typeof rec.expected_result === 'string'
-  )
-}
-
-function isUsmGoal(value: unknown): value is UsmGoal {
-  if (typeof value !== 'object' || value === null) return false
-  const rec = value as Record<string, unknown>
-  return (
-    typeof rec.id === 'string' &&
-    typeof rec.title === 'string' &&
-    Array.isArray(rec.tasks) &&
-    rec.tasks.every(isUsmTask)
-  )
-}
-
-function isUsmRole(value: unknown): value is UsmRole {
-  if (typeof value !== 'object' || value === null) return false
-  const rec = value as Record<string, unknown>
-  return (
-    typeof rec.id === 'string' &&
-    typeof rec.name === 'string' &&
-    Array.isArray(rec.goals) &&
-    rec.goals.every(isUsmGoal)
-  )
-}
-
-/** Проверяет 3-уровневую структуру StoryMapData (roles -> goals -> tasks) и лимит узлов. */
-export function isValidStoryMapData(value: unknown): value is StoryMapData {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  const rec = value as Record<string, unknown>
-  if (!Array.isArray(rec.roles) || !rec.roles.every(isUsmRole)) return false
-  return countStoryMapNodes({ roles: rec.roles }) <= MAX_STORY_MAP_NODES
 }
 
 export const storyMapApi = {
@@ -506,92 +421,6 @@ export const HYPOTHESIS_VERDICT_LABELS: Record<HypothesisVerdict, string> = {
   refuted: 'Опровергнута',
   inconclusive: 'Неоднозначно',
   unverified: 'Не проверена',
-}
-
-function hasOwn<T extends object>(dict: T, key: string): key is Extract<keyof T, string> {
-  return Object.prototype.hasOwnProperty.call(dict, key)
-}
-
-/** Проверяет корректность DTO материала исследования. */
-export function isValidMaterial(value: unknown): value is MaterialOut {
-  if (!value || typeof value !== 'object') return false
-  const rec = value as Record<string, unknown>
-  if (
-    typeof rec.id !== 'string' ||
-    !rec.id.trim() ||
-    typeof rec.project_id !== 'string' ||
-    typeof rec.code !== 'string' ||
-    !rec.code.trim() ||
-    typeof rec.title !== 'string' ||
-    !rec.title.trim() ||
-    typeof rec.kind !== 'string' ||
-    !hasOwn(MATERIAL_KIND_LABELS, rec.kind) ||
-    typeof rec.status !== 'string' ||
-    !hasOwn(MATERIAL_STATUS_LABELS, rec.status) ||
-    typeof rec.content !== 'string' ||
-    typeof rec.created_at !== 'string'
-  ) {
-    return false
-  }
-  if (rec.status === 'conducted' && !rec.content.trim()) return false
-  if (rec.status === 'planned' && rec.conducted_at !== null) return false
-  if (rec.conducted_at !== null && typeof rec.conducted_at !== 'string') return false
-  if (rec.plan_action_ref !== null && typeof rec.plan_action_ref !== 'string') return false
-  if (rec.created_by !== null && typeof rec.created_by !== 'string') return false
-  return true
-}
-
-function isValidFinding(value: unknown): value is ResearchFindingItem {
-  if (!value || typeof value !== 'object') return false
-  const rec = value as Record<string, unknown>
-  return (
-    typeof rec.id === 'string' &&
-    rec.id.trim().length > 0 &&
-    typeof rec.text === 'string' &&
-    Array.isArray(rec.cited_source_ids) &&
-    rec.cited_source_ids.every(code => typeof code === 'string')
-  )
-}
-
-function isValidVerdict(value: unknown): value is HypothesisVerdictItem {
-  if (!value || typeof value !== 'object') return false
-  const rec = value as Record<string, unknown>
-  return (
-    typeof rec.hypothesis === 'string' &&
-    typeof rec.verdict === 'string' &&
-    hasOwn(HYPOTHESIS_VERDICT_LABELS, rec.verdict) &&
-    typeof rec.evidence === 'string'
-  )
-}
-
-/** Проверяет структуру и лимиты артефакта «Синтез и анализ исследований». */
-export function isValidResearchAnalysis(value: unknown): value is ResearchAnalysisData {
-  if (!value || typeof value !== 'object') return false
-  const rec = value as Record<string, unknown>
-  if (
-    typeof rec.summary !== 'string' ||
-    !Array.isArray(rec.findings) ||
-    !Array.isArray(rec.hypothesis_verdicts) ||
-    !Array.isArray(rec.next_actions)
-  ) {
-    return false
-  }
-  if (
-    rec.findings.length > MAX_ANALYSIS_ITEMS ||
-    rec.hypothesis_verdicts.length > MAX_ANALYSIS_ITEMS ||
-    rec.next_actions.length > MAX_ANALYSIS_ITEMS
-  ) {
-    return false
-  }
-  if (!rec.findings.every(isValidFinding)) return false
-  if (!rec.hypothesis_verdicts.every(isValidVerdict)) return false
-  if (!rec.next_actions.every(action => typeof action === 'string')) return false
-  const ids = new Set<string>()
-  for (const item of rec.findings) {
-    if (ids.has(item.id)) return false
-    ids.add(item.id)
-  }
-  return pythonJsonByteLength(rec) <= MAX_ARTIFACT_JSON_BYTES
 }
 
 export const researchAnalysisApi = {

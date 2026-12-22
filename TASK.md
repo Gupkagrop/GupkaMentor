@@ -17,21 +17,22 @@
 - [x] Удаление оставшейся командной и хакатонной документации (`CONTRIBUTING`, дублирующие `README` в `backend`/`frontend`, `ai/`, `docs/`) и обновление ссылок в `README.md`, `AGENTS.md`, `DESIGN.md`, `contracts/backend-ai.md`.
 - [x] Инициализация агентского харнесса (`AGENTS.md`, `TASK.md`, `.antigravityignore`, `.repomixignore`), обновление `README.md`, `SECURITY.md`, `LICENSE` и аудит `.gitignore`.
 - [x] Удаление неиспользуемых файлов, локальных хуков (`.agents/hooks.json`, `.codex/hooks.json`, `.vscode/extensions.json`, `backend/tests/smoke.hurl`, `attach.svg`, `ikr-add.svg`, `research-add.svg`) и устаревших ссылок в `.gitignore`, `.gitattributes`, `.github/dependabot.yml`, `README.md`.
+- [x] Удаление мёртвого кода в `frontend/src/api/` (`artifacts.ts`, `projects.ts`, `sprints.ts`, `types.ts`) и локальная очистка регенерируемых кэш-папок (`.ruff_cache`, `backend/.ruff_cache`, `backend/.mypy_cache`, `backend/.pytest_cache`, `__pycache__`, `frontend/dist`).
 - [x] Полная верификация (после очистки):
   - Backend: `ruff format --check .` (OK), `ruff check .` (OK), `mypy` (OK), `alembic upgrade head && alembic check` (OK), `pytest -q -x` (OK).
-  - Frontend: `npm run build` (OK), `node --test tests/*.test.mjs` (OK).
+  - Frontend: `tsc --noEmit --noUnusedLocals --noUnusedParameters` (OK), `npm run build` (OK), `node --test tests/*.test.mjs` (**197/197 passed**).
 
 ## 3. Active Task (Current Focus)
-- **Feature:** Очистка лишних файлов локально и синхронизация с GitHub (`Gupkagrop/GupkaMentor`, ветка `main`)
+- **Feature:** Удаление мёртвого кода в `frontend/src/api/` и локальная очистка кэш-папок
 - **Target Files:**
-  - `.gitignore`
-  - `.gitattributes`
-  - `.github/dependabot.yml`
-  - `README.md`
+  - `frontend/src/api/artifacts.ts`
+  - `frontend/src/api/projects.ts`
+  - `frontend/src/api/sprints.ts`
+  - `frontend/src/api/types.ts`
   - `TASK.md`
-- **Expected Outcome:** В репозитории и на `origin/main` нет неиспользуемых файлов и устаревших ссылок; все проверки CI зелёные.
-- **Review Commit:** Синхронизируется в `main` коммитом очистки.
-- **Last Actual Check:** 2026-12-22 — backend (`ruff`, `mypy`, `alembic check`, `pytest`) и frontend (`npm run build`, `node --test`) OK.
+- **Expected Outcome:** В репозитории и на `origin/main` удалён неиспользуемый код; локальные кэш-папки удалены; проверки зелёные.
+- **Review Commit:** Синхронизируется в `main` коммитом очистки мёртвого кода.
+- **Last Actual Check:** 2026-12-22 — frontend (`tsc --noUnusedLocals --noUnusedParameters`, `npm run build`, `node --test` 197/197 passed); backend без изменений (ранее `ruff`/`mypy`/`alembic`/`pytest` 489 passed).
 - **Still to Verify:** Пуш в `origin/main` (`git status -sb`, `git log -n 2 --oneline`).
 - **Verification Plan:** См. секцию 2 `AGENTS.md`.
 

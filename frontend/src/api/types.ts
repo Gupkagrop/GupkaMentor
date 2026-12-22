@@ -272,10 +272,6 @@ export interface WorkspaceOut {
   updated_at: string | null
 }
 
-export interface UserPreferencesPutRequest {
-  theory_seen_tools: string[]
-}
-
 export interface UserPreferencesOut {
   theory_seen_tools: string[]
   updated_at: string | null
@@ -890,10 +886,6 @@ export interface DialogDetailOut {
   title: string
   module_type: DialogModule | null
   turns: TurnOut[]
-}
-
-export interface DraftApplyRequest {
-  rationale?: string | null
 }
 
 export interface DraftApplyResponse {

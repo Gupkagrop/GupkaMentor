@@ -8,7 +8,6 @@ import type {
   ProjectOut,
   ProjectOverviewOut,
   ProjectRecapOut,
-  ProjectStatus,
   ProjectUpdate,
 } from './types'
 
@@ -29,12 +28,6 @@ export const OVERVIEW_STATUS_LABELS: Record<OverviewModuleStatus, string> = {
   not_started: 'Не начато',
   in_progress: 'В работе',
   done: 'Готово',
-}
-
-export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
-  not_started: 'Не начат',
-  in_progress: 'В работе',
-  completed: 'Завершён',
 }
 
 export const OVERVIEW_MODULE_TITLES: Record<ProjectOverviewModuleKey, string> = {
