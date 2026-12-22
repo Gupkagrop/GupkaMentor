@@ -27,7 +27,7 @@
 | **Исследование** | ИКР · План (`6` секций) · Проведение и синтез | Эвристика ИКР, `materials`, `research_analysis` с дословными цитатами |
 | **Проектирование** | SMARTER · Lean Canvas (`9` блоков) · USM | 4-ступенчатая лестница, сборка Canvas с ИИ, `ImpactMap` |
 | **Разработка** | Бэклог (`AgentBrief`) · Спринты · Daily / Demo / Retro | `result_url` + медиана `cycle_time`, ёмкость спринта, проверка обещаний Retro |
-| **Сквозные функции** | ИИ-тренер (`10` режимов, `3` стиля) · Поиск · Экспорт | Поиск `Ctrl+K`, `DecisionTrail`, экспорт решения `.md` и PDF, `6` read-tools (`0 PII`, `SQLite FTS5`), `project_memory`, SSE-стриминг и опциональный BYOK |
+| **Сквозные функции** | ИИ-тренер (`10` режимов, `3` стиля) · Поиск · Импорт/Экспорт | Поиск `Ctrl+K`, импорт `.md/.txt/.pdf/.docx`, серверный экспорт `markdown/json/zip` и PDF, `6` read-tools (`0 PII`, `SQLite FTS5`), `project_memory`, SSE-стриминг и опциональный BYOK |
 
 Дополнительно встроены: модерация аккаунтов (`ADMIN_USER_IDS`), подтверждение почты и сброс пароля через Resend, объявления, светлая дизайн-система ([DESIGN.md](DESIGN.md)) и гайд по нативному single-process VPS-деплою за Caddy или Nginx ([deploy/README.md](deploy/README.md)).
 

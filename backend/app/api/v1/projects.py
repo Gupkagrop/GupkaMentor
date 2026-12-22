@@ -1,6 +1,9 @@
 """Маршруты управления проектами, анкетой онбординга и обзором прогресса."""
 
-from fastapi import APIRouter, status
+import json
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Response, status
 
 from app.api.deps import DbSessionDep, SessionFactoryDep, SettingsDep
 from app.core.errors import COMMON_ERROR_RESPONSES
@@ -22,6 +25,14 @@ from app.services.project import (
     open_demo_project,
     update_onboarding,
     update_project,
+)
+from app.services.project_export import (
+    ExportFormat,
+    build_export_filename,
+    build_project_json_payload,
+    build_project_zip_bytes,
+    load_project_export_bundle,
+    render_project_markdown,
 )
 
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"], responses=COMMON_ERROR_RESPONSES)
@@ -126,4 +137,48 @@ async def get_recap(
         session=session,
         project_id=project_id,
         user_id=current_user.id,
+    )
+
+
+@router.get(
+    "/{project_id}/export",
+    responses={
+        200: {
+            "description": "Обезличенный экспорт проекта (markdown, json или zip)",
+            "content": {
+                "text/markdown": {"schema": {"type": "string"}},
+                "application/json": {"schema": {"type": "object"}},
+                "application/zip": {"schema": {"type": "string", "format": "binary"}},
+            },
+        }
+    },
+)
+async def export_project(
+    project_id: str,
+    current_user: CurrentUserDep,
+    session: DbSessionDep,
+    export_format: Annotated[ExportFormat, Query(alias="format")] = "markdown",
+) -> Response:
+    """Экспортирует обезличенный снимок проекта в формате markdown, json или zip."""
+    bundle = await load_project_export_bundle(session, project_id, current_user.id)
+    filename = build_export_filename(bundle.project, export_format)
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+
+    if export_format == "json":
+        payload = json.dumps(build_project_json_payload(bundle), ensure_ascii=False, indent=2)
+        return Response(
+            content=payload.encode("utf-8"),
+            media_type="application/json; charset=utf-8",
+            headers=headers,
+        )
+    if export_format == "zip":
+        return Response(
+            content=build_project_zip_bytes(bundle),
+            media_type="application/zip",
+            headers=headers,
+        )
+    return Response(
+        content=render_project_markdown(bundle).encode("utf-8"),
+        media_type="text/markdown; charset=utf-8",
+        headers=headers,
     )

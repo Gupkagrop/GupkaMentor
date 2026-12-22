@@ -24,7 +24,7 @@ async def list_materials(
     stmt = (
         select(Material)
         .where(Material.project_id == project_id)
-        .order_by(Material.created_at, Material.id)
+        .order_by(Material.created_at, Material.code, Material.id)
         .offset(offset)
     )
     if limit is not None:

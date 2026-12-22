@@ -14,6 +14,7 @@ from pydantic import (
 
 MaterialKind = Literal["note", "interview", "survey"]
 MaterialStatus = Literal["planned", "conducted"]
+ImportSourceFormat = Literal["md", "txt", "pdf", "docx"]
 
 
 def _normalize_utc(value: datetime | None) -> datetime | None:
@@ -135,3 +136,16 @@ class MaterialOut(BaseModel):
     def normalize_timestamps(cls, value: datetime | None) -> datetime | None:
         """Гарантирует tzinfo=UTC у всех дат ответа API."""
         return _normalize_utc(value)
+
+
+class MaterialImportOut(BaseModel):
+    """Результат импорта текстового материала из файла (.md/.txt/.pdf/.docx)."""
+
+    material: MaterialOut
+    source_filename: str
+    source_format: ImportSourceFormat
+    extracted_chars: int
+    truncated: bool
+    pii_detected: bool
+    pii_redacted: bool
+    pii_warning: str | None = None

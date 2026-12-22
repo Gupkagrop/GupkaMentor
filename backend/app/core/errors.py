@@ -1,6 +1,7 @@
 """Единая модель ошибок API, коды OpenAPI и глобальные обработчики исключений."""
 
 import logging
+import re
 from collections.abc import Sequence
 from typing import Any
 
@@ -237,20 +238,37 @@ class _PayloadTooLargeError(StarletteHTTPException):
         )
 
 
+_IMPORT_PATH_RE = re.compile(r"^/api/v1/projects/[^/]+/materials/import$")
+
+
 class BodySizeLimitMiddleware:
     """ASGI-middleware ограничения размера тела запроса с единым JSON-ответом 413."""
 
-    def __init__(self, app: ASGIApp, max_body_size: int | None) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        max_body_size: int | None,
+        *,
+        import_max_body_size: int | None = None,
+    ) -> None:
         self.app = app
         self.max_body_size = max_body_size
+        self.import_max_body_size = import_max_body_size
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or self.max_body_size is None:
             await self.app(scope, receive, send)
             return
 
-        limit = self.max_body_size
         path = str(scope.get("path", ""))
+        method = str(scope.get("method", "")).upper()
+        limit = self.max_body_size
+        if (
+            self.import_max_body_size is not None
+            and method == "POST"
+            and _IMPORT_PATH_RE.fullmatch(path)
+        ):
+            limit = max(limit, self.import_max_body_size)
         is_api = path == "/api" or path.startswith("/api/")
         content_length = _parse_content_length(scope)
         if content_length is not None and content_length > limit:

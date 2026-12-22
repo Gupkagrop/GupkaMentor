@@ -127,6 +127,7 @@ def create_app(
     app_instance.add_middleware(
         BodySizeLimitMiddleware,
         max_body_size=resolved_settings.max_body_size_bytes,
+        import_max_body_size=resolved_settings.max_import_file_bytes + 65536,
     )
     app_instance.add_middleware(
         CORSMiddleware,

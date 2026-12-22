@@ -135,6 +135,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     stale_run_seconds: int = Field(default=75, ge=10, le=3600)
     max_body_size_bytes: int = Field(default=1048576, ge=64, le=10485760)
+    max_import_file_bytes: int = Field(default=1572864, ge=1024, le=10485760)
 
     auth_argon2_max_concurrency: int = Field(default=1, ge=1, le=16)
     auth_argon2_wait_timeout_s: float = Field(default=2.0, gt=0.0, le=30.0)
