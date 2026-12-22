@@ -129,10 +129,8 @@
   left: 0;
   right: 0;
   z-index: 201;
-  height: 91px;
+  height: 72px;
   background: linear-gradient(180deg, rgba(16, 42, 74, 0.28) 0%, rgba(16, 42, 74, 0) 100%);
-  transition: background-color 0.16s ease,
-    border-color 0.16s ease;
   border-bottom: 1px solid transparent;
 }
 
@@ -146,7 +144,7 @@
 }
 
 .gm-header-inner {
-  max-width: 1440px;
+  max-width: 960px;
   height: 100%;
   margin: 0 auto;
   padding: 0 24px;
@@ -158,13 +156,12 @@
 
 .gm-wordmark {
   font-family: var(--gm-font-serif);
-  font-size: 25px;
+  font-size: 31px;
   font-weight: 500;
   line-height: 1;
   letter-spacing: -0.01em;
   color: #ffffff;
   text-shadow: 0 1px 10px rgba(14, 34, 58, 0.35);
-  transition: color 0.2s ease, text-shadow 0.2s ease;
   white-space: nowrap;
 }
 
@@ -186,16 +183,15 @@
   gap: 4px;
   padding: 4px;
   border-radius: 10px;
-  background: rgba(16, 36, 62, 0.42);
+  background: rgba(16, 36, 62, 0.45);
   border: 1px solid rgba(255, 255, 255, 0.32);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .gm-header.is-scrolled .gm-nav-tabs {
-  background: var(--gm-panel);
-  border-color: var(--gm-edge);
+  background: transparent;
+  border-color: transparent;
 }
 
 .gm-nav-tab {
@@ -208,7 +204,6 @@
   font-weight: 450;
   letter-spacing: 0.01em;
   color: #fbfbf8;
-  transition: background-color 0.16s ease, color 0.16s ease;
   white-space: nowrap;
 }
 
@@ -241,7 +236,6 @@
   font-size: 14px;
   font-weight: 500;
   color: var(--gm-heading);
-  transition: background-color 0.14s ease, color 0.14s ease;
   white-space: nowrap;
 }
 
@@ -265,7 +259,6 @@
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   cursor: pointer;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .gm-theme-toggle:hover,
@@ -365,7 +358,7 @@
   letter-spacing: 0.01em;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.14s ease-out, opacity 0.14s ease-out, transform 0.12s ease-out;
+  transition: opacity 0.14s ease-out, transform 0.12s ease-out;
 }
 
 .gm-key-light {
@@ -438,7 +431,7 @@
 
 .gm-hero {
   position: relative;
-  min-height: min(92vh, 900px);
+  min-height: clamp(750px, 100svh, 900px);
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -448,14 +441,8 @@
 
 .gm-hero-media {
   position: absolute;
-  inset: -4% 0 -8% 0;
+  inset: 0;
   will-change: transform;
-}
-
-.gm-pixel-art {
-  image-rendering: -moz-crisp-edges;
-  image-rendering: crisp-edges;
-  image-rendering: pixelated;
 }
 
 .gm-hero-img {
@@ -472,18 +459,18 @@
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 68% 60% at 24% 30%, rgba(14, 42, 82, 0.62) 0%, rgba(14, 42, 82, 0.28) 54%, rgba(14, 42, 82, 0) 82%),
-    linear-gradient(180deg, rgba(16, 42, 78, 0.42) 0%, rgba(16, 42, 78, 0.14) 42%, rgba(16, 42, 78, 0.22) 100%);
+    radial-gradient(ellipse 52% 54% at 25% 35%, rgba(5, 40, 88, 0.52), transparent 85%),
+    linear-gradient(180deg, rgba(8, 41, 86, 0.25), transparent 60%);
 }
 
 .gm-hero-stage {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 1440px;
-  min-height: min(92vh, 900px);
+  max-width: 960px;
+  min-height: clamp(750px, 100svh, 900px);
   margin: 0 auto;
-  padding: 150px 28px 148px;
+  padding: clamp(110px, 16svh, 148px) 24px clamp(115px, 19svh, 180px);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -491,7 +478,7 @@
 }
 
 .gm-hero-copy {
-  max-width: 600px;
+  max-width: 418px;
 }
 
 .gm-hero-title {
@@ -507,9 +494,9 @@
 
 .gm-hero-support {
   margin-top: 20px;
-  max-width: 540px;
+  max-width: 370px;
   font-size: 16px;
-  font-weight: 450;
+  font-weight: 400;
   line-height: 1.45;
   letter-spacing: 0.008em;
   color: rgba(255, 255, 255, 0.94);
@@ -534,7 +521,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  width: min(340px, 100%);
+  width: min(295px, 100%);
   margin-bottom: 16px;
 }
 
@@ -544,7 +531,7 @@
   gap: 10px;
   padding: 11px 13px;
   border-radius: 9px;
-  background: rgba(18, 34, 28, 0.62);
+  background: rgba(255, 254, 248, 0.79);
   border: 1px solid rgba(255, 255, 255, 0.22);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
@@ -552,14 +539,6 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
     0 8px 20px rgba(0, 0, 0, 0.22);
   color: #f8faf8;
-}
-
-.gm-hero-notice:nth-child(2) {
-  margin-left: 16px;
-}
-
-.gm-hero-notice:nth-child(3) {
-  margin-left: 6px;
 }
 
 .gm-notice-dot {
@@ -594,22 +573,22 @@
 
 .gm-notice-title {
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.3;
-  color: #ffffff;
+  color: #20201e;
 }
 
 .gm-notice-meta {
   font-family: var(--gm-font-mono);
   font-size: 11px;
   line-height: 1.3;
-  color: rgba(242, 246, 242, 0.82);
+  color: #42423f;
 }
 
 .gm-hero-pill {
   position: absolute;
   left: 50%;
-  bottom: 138px;
+  bottom: 28px;
   z-index: 3;
   transform: translateX(-50%);
   display: inline-flex;
@@ -627,7 +606,10 @@
   letter-spacing: 0.05em;
   text-transform: uppercase;
   white-space: nowrap;
-  transition: background-color 0.16s ease;
+}
+
+.gm-hero-pill:focus-visible {
+  opacity: 1 !important;
 }
 
 .gm-hero-pill-dot {
@@ -648,7 +630,7 @@
   left: 0;
   right: 0;
   bottom: -1px;
-  z-index: 4;
+  z-index: 2;
   height: 136px;
   pointer-events: none;
   line-height: 0;
@@ -763,9 +745,9 @@
 }
 
 .gm-stories-wrap {
-  max-width: 1220px;
-  margin: 44px auto 0;
-  padding: 0 24px;
+  max-width: 1680px;
+  margin: 60px auto 0;
+  padding: 0 8px;
 }
 
 /* ==================== Матрица находок PDLC ==================== */
@@ -794,7 +776,6 @@
   font-size: 26px;
   font-weight: 400;
   fill: var(--gm-grid-filler);
-  transition: fill 0.2s ease;
 }
 
 .gm-discovery-char.is-word {
@@ -812,7 +793,6 @@
   stroke-linejoin: miter;
   shape-rendering: crispEdges;
   cursor: pointer;
-  transition: stroke 0.2s ease, stroke-width 0.2s ease, opacity 0.25s ease;
 }
 
 .gm-discovery-capsule:hover,
@@ -832,40 +812,6 @@
   text-align: center;
 }
 
-.gm-discovery-compact {
-  display: none;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.gm-discovery-pill {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 12px 14px;
-  border-radius: 6px;
-  background: var(--gm-raised);
-  border: 1.5px solid var(--gm-grid-capsule);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
-}
-
-.gm-landing[data-theme='dark'] .gm-discovery-pill {
-  box-shadow: none;
-}
-
-.gm-discovery-pill-word {
-  font-family: var(--gm-font-mono);
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  color: var(--gm-heading);
-}
-
-.gm-discovery-pill-note {
-  font-size: 12px;
-  line-height: 1.35;
-  color: var(--gm-faint);
-}
 
 /* ==================== FAQ (<details>/<summary>) ==================== */
 
@@ -921,7 +867,6 @@
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.7),
     0 1px 2px rgba(0, 0, 0, 0.06);
-  transition: background-color 0.14s ease, border-color 0.14s ease;
 }
 
 .gm-landing[data-theme='dark'] .gm-faq-toggle {
@@ -951,26 +896,9 @@
   color: var(--gm-body);
 }
 
-/* Прогрессивное плавное раскрытие для поддерживаемых браузеров */
-@supports (interpolate-size: allow-keywords) {
-  .gm-faq-item {
-    interpolate-size: allow-keywords;
-  }
-
-  .gm-faq-item::details-content {
-    block-size: 0;
-    opacity: 0;
-    overflow: clip;
-    contain: layout;
-    transition: block-size, opacity, content-visibility;
-    transition-duration: 0.24s;
-    transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
-    transition-behavior: allow-discrete;
-  }
-
-  .gm-faq-item[open]::details-content {
-    block-size: auto;
-    opacity: 1;
+@media (prefers-reduced-motion: no-preference) {
+  .gm-faq-item[open] .gm-faq-answer {
+    animation: gm-hero-enter 0.22s ease-out;
   }
 }
 
@@ -1040,7 +968,6 @@
   font-size: 15px;
   line-height: 1.4;
   color: var(--gm-heading);
-  transition: color 0.14s ease;
 }
 
 .gm-footer-link.is-muted {
@@ -1180,16 +1107,6 @@
   }
 }
 
-@keyframes gm-notice-pop {
-  from {
-    opacity: 0.01;
-    transform: translateY(14px) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
 
 /* ==================== Адаптивность ==================== */
 
@@ -1204,16 +1121,24 @@
 
   .gm-hero-stage {
     padding-top: 120px;
-    padding-bottom: 196px;
+    padding-bottom: 120px;
   }
 
   .gm-hero-notices {
     align-self: flex-start;
   }
 
-  .gm-hero-notice:nth-child(2),
-  .gm-hero-notice:nth-child(3) {
-    margin-left: 0;
+  .gm-hero-media {
+    top: 24%;
+    mask-image: linear-gradient(transparent, black 18%);
+  }
+
+  .gm-hero-img {
+    object-position: 80% center;
+  }
+
+  .gm-hero-scrim {
+    background: linear-gradient(160deg, rgba(4, 33, 75, 0.79), rgba(4, 33, 75, 0.56) 38%, transparent 66%);
   }
 
   .gm-editorial-grid {
@@ -1234,12 +1159,12 @@
 }
 
 @media (max-width: 920px) {
-  .gm-discovery-desktop {
-    display: none;
+  .gm-discovery-caption {
+    min-height: 3em;
   }
 
-  .gm-discovery-compact {
-    display: grid;
+  .gm-discovery-char {
+    font-size: 32px;
   }
 }
 
@@ -1255,13 +1180,27 @@
   }
 
   .gm-hero {
-    min-height: 680px;
+    min-height: max(750px, 100svh);
   }
 
   .gm-hero-stage {
-    min-height: 680px;
-    padding: 108px 16px 196px;
+    min-height: max(750px, 100svh);
+    padding: 104px 16px 108px;
     gap: 28px;
+  }
+
+  .gm-hero-title {
+    max-width: 335px;
+    font-size: 36px;
+  }
+
+  .gm-hero-actions {
+    gap: 8px;
+  }
+
+  .gm-hero-actions a {
+    padding: 0 10px;
+    font-size: 14px;
   }
 
   .gm-hero-pill {
@@ -1284,9 +1223,6 @@
     padding: 48px 0 72px;
   }
 
-  .gm-discovery-compact {
-    grid-template-columns: 1fr;
-  }
 
   .gm-faq-answer {
     padding-right: 12px;
@@ -1318,7 +1254,51 @@
     transition: none;
   }
 
-  .gm-faq-item::details-content {
-    transition: none;
+  .gm-hero-pill {
+    bottom: 116px;
+  }
+
+  .gm-hero-stage {
+    padding-bottom: 170px;
+  }
+}
+
+/* Уведомление остаётся общим для приложения, оформление действует только на главной. */
+#root:has(> .gm-landing) > .cookie-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.35;
+  background: #f5f5f2;
+  color: #2f2d2c;
+}
+
+#root:has(> .gm-landing) > .cookie-notice p {
+  margin: 0;
+}
+
+#root:has(> .gm-landing) > .cookie-notice a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+#root:has(> .gm-landing) > .cookie-notice .primary-button {
+  background: #30302f;
+  color: white;
+  width: auto;
+  min-height: 41px;
+}
+
+#root:has(> .gm-landing[data-theme="dark"]) > .cookie-notice {
+  background: #252521;
+  color: #f2f1ec;
+  border-color: #383832;
+}
+
+@media (max-width: 1080px) {
+  .gm-landing:has(~ .cookie-notice) .gm-hero-pill {
+    visibility: hidden;
   }
 }

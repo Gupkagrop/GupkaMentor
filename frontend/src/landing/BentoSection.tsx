@@ -9,8 +9,8 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
-import bentoMeadowImg from './assets/bento-meadow.png'
-import bentoHorizonImg from './assets/bento-horizon.png'
+import bentoMeadowImg from './assets/bento-meadow.webp'
+import bentoHorizonImg from './assets/bento-horizon.webp'
 import './interactive.css'
 
 type KnowledgeChipId = 'import' | 'fts5' | 'pii' | 'memory' | 'citations'
@@ -24,8 +24,16 @@ const KNOWLEDGE_CHIPS: Array<{ id: KnowledgeChipId; label: string }> = [
   { id: 'citations', label: 'Цитаты M01–M14' },
 ]
 
+const KNOWLEDGE_STATUS: Record<KnowledgeChipId, string> = {
+  import: 'Файлы обработаны',
+  fts5: 'Поиск по материалам включён',
+  pii: 'Контакты замаскированы',
+  memory: 'Контекст проекта обновлён',
+  citations: 'Источники найдены',
+}
+
 const PROVIDER_CHIPS: Array<{ id: ProviderChipId; label: string }> = [
-  { id: 'byok', label: 'Hybrid BYOK' },
+  { id: 'byok', label: 'Свой ключ' },
   { id: 'export', label: 'MD / JSON / ZIP' },
 ]
 
@@ -186,14 +194,14 @@ function renderProviderPreview(active: ProviderChipId): JSX.Element {
     return (
       <>
         <div className="gm-bento-preview-head">
-          <span>Правила Hybrid BYOK</span>
-          <span className="gm-bento-preview-mono">HTTPS-only</span>
+          <span>Гибридный BYOK</span>
+          <span className="gm-bento-preview-mono">Только HTTPS</span>
         </div>
         <div className="gm-bento-rows">
           <div className="gm-bento-row">
             <span className="gm-bento-row-main">
               <ShieldCheck size={14} aria-hidden="true" />
-              <span className="gm-bento-row-text">Allowlist хостов против SSRF</span>
+              <span className="gm-bento-row-text">Адрес провайдера проверен</span>
             </span>
             <span className="gm-bento-ok-pill">вкл</span>
           </div>
@@ -270,7 +278,7 @@ export function BentoSection(): JSX.Element {
   }
 
   const handleCardPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (prefersReducedMotion || !sheenRef.current || typeof window === 'undefined') return
+    if (event.pointerType === 'touch' || prefersReducedMotion || !sheenRef.current || typeof window === 'undefined') return
     const rect = rectRef.current ?? cardRef.current?.getBoundingClientRect() ?? null
     if (!rect || !rect.width || !rect.height) return
     rectRef.current = rect
@@ -297,8 +305,8 @@ export function BentoSection(): JSX.Element {
       <article className="gm-bento-card">
         <div className="gm-bento-head">
           <h3 className="gm-bento-title">
-            База знаний с защитой ПДн,{' '}
-            <span className="gm-bento-title-muted">на которую опирается агент.</span>
+            Исследования в одном месте.{' '}
+            <span className="gm-bento-title-muted">Источники под рукой.</span>
           </h3>
           <p className="gm-bento-desc">
             Загружайте интервью и спецификации, ищите по ним через FTS5 и проверяйте каждый вывод по исходным цитатам.
@@ -335,23 +343,24 @@ export function BentoSection(): JSX.Element {
         <div className="gm-bento-stage">
           <img
             src={bentoMeadowImg}
-            alt="Пиксельный солнечный прибрежный луг с ручьём и полевыми цветами за карточкой базы знаний"
-            width={1280}
-            height={800}
+            alt=""
+            width={614}
+            height={846}
             loading="lazy"
-            className="gm-bento-bg gm-bento-bg-meadow gm-pixel-art"
+            className="gm-bento-bg gm-bento-bg-meadow"
           />
           <span className="gm-bento-scrim" aria-hidden="true" />
           <div className="gm-bento-preview">
-            <div className="gm-bento-live-status">
+            <div className="gm-bento-live-status" role="status">
               <span className="gm-bento-live-dot" aria-hidden="true" />
-              <span>
-                {knowledgeTab === 'fts5'
-                  ? 'Индекс FTS5 активен'
-                  : knowledgeTab === 'pii'
-                    ? 'Маскировка перед отправкой'
-                    : 'Контекст проекта готов'}
-              </span>
+              <motion.span
+                key={knowledgeTab}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={transition}
+              >
+                {KNOWLEDGE_STATUS[knowledgeTab]}
+              </motion.span>
             </div>
             <AnimatePresence mode="wait">
               <motion.div
@@ -372,11 +381,11 @@ export function BentoSection(): JSX.Element {
       <article className="gm-bento-card">
         <div className="gm-bento-head">
           <h3 className="gm-bento-title">
-            Свой провайдер.{' '}
-            <span className="gm-bento-title-muted">Экспорт в 1 клик.</span>
+            Своя модель.{' '}
+            <span className="gm-bento-title-muted">Свои данные.</span>
           </h3>
           <p className="gm-bento-desc">
-            Подключайте OpenAI-совместимый API и выгружайте весь проект в открытые форматы.
+            Подключите свой API-ключ или используйте модель сервера. Выгрузите проект целиком.
           </p>
           <div className="gm-bento-chips" role="group" aria-label="Настройка провайдера и экспорт">
             {PROVIDER_CHIPS.map((chip) => {
@@ -410,11 +419,11 @@ export function BentoSection(): JSX.Element {
         <div className="gm-bento-stage gm-bento-stage-right">
           <img
             src={bentoHorizonImg}
-            alt="Пиксельный бирюзовый морской горизонт с облаками и скалистым мысом за карточкой провайдера"
-            width={960}
-            height={1200}
+            alt=""
+            width={614}
+            height={846}
             loading="lazy"
-            className="gm-bento-bg gm-bento-bg-sunset gm-pixel-art"
+            className="gm-bento-bg gm-bento-bg-sunset"
           />
           <span className="gm-bento-scrim" aria-hidden="true" />
 
@@ -429,16 +438,17 @@ export function BentoSection(): JSX.Element {
               }
               onPointerEnter={handleCardPointerEnter}
               onPointerLeave={handleCardPointerLeave}
+              onPointerCancel={handleCardPointerLeave}
               onPointerMove={handleCardPointerMove}
             >
               <span ref={sheenRef} className="gm-provider-sheen" aria-hidden="true" />
               <div className="gm-provider-top">
-                <span className="gm-provider-brand">GupkaMentor API</span>
-                <span className="gm-provider-stream">SSE · stream</span>
+                <span className="gm-provider-brand">GupkaMentor</span>
+                <span className="gm-provider-stream">Поток SSE</span>
               </div>
               <div className="gm-provider-bottom">
                 <div className="gm-provider-meta">
-                  <span className="gm-provider-sub">OpenAI-compat · HTTPS</span>
+                  <span className="gm-provider-sub">Совместим с API OpenAI</span>
                   <span className="gm-provider-hosts">Cloud.ru / OpenRouter</span>
                 </div>
                 <svg
@@ -461,7 +471,8 @@ export function BentoSection(): JSX.Element {
                 key={`prog-${providerTab}`}
                 className="gm-bento-progress-fill"
                 initial={prefersReducedMotion ? false : { scaleX: 0 }}
-                animate={{ scaleX: providerTab === 'export' ? 1 : 0.72 }}
+                viewport={{ once: true }}
+                whileInView={{ scaleX: providerTab === 'export' ? 1 : 0.72 }}
                 transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.55, ease: [0.23, 1, 0.32, 1] }}
               />
             </div>

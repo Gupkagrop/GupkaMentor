@@ -818,3 +818,21 @@ test('LandingPage рендерится в SSR для гостя и автори�
   const { legalDocuments } = await vite.ssrLoadModule('/src/Legal.tsx')
   assert.match(legalDocuments.cookies.paragraphs.join(' '), /gm_theme/)
 })
+
+test('На лендинге семь локальных сцен WebP, девять терминов попадают в рамки сетки 18×7', async () => {
+  const { LandingPage } = await vite.ssrLoadModule('/src/landing/LandingPage.tsx')
+  const { DISCOVERY_GRID_LINES, DISCOVERY_CAPSULES } = await vite.ssrLoadModule('/src/landing/landingData.ts')
+  const html = renderToStaticMarkup(createElement(LandingPage))
+  const scenes = [...html.matchAll(/<img [^>]*src="(\/src\/landing\/assets\/[a-z-]+\.webp)"/g)]
+  assert.equal(new Set(scenes.map(match => match[1])).size, 7)
+  for (const [, path] of scenes) {
+    const file = readFileSync(join(root, path))
+    assert.equal(file.toString('ascii', 8, 12), 'WEBP')
+  }
+  assert.equal(DISCOVERY_GRID_LINES.length, 7)
+  for (const row of DISCOVERY_GRID_LINES) assert.equal(row.length, 18)
+  assert.equal(DISCOVERY_CAPSULES.length, 9)
+  for (const { row, startCol, length, word } of DISCOVERY_CAPSULES) {
+    assert.equal(DISCOVERY_GRID_LINES[row].slice(startCol, startCol + length), word)
+  }
+})

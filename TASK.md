@@ -6,7 +6,7 @@
 
 ## 1. Project Health & Stage
 - **Current Phase:** Этап 4 завершён в ветке `redesign/cofounder` (лендинг `/` по мотивам `cofounder.co`, `DESIGN.md` light+dark, per-route SEO-оболочки) — ожидание выбора стиля / второго референса перед Этапом 5
-- **Status:** Зелёный (все проверки backend, frontend, Alembic, Codex `adversarial-review` и повторная приёмка `/browser` пройдены)
+- **Status:** Этап 4 проверен на локальной сборке с LLM_PROVIDER=mock.
 - **Last Updated:** 2026-12-22
 - **Active Branch:** `redesign/cofounder` (ветка `main` оставлена на `1fb73cc`)
 
@@ -19,13 +19,10 @@
 - [x] **Этап 1 (документация и фронтенд-ключи):** переименован `df_pending_invite_route` → `gm_pending_invite_route` (`client.ts` и тесты), обновлены фикстуры `admin-invites-notifications.test.mjs`, переписаны `deploy/Caddyfile` (нативный прокси на `127.0.0.1:8000` с proxy-level `handle_errors` и без глобального `flush_interval -1`), `deploy/README.md` (`systemd` + Caddy/Nginx + SQLite WAL), `README.md`, `AGENTS.md` ($\le 80$ строк), `contracts/backend-ai.md` (OpenAI-compat шлюз и целевой Этап 2).
 
 ## 3. Active Task (Current Focus)
-- **Feature:** Завершение Этапа 4 в ветке `redesign/cofounder` — новый `DESIGN.md` (светлая `#f5f5f2` + тёмная `#151513`), публичный лендинг `/` с интерактивной песочницей PDLC, 7 оригинальными pixel-art сценами GupkaMentor (`140 КБ` PNG) и расширенными `cofounder.co`-анимациями (4-полосный scroll-мозаичный распад Hero, 3D-наклон карточки BYOK, пошаговая отрисовка капсул в сетке Discovery, typing-индикатор и прогресс-бары в интерактивном демо, спиннер→галочка в StoryAccordion, параллакс Hero и финальной карточки) и per-route статическими HTML-оболочками SEO.
-- **Target Files:**
-  - `DESIGN.md`, `TASK.md`, `frontend/index.html`, `frontend/public/sitemap.xml`, `frontend/vite.config.ts`, `frontend/package{,-lock}.json`
-  - `frontend/src/{App.tsx,seo.ts,Legal.tsx}`, `frontend/src/landing/*`, `frontend/tests/public-pages.test.mjs`
-  - `backend/app/core/frontend_serving.py`, `backend/tests/test_security_hardening.py`
+- **Feature:** Обновлён публичный лендинг в ветке `redesign/cofounder`. Семь оригинальных живописных сцен WebP весят вместе 1,24 МБ. Обложка растворяется при прокрутке, аккордеон использует Motion layout, а сетка 18×7 работает на телефоне. Лента этапов демо больше не прокручивает всю страницу при открытии.
+- **Target Files:** `DESIGN.md`, `TASK.md`, `frontend/src/landing/`, `frontend/tests/public-pages.test.mjs`
 - **Expected Outcome:** `/` доступен гостям и авторизованным пользователям без редиректа, лендинг вынесен в lazy-чанк без внешних CDN, 7 публичных маршрутов получают отдельные HTML-оболочки, все замечания Codex и `/browser` закрыты.
-- **Last Actual Check:** 2026-12-22 — после обновления pixel-art сцен и финальной правки подписи BYOK: frontend (`npm run build` OK `2.49s`, `LandingPage` lazy chunk `66.97 kB` gzip, `node --test tests/*.test.mjs` **198/198 passed**); backend (`ruff format/check` 139 files OK, `mypy` 86 files OK, `pytest tests/test_security_hardening.py` 13 passed); Codex review (`task-1130`, все 3 P2/P3 замечания закрыты); `/browser` QA (`1440×900` Light/Dark + `390×844` mobile, 0 console/network errors, все 7 pixel-art сцен и анимации проверены).
+- **Last Actual Check:** 2026-12-22 — сборка frontend и 199/199 тестов прошли. Ruff format/check, mypy, Alembic upgrade/check и 518/518 backend-тестов прошли, включая 13 проверок безопасности. В Chrome через FastAPI на 1440×900 и 390×844 проверены обе темы, уменьшенное движение, семь иллюстраций и интерактивные секции. Ошибок сети и консоли, горизонтальной прокрутки страницы и нарушений по автоматическим проверкам axe WCAG A/AA не обнаружено.
 - **Still to Verify:** Сравнение со вторым сайтом-референсом (после присланной ссылки), выбор финального стиля для слияния в `main` и Этапа 5; живой smoke-check `> 2MB` тела через Caddy на VPS.
 - **Verification Plan:** См. секцию 2 `AGENTS.md`.
 
@@ -33,7 +30,7 @@
 - [x] **Этап 1 (завершение):** очистка Docker/GigaChat/Postgres, single-process serving `frontend/dist`, установка 5 локальных скилов в `.agents/skills/`, обновление документации и `contracts/openapi.json`.
 - [x] **Этап 2 (`AgentRunner v2`):** модульная декомпозиция `runner.py` (`83 KB → 31 KB`: `policies.py`, `guardrails.py`, `repair.py`, `memory.py`, `events.py`, `tools.py`), миграция `0011_fts5_and_project_memory` (standalone `SQLite FTS5` с нормализацией `ё→е` и таблица `project_memory`), read-tool `search_materials` (`0 PII`, без авто-выдачи права цитирования), компакция истории с редактированием PII до обрезки, нативные FastAPI SSE-эндпоинты (`POST .../messages/stream`, `POST .../first-message/stream`), гибридный BYOK (`GET /api/v1/llm/config`, `BYOK_ENABLED=false` по умолчанию, allowlist, IP pinning с сохранением TLS SNI/Host, изолированный `ProviderChainTransport`) и eval-кейс `E13`.
 - [x] **Этап 3 (Импорт/Экспорт файлов):** безопасный импорт материалов `.md/.txt/.pdf/.docx` (`POST /api/v1/projects/{id}/materials/import`, magic bytes, zip-bomb/XXE-защита, `utf-8-sig`/`cp1251`, `redact_pii`, FTS5-индексация) и серверный экспорт проекта (`GET /api/v1/projects/{id}/export?format=markdown|json|zip`, 0 пользовательских секретов).
-- [x] **Этап 4 (Дизайн-система и лендинг, `redesign/cofounder`):** обновлён `DESIGN.md` (Light `#f5f5f2` + Dark `#151513`), собран публичный лендинг `/` (lazy `motion` + `lucide-react` + локальные `@fontsource` шрифты, 7 оригинальных pixel-art PNG-сцен GupkaMentor + расширенные scroll/spring-анимации, `HeroMosaicDissolve`, `InteractiveWorkspaceDemo`, `StoryAccordion`, `BentoSection`, `DiscoveryWordGrid` 18×7, FAQ `<details>`, `FooterGrassFringe`), генерация per-route SEO HTML-оболочек в Vite (`apply: 'build'`) и раздача через `frontend_serving.py`.
+- [x] **Этап 4 (Дизайн-система и лендинг, `redesign/cofounder`):** обновлён `DESIGN.md` (Light `#f5f5f2` + Dark `#151513`), собран публичный лендинг `/` (lazy `motion` + `lucide-react` + локальные `@fontsource` шрифты, 7 живописных WebP-сцен GupkaMentor + расширенные scroll/spring-анимации, `HeroMosaicDissolve`, `InteractiveWorkspaceDemo`, `StoryAccordion`, `BentoSection`, `DiscoveryWordGrid` 18×7, FAQ `<details>`, `FooterGrassFringe`), генерация per-route SEO HTML-оболочек в Vite (`apply: 'build'`) и раздача через `frontend_serving.py`.
 - [ ] **Этап 5 (Редизайн UI и продуктовые фичи):** редизайн рабочего пространства и новые продуктовые возможности по выбранной дизайн-системе.
 
 ## 5. Architectural Decisions & Blockers

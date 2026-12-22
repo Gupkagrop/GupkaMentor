@@ -1,9 +1,9 @@
 import { type JSX, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowDownRight, CheckCircle2, Loader2, Sparkles } from 'lucide-react'
-import stageDiscoveryImg from './assets/stage-discovery.png'
-import stageDesignImg from './assets/stage-design.png'
-import stageDeliveryImg from './assets/stage-delivery.png'
+import stageDiscoveryImg from './assets/stage-discovery.webp'
+import stageDesignImg from './assets/stage-design.webp'
+import stageDeliveryImg from './assets/stage-delivery.webp'
 import './interactive.css'
 
 export type StoryAccordionProps = {
@@ -29,13 +29,13 @@ const STORY_PANELS: StoryPanelData[] = [
     badge: '1 Исследование',
     heading: 'Проверьте гипотезу',
     image: stageDiscoveryImg,
-    width: 1280,
-    height: 800,
-    alt: 'Пиксельный прибрежный сосновый дворик с открытым полевым блокнотом, компасом и чашкой кофе',
+    width: 718,
+    height: 724,
+    alt: 'Полевой блокнот и бинокль на берегу озера',
     checklist: [
       'Анализ интервью · 12 записей (пример)',
       'Поиск по FTS5 · M01–M04',
-      'Маскировка контактов перед LLM',
+      'Контакты в интервью скрыты',
       'Черновик ИКР · готов к правке',
     ],
     promptLabel: 'Собрать план интервью',
@@ -44,12 +44,12 @@ const STORY_PANELS: StoryPanelData[] = [
   },
   {
     id: 'smarter',
-    badge: '2 Проектирование',
-    heading: 'Определите, что войдёт в продукт',
+    badge: '2 Прототип',
+    heading: 'Выберите функции для первой версии',
     image: stageDesignImg,
-    width: 1280,
-    height: 800,
-    alt: 'Пиксельная солнечная студия с тремя арочными окнами на море, картой историй и чертежами на столе',
+    width: 718,
+    height: 724,
+    alt: 'Модель парусника в залитой солнцем мастерской',
     checklist: [
       'Критерии SMARTER · 7 из 7',
       'Блоки Lean Canvas · заполнены',
@@ -65,18 +65,18 @@ const STORY_PANELS: StoryPanelData[] = [
     badge: '3 Разработка',
     heading: 'Запустите первый спринт',
     image: stageDeliveryImg,
-    width: 1280,
-    height: 800,
-    alt: 'Пиксельный балкон на закате с видом на парусники, сияющий маяк и настольную лампу',
+    width: 718,
+    height: 724,
+    alt: 'Парусник выходит в море на закате',
     checklist: [
       'Оценка бэклога · 5 задач',
       'Ёмкость команды · 36 из 40 ч',
       'План шагов · 4 этапа',
       'Экспорт пакета · MD / JSON / ZIP',
     ],
-    promptLabel: 'Сформировать Спринт 1',
+    promptLabel: 'Собрать первый спринт',
     trainerReply:
-      'Спринт 1 (22.12 — 05.01) готов: 36 ч распределены по задачам, 4 ч оставлены на ревью DoD и непредвиденные правки.',
+      'На задачи первого спринта уйдёт 36 часов. Ещё 4 часа оставим на проверку и непредвиденные правки.',
   },
 ]
 
@@ -96,7 +96,9 @@ export function StoryAccordion({ onSelectStage }: StoryAccordionProps): JSX.Elem
         const isReplyOpen = Boolean(openedReplies[panel.id])
 
         return (
-          <article
+          <motion.article
+            layout={!prefersReducedMotion}
+            transition={{ layout: { duration: 0.52, ease: [0.22, 1, 0.36, 1] } }}
             key={panel.id}
             className="gm-story-panel"
             data-active={isActive ? 'true' : 'false'}
@@ -107,7 +109,7 @@ export function StoryAccordion({ onSelectStage }: StoryAccordionProps): JSX.Elem
               width={panel.width}
               height={panel.height}
               loading="lazy"
-              className="gm-story-bg gm-pixel-art"
+              className="gm-story-bg"
             />
             <span className="gm-story-scrim" aria-hidden="true" />
 
@@ -118,7 +120,7 @@ export function StoryAccordion({ onSelectStage }: StoryAccordionProps): JSX.Elem
               onClick={() => setActiveIndex(index)}
             >
               <span className="gm-story-badge">{panel.badge}</span>
-              <h3 className="gm-story-heading">{panel.heading}</h3>
+              <span className="gm-story-heading">{panel.heading}</span>
             </button>
 
             <AnimatePresence initial={false}>
@@ -146,11 +148,12 @@ export function StoryAccordion({ onSelectStage }: StoryAccordionProps): JSX.Elem
                             key={item}
                             className={`gm-story-check-item${isPendingLast ? ' is-pending' : ''}`}
                             initial={prefersReducedMotion ? false : { opacity: 0, x: -6 }}
-                            animate={{ opacity: 1, x: 0 }}
+                            whileInView={{ opacity: 1, x: 0 }}
+                            viewport={{ once: true, amount: 0.5 }}
                             transition={
                               prefersReducedMotion
                                 ? { duration: 0 }
-                                : { duration: 0.24, delay: itemIdx * 0.055, ease: [0.23, 1, 0.32, 1] }
+                                : { duration: 0.24, delay: 0.15 + itemIdx * 0.16, ease: [0.23, 1, 0.32, 1] }
                             }
                           >
                             {isPendingLast ? (
@@ -203,7 +206,7 @@ export function StoryAccordion({ onSelectStage }: StoryAccordionProps): JSX.Elem
                 </motion.div>
               ) : null}
             </AnimatePresence>
-          </article>
+          </motion.article>
         )
       })}
     </div>

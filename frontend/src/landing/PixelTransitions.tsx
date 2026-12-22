@@ -13,7 +13,6 @@ type MosaicBlock = {
   y: number
   w: number
   h: number
-  o: number
   band: 0 | 1 | 2 | 3
 }
 
@@ -37,8 +36,7 @@ const HERO_MOSAIC_BLOCKS: readonly MosaicBlock[] = (() => {
         x: i * MOSAIC_CELL,
         y: MOSAIC_BASE_Y - total * MOSAIC_CELL,
         w: MOSAIC_CELL,
-        h: total * MOSAIC_CELL,
-        o: 1,
+        h: total * MOSAIC_CELL + MOSAIC_CELL,
         band,
       })
     }
@@ -50,7 +48,6 @@ const HERO_MOSAIC_BLOCKS: readonly MosaicBlock[] = (() => {
         y: floatY,
         w: MOSAIC_CELL,
         h: MOSAIC_CELL,
-        o: hash === 0 ? 0.94 : 0.62,
         band: 2,
       })
     }
@@ -61,7 +58,6 @@ const HERO_MOSAIC_BLOCKS: readonly MosaicBlock[] = (() => {
         y: floatY,
         w: MOSAIC_CELL,
         h: MOSAIC_CELL,
-        o: hash === 9 ? 0.85 : 0.45,
         band: 3,
       })
     }
@@ -78,6 +74,11 @@ export type HeroMosaicDissolveProps = {
  * При прокрутке 4 независимых слоя пикселей плавно поднимаются, усиливая растворение сцены.
  */
 export function HeroMosaicDissolve({ scrollYProgress }: HeroMosaicDissolveProps = {}) {
+  // Сначала показываем иллюстрацию целиком, затем поднимаем кромку при прокрутке.
+  const reveal = useTransform(() => {
+    const progress = scrollYProgress?.get() ?? 1
+    return 138 * (1 - Math.min(1, progress / 0.44))
+  })
   const renderRects = (band: 0 | 1 | 2 | 3) =>
     HERO_MOSAIC_BLOCKS.filter(block => block.band === band).map((block, index) => (
       <rect
@@ -87,12 +88,11 @@ export function HeroMosaicDissolve({ scrollYProgress }: HeroMosaicDissolveProps 
         width={block.w}
         height={block.h}
         fill="var(--gm-canvas)"
-        fillOpacity={block.o}
       />
     ))
 
   return (
-    <div className="gm-hero-dissolve" aria-hidden="true">
+    <motion.div className="gm-hero-dissolve" aria-hidden="true" style={{ y: reveal }}>
       <svg
         className="gm-hero-dissolve-svg"
         viewBox={`0 0 1440 ${MOSAIC_HEIGHT}`}
@@ -111,7 +111,7 @@ export function HeroMosaicDissolve({ scrollYProgress }: HeroMosaicDissolveProps 
           </>
         )}
       </svg>
-    </div>
+    </motion.div>
   )
 }
 
@@ -122,24 +122,12 @@ function AnimatedMosaicBands({
   scrollYProgress: MotionValue<number>
   renderRects: (band: 0 | 1 | 2 | 3) => ReactNode
 }) {
-  const shouldReduceMotion = useReducedMotion()
   const yBand0 = useTransform(scrollYProgress, [0, 0.55], [0, -6])
   const yBand1 = useTransform(scrollYProgress, [0, 0.55], [14, -10])
   const yBand2 = useTransform(scrollYProgress, [0, 0.55], [24, -18])
   const oBand2 = useTransform(scrollYProgress, [0, 0.25, 0.55], [0.55, 0.95, 1])
   const yBand3 = useTransform(scrollYProgress, [0, 0.55], [34, -26])
   const oBand3 = useTransform(scrollYProgress, [0, 0.28, 0.55], [0.25, 0.8, 1])
-
-  if (shouldReduceMotion) {
-    return (
-      <>
-        {renderRects(0)}
-        {renderRects(1)}
-        {renderRects(2)}
-        {renderRects(3)}
-      </>
-    )
-  }
 
   return (
     <>
@@ -403,18 +391,9 @@ export function DiscoveryWordGrid() {
         <p className="gm-discovery-caption" aria-live="polite">
           {activeCapsule
             ? `${activeCapsule.word} — ${activeCapsule.note}`
-            : 'Наведите или выберите термин в рамке, чтобы увидеть его роль в потоке PDLC'}
+            : 'Нажмите на слово в рамке, чтобы закрепить подсказку.'}
         </p>
       </div>
-
-      <ul className="gm-discovery-compact" aria-label="Ключевые методы PDLC в GupkaMentor">
-        {DISCOVERY_CAPSULES.map(cap => (
-          <li key={cap.id} className="gm-discovery-pill">
-            <span className="gm-discovery-pill-word">{cap.word}</span>
-            <span className="gm-discovery-pill-note">{cap.note}</span>
-          </li>
-        ))}
-      </ul>
     </div>
   )
 }

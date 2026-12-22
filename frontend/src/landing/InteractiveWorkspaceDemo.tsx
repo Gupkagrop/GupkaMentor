@@ -507,9 +507,11 @@ export function InteractiveWorkspaceDemo({
   useEffect(() => {
     if (!isNarrow || typeof document === 'undefined') return
     const tab = document.getElementById(`gm-demo-tab-${activeId}`)
-    if (tab && typeof tab.scrollIntoView === 'function') {
-      tab.scrollIntoView({ inline: 'center', block: 'nearest' })
-    }
+    const dock = tab?.parentElement
+    if (!tab || !dock) return
+    // Центрируем вкладку, не прокручивая страницу мимо обложки.
+    dock.scrollLeft += tab.getBoundingClientRect().left - dock.getBoundingClientRect().left
+      + (tab.offsetWidth - dock.clientWidth) / 2
   }, [activeId, isNarrow])
 
   const activeStage = DEMO_STAGES.find((stage) => stage.id === activeId) ?? DEMO_STAGES[0]

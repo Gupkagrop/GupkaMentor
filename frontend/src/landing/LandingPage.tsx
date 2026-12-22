@@ -18,8 +18,8 @@ import '@fontsource/ibm-plex-mono/cyrillic-400.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
 import '@fontsource/ibm-plex-mono/cyrillic-500.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
-import heroObservatory from './assets/hero-observatory.png'
-import closingLighthouse from './assets/closing-lighthouse.png'
+import heroObservatory from './assets/hero-observatory.webp'
+import closingLighthouse from './assets/closing-lighthouse.webp'
 import { InteractiveWorkspaceDemo, type StageId } from './InteractiveWorkspaceDemo'
 import { StoryAccordion } from './StoryAccordion'
 import { BentoSection } from './BentoSection'
@@ -89,6 +89,7 @@ export function LandingPage({
     target: heroRef,
     offset: ['start start', 'end start'],
   })
+  const pillOpacity = useTransform(scrollYProgress, [0.03, 0.18], [1, 0])
   const parallaxY = useTransform(scrollYProgress, [0, 1], shouldReduceMotion ? [0, 0] : [0, 84])
   const parallaxScale = useTransform(scrollYProgress, [0, 1], shouldReduceMotion ? [1, 1] : [1.0, 1.07])
 
@@ -103,7 +104,7 @@ export function LandingPage({
     const syncScroll = () => {
       const heroBottom = heroRef.current?.getBoundingClientRect().bottom
       if (typeof heroBottom === 'number') {
-        setIsScrolled(heroBottom <= 96 || window.scrollY > 36)
+        setIsScrolled(heroBottom <= 176)
       } else {
         setIsScrolled(window.scrollY > 36)
       }
@@ -345,12 +346,12 @@ export function LandingPage({
             <motion.div className="gm-hero-media" style={{ y: parallaxY, scale: parallaxScale }}>
               <img
                 src={heroObservatory}
-                alt="Пиксельная солнечная терраса береговой обсерватории с видом на море, маяк, ноутбук и рабочий блокнот"
-                width={1280}
-                height={720}
+                alt="Обсерватория с медным куполом на берегу горного озера"
+                width={1672}
+                height={941}
                 fetchPriority="high"
                 decoding="async"
-                className="gm-hero-img gm-pixel-art"
+                className="gm-hero-img"
               />
             </motion.div>
 
@@ -437,17 +438,18 @@ export function LandingPage({
               </ul>
             </div>
 
-            <a
+            <motion.a
               href="#demo"
               className="gm-hero-pill"
+              style={shouldReduceMotion ? undefined : { opacity: pillOpacity }}
               onClick={handleAnchorLink('#demo')}
             >
               <span className="gm-hero-pill-dot" aria-hidden="true" />
               <span>{HERO_COPY.scrollPill}</span>
               <ArrowDown size={13} aria-hidden="true" />
-            </a>
+            </motion.a>
 
-            <HeroMosaicDissolve scrollYProgress={scrollYProgress} />
+            <HeroMosaicDissolve scrollYProgress={shouldReduceMotion ? undefined : scrollYProgress} />
           </section>
 
           {/* 2. Обзор рабочего пространства (#demo) */}
@@ -461,11 +463,11 @@ export function LandingPage({
                 transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.55, ease: [0.23, 1, 0.32, 1] }}
               >
                 <h2 id="gm-overview-title" className="gm-heading-two-tone">
-                  Один кабинет для всей разработки.
-                  <span className="gm-tone-faint"> ИИ-наставник держит контекст.</span>
+                  Семь этапов PDLC в одном проекте.
+                  <span className="gm-tone-faint"> Попробуйте на примере.</span>
                 </h2>
                 <p className="gm-section-lead">
-                  Переключайтесь между семью разделами PDLC, проверяйте ссылки на источники и подтверждайте черновики одной кнопкой.
+                  Откройте раздел, задайте вопрос наставнику и проверьте его ответ по источникам. Черновик попадёт в проект, когда вы его одобрите.
                 </p>
               </motion.div>
 
@@ -522,8 +524,8 @@ export function LandingPage({
                 transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.55, ease: [0.23, 1, 0.32, 1] }}
               >
                 <h2 id="gm-stories-title" className="gm-heading-two-tone">
-                  От сырой идеи до активного спринта.
-                  <span className="gm-tone-faint"> Шаг за шагом с проверкой фактов.</span>
+                  Как команда проверяет идею
+                  <span className="gm-tone-faint"> и выбирает задачи для спринта</span>
                 </h2>
               </motion.div>
             </div>
@@ -563,8 +565,8 @@ export function LandingPage({
                 transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.55, ease: [0.23, 1, 0.32, 1] }}
               >
                 <h2 id="gm-discovery-title" className="gm-heading-small-two-tone">
-                  От формулировки ИКР до готового спринта.
-                  <span className="gm-tone-faint"> Все методы PDLC в одном потоке.</span>
+                  Словарь команды.
+                  <span className="gm-tone-faint"> Выберите термин, чтобы узнать больше.</span>
                 </h2>
               </motion.div>
 
@@ -664,20 +666,20 @@ export function LandingPage({
               <div className="gm-closing-card-inner">
                 <motion.img
                   src={closingLighthouse}
-                  alt="Пиксельный белый маяк на зелёном мысе у бирюзового моря с облаками"
-                  width={900}
-                  height={1200}
+                  alt="Белый маяк над морем"
+                  width={614}
+                  height={846}
                   loading="lazy"
                   decoding="async"
                   style={{ y: closingImgY }}
-                  className="gm-closing-card-img gm-pixel-art"
+                  className="gm-closing-card-img"
                 />
                 <div className="gm-closing-card-scrim" aria-hidden="true" />
                 <div className="gm-closing-card-panel">
                   <p className="gm-closing-card-title">
                     {isAuthenticated
                       ? 'Вернитесь к своим проектам'
-                      : 'Начните первый проект за 2 минуты'}
+                      : 'С чего начнётся ваш проект?'}
                   </p>
                   <a
                     href={ctaPrimaryPath}
