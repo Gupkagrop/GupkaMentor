@@ -1,4 +1,5 @@
 import { ApiError, errorMessage } from '../api/client'
+import { SlidersHorizontal } from 'lucide-react'
 import { forwardRef, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import {
   AGENT_BRIEF_CONFLICT_MESSAGE,
@@ -420,6 +421,7 @@ export function Backlog({
   onLoadAgentBrief?: (itemId: string) => Promise<AgentBriefOut>
   error?: string
 }) {
+  const [showFilters, setShowFilters] = useState(false)
   const [internalFilters, setInternalFilters] = useState<BacklogFilters>(DEFAULT_BACKLOG_FILTERS)
   const filters = controlledFilters ?? internalFilters
   function updateFilters(updater: (prev: BacklogFilters) => BacklogFilters) {
@@ -984,6 +986,12 @@ export function Backlog({
             onChange={event => updateFilters(prev => ({ ...prev, search: event.target.value }))}
           />
 
+          <button type="button" className="backlog-filter-trigger" aria-expanded={showFilters}
+            onClick={() => setShowFilters(value => !value)}>
+            <SlidersHorizontal size={16} /> Фильтры
+            {[filters.item_type, filters.priority, filters.status, filters.executor].filter(Boolean).length || ''}
+          </button>
+          {showFilters && <>
           <select
             className="backlog-filter-select"
             aria-label="Фильтр по типу"
@@ -1048,6 +1056,7 @@ export function Backlog({
             ))}
           </select>
 
+          </>}
           {hasActiveFilters && (
             <button
               type="button"

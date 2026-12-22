@@ -53,6 +53,13 @@ test('resolveTabletPanels: стартовый экран тренера оста
     trainerInDrawer: true,
   })
 
+  const mixed = { id: 'right', tabs: ['sprints', 'trainer'], active: 'trainer' }
+  assert.deepEqual(resolveTabletPanels([toolAndTrainer[0], mixed]), {
+    mainPanels: [toolAndTrainer[0]],
+    trainerInDrawer: true,
+  })
+  assert.deepEqual(mixed.tabs, ['sprints', 'trainer'])
+
   const twoTools = [
     { id: 'left', tabs: ['ikr'], active: 'ikr' },
     { id: 'right', tabs: ['smarter'], active: 'smarter' },

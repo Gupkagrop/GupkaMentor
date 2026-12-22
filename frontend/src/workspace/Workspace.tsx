@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Ellipsis } from 'lucide-react'
 import { AppHeader, SkipLink } from '../ui'
 import { ArtifactHistory } from './ArtifactHistory'
 import { TeamMembersModal } from './TeamMembersModal'
@@ -11,6 +12,7 @@ import { useWorkspaceInitialData } from './hooks/useWorkspaceData'
 import { stageIds } from './panels'
 import './workspace.css'
 import './workspaceNarrowPanels.css'
+import './projectView.css'
 
 export type { WorkspaceProps }
 
@@ -109,11 +111,38 @@ function WorkspaceShell() {
   const { state, actions, meta } = useWorkspaceContext()
   const { closeMobileNav, openTool, setResearchTab } = actions
   const desktopCollapsed = !state.isCompactViewport && state.collapsed
+  const root = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport
+    const node = root.current
+    if (!viewport || !node) return
+    const sync = () => {
+      if (viewport.scale === 1 && viewport.height < window.innerHeight - 80) {
+        node.style.setProperty('--editor-height', viewport.height + 'px')
+      } else {
+        node.style.removeProperty('--editor-height')
+      }
+    }
+    sync()
+    viewport.addEventListener('resize', sync)
+    return () => viewport.removeEventListener('resize', sync)
+  }, [])
+
+  useEffect(() => {
+    if (import.meta.env.DEV) {
+      void import('../dashboard/preview').then(({ rememberVisit }) => {
+        rememberVisit(state.profile.id, state.project.id)
+      })
+    }
+  }, [state.profile.id, state.project.id])
+
   const searchTarget = useRef<string | null>(null)
   const openedSearchResult = useRef(false)
+  const [showTools, setShowTools] = useState(false)
   const [narrowPanels, setNarrowPanels] = useState(false)
   const [panelWidth, setPanelWidth] = useState(0)
-  const [hasUnreadReply, setHasUnreadReply] = useState(false)
+  const [unreadReplies, setUnreadReplies] = useState(0)
+  const hasUnreadReply = unreadReplies > 0
   const seenTrainerTurnRef = useRef<{ dialogId: string | null; msgId: string | null; initialized: boolean }>({
     dialogId: null,
     msgId: null,
@@ -144,19 +173,20 @@ function WorkspaceShell() {
     const prev = seenTrainerTurnRef.current
     if (!prev.initialized || prev.dialogId !== currentDialogId) {
       seenTrainerTurnRef.current = { dialogId: currentDialogId, msgId: lastTrainerMsgId, initialized: true }
+      setUnreadReplies(0)
       return
     }
     if (lastTrainerMsgId && lastTrainerMsgId !== prev.msgId) {
       seenTrainerTurnRef.current = { dialogId: currentDialogId, msgId: lastTrainerMsgId, initialized: true }
       if (isTrainerHidden) {
-        setHasUnreadReply(true)
+        setUnreadReplies(count => count + 1)
       }
     }
   }, [currentDialogId, isTrainerHidden, lastTrainerMsgId])
 
   useEffect(() => {
     if (!isTrainerHidden && hasUnreadReply) {
-      setHasUnreadReply(false)
+      setUnreadReplies(0)
     }
   }, [hasUnreadReply, isTrainerHidden])
 
@@ -171,7 +201,7 @@ function WorkspaceShell() {
       return <span className="workspace-trainer-event-badge">Черновик готов</span>
     }
     if (trainerIndicator === 'reply') {
-      return <span className="workspace-trainer-unread-dot" aria-label="Новый ответ тренера" />
+      return <span className="workspace-trainer-event-badge" role="status" aria-label={`Новых ответов: ${unreadReplies}`}>{unreadReplies}</span>
     }
     if (state.pendingDialog && isTrainerHidden) {
       return <span className="workspace-trainer-unread-dot workspace-trainer-unread-dot--busy" aria-label="ИИ-тренер формирует ответ" />
@@ -234,17 +264,20 @@ function WorkspaceShell() {
     const params = new URLSearchParams(window.location.search)
     const tool = stageIds.find(stage => stage === params.get('tool'))
     if (!tool) return
+    if (tool === 'backlog' && params.has('item')) {
+      actions.dispatchLayout({ type: 'open-trainer-beside', stage: tool })
+    }
     openTool(tool)
     const section = params.get('section')
     if (tool === 'research' && (section === 'plan' || section === 'analysis' || section === 'materials')) {
       setResearchTab(section)
     }
     searchTarget.current = params.get('item')
-  }, [openTool, setResearchTab])
+  }, [openTool, setResearchTab, actions.dispatchLayout])
 
   useEffect(() => {
     const item = searchTarget.current && document.getElementById(`search-item-${searchTarget.current}`)
-    if (!item) return
+    if (!item || item.closest('[hidden]')) return
     searchTarget.current = null
     item.focus({ preventScroll: true })
     item.scrollIntoView({ block: 'center' })
@@ -382,11 +415,11 @@ function WorkspaceShell() {
   }, [actions.closeTabletTrainer, state.historyOpen, state.isTablet, state.tabletTrainerOpen, state.trainerInDrawer])
 
   return (
-    <div className={['workspace', desktopCollapsed ? 'workspace--collapsed' : '', state.mobileNavOpen ? 'workspace--mobile-nav-open' : ''].filter(Boolean).join(' ')}>
+    <div ref={root} className={['workspace', desktopCollapsed ? 'workspace--collapsed' : '', state.mobileNavOpen ? 'workspace--mobile-nav-open' : ''].filter(Boolean).join(' ')}>
       <SkipLink />
       <WorkspaceSidebar />
       <div className="workspace-sidebar-backdrop" aria-hidden="true" onClick={() => closeMobileNav(true)} />
-      <main className="workspace-main" id="main-content" tabIndex={-1}>
+      <main className="workspace-main" id="main-content" tabIndex={-1} inert={state.mobileNavOpen}>
         <AppHeader
           profile={state.profile}
           searchSlot={<WorkspaceSearch />}
@@ -484,6 +517,13 @@ function WorkspaceShell() {
                 </button>
               )
             })}
+            {state.isMobile && (
+              <button type="button" className="workspace-mobile-panel-btn tools-toggle"
+                aria-label="Управление вкладками" aria-expanded={showTools}
+                onClick={() => setShowTools(value => !value)}>
+                <Ellipsis size={18} />
+              </button>
+            )}
             {narrowPanels && panelWidth >= MIN_SPLIT_PANE_PX * 2 + 8 && (
               <button
                 type="button"
@@ -504,7 +544,7 @@ function WorkspaceShell() {
             ref={meta.panelArea}
             inert={state.isTablet && state.trainerInDrawer && state.tabletTrainerOpen ? true : undefined}
           >
-            {state.renderedPanels.map((panel, index) => {
+            {(state.isMobile ? state.visiblePanels : state.renderedPanels).map((panel, index) => {
               const other = state.renderedPanels.length === 2
                 ? state.renderedPanels.find(candidate => candidate.id !== panel.id)
                 : state.isTablet && state.trainerInDrawer
@@ -513,7 +553,7 @@ function WorkspaceShell() {
               return (
                 <div
                   className="workspace-panel-slot"
-                  hidden={narrowPanels && panel.id !== state.layout.focused}
+                  hidden={(narrowPanels || state.isMobile) && panel.id !== state.layout.focused && state.visiblePanels.length > 1}
                   key={panel.id}
                   ref={node => {
                     meta.slotRefs.current[index] = node
@@ -524,7 +564,7 @@ function WorkspaceShell() {
                       : undefined
                   }
                 >
-                  {index === 1 && !narrowPanels && (
+                  {index === 1 && !state.isMobile && !narrowPanels && (
                     <div
                       ref={dividerRef}
                       className="workspace-divider"

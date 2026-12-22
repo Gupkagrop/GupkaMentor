@@ -59,9 +59,8 @@ export function resolveTabletPanels(visiblePanels: Panel[]): {
   if (!hasNonTrainerPanel) {
     return { mainPanels: visiblePanels, trainerInDrawer: false }
   }
-  const mainPanels = visiblePanels.filter(
-    panel => !(panel.active === 'trainer' && panel.tabs.length === 1),
-  )
+  // Вкладки остаются в раскладке. Активный тренер на планшете существует только в выдвижной панели.
+  const mainPanels = visiblePanels.filter(panel => panel.active !== 'trainer')
   return {
     mainPanels: mainPanels.length > 0 ? mainPanels : visiblePanels,
     trainerInDrawer: true,
@@ -119,6 +118,14 @@ export function useWorkspaceLayout(params: {
   const tabsAtLimit = isTabLimitReached(layout)
   const overviewVisible = renderedPanels.some(panel => panel.active === 'overview')
   const mobileFocusedPanel = isMobile ? layout.focused : null
+  const previousMobile = useRef(isMobile)
+
+  useLayoutEffect(() => {
+    if (previousMobile.current && isTablet && selectedTool === 'trainer' && tabletResolution.trainerInDrawer) {
+      setTabletTrainerOpen(true)
+    }
+    previousMobile.current = isMobile
+  }, [isMobile, isTablet, selectedTool, tabletResolution.trainerInDrawer])
 
   const dispatch = useCallback(
     (action: Parameters<typeof rawDispatch>[0]) => {

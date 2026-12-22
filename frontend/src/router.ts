@@ -17,6 +17,7 @@ export {
 export type Route =
   | { name: 'login' }
   | { name: 'register' }
+  | { name: 'dashboard' }
   | { name: 'projects' }
   | { name: 'home' }
   | { name: 'help' }
@@ -84,6 +85,7 @@ export function parseRoute(pathname = window.location.pathname, hash = window.lo
   if (path === '/invite') return { name: 'invite', token: hash.slice(1) }
   if (path === '/login') return { name: 'login' }
   if (path === '/register') return { name: 'register' }
+  if (import.meta.env.DEV && path === '/dashboard') return { name: 'dashboard' }
   if (path === '/projects') return { name: 'projects' }
   if (path === '/projects/new') return { name: 'project-new' }
   if (path === '/admin') return { name: 'admin' }
@@ -125,6 +127,8 @@ export function routePath(route: Exclude<Route, { name: 'unknown' }>): string {
       return '/login'
     case 'register':
       return '/register'
+    case 'dashboard':
+      return '/dashboard'
     case 'projects':
       return '/projects'
     case 'project-new':

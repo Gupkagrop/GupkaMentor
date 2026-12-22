@@ -20,6 +20,10 @@ export interface AppModuleDescriptor {
   adminOnly?: boolean
 }
 
+export const dashboardModule = {
+  id: 'dashboard', label: 'Главная', href: '/dashboard', icon: 'home',
+} as const
+
 const PROJECT_ROUTES = new Set<Route['name']>([
   'projects',
   'project-new',

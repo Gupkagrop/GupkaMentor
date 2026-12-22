@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Settings2 } from 'lucide-react'
 import { errorMessage } from '../api/client'
 import { useLlmSession } from '../api/llmSession'
 import { memoryApi, type ProjectMemoryOut } from '../api/memory'
@@ -25,6 +26,7 @@ const TRAINER_MODE_STAGES: Record<Exclude<TrainerMode, 'general'>, StageId> = {
 
 /** Панель ИИ-тренера с дровером истории диалогов и чатом. */
 export function TrainerPanel() {
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const { state, actions, meta } = useWorkspaceContext()
   const {
     historyOpen,
@@ -226,8 +228,8 @@ export function TrainerPanel() {
         </aside>
       </div>
       <div className="trainer-chat" ref={meta.trainerChat} inert={isOverlayChatInert}>
-        {state.isMobile && (
-          <div className="trainer-mobile-bar">
+        {state.isCompactViewport && (
+          <div className="trainer-mobile-bar" data-options={settingsOpen}>
             <button
               ref={meta.historyHandle}
               type="button"
@@ -245,6 +247,10 @@ export function TrainerPanel() {
               onClick={() => actions.selectDialog()}
             >
               Новый диалог
+            </button>
+            <button type="button" className="trainer-mobile-btn trainer-options" aria-label="Настройки наставника"
+              aria-expanded={settingsOpen} onClick={() => setSettingsOpen(value => !value)}>
+              <Settings2 size={18} />
             </button>
           </div>
         )}

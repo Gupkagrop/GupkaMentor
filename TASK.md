@@ -5,10 +5,16 @@
 > Обновляется агентом в конце каждого выполненного этапа или задачи (Stage 4 SOP).
 
 ## 1. Project Health & Stage
-- **Current Phase:** **Этап 5.1 и все 5 фаз (1–5 из 5)** плана эволюции платформы завершены и влиты из `feat/platform-evolution` в `main`. Реализованы `AppShell`, подключение 4 фич бэкенда, свободный ИИ-чат `/chat` (`0012_standalone_chat`), планшетный slide-over drawer и тач/клавиатурные альтернативы `draggable`, руководство расширения [docs/extending-gupkamentor.md](docs/extending-gupkamentor.md), синхронизация документации (`README.md`, `deploy/README.md`, `AGENTS.md`, `DESIGN.md`, `contracts/*`), удаление временного плана и живой Chrome QA на 3 разрешениях в обеих темах.
+- **Current Phase:** C0 завершён, C1 готов к демонстрации. Остановка до решения владельца по двум экранам. C2–C5, B1–B5 и общая приёмка Q впереди.
+- **Active Branch:** `feat/platform-evolution`, база C0 и B0 — `1c9f4b0`. Gemini ведёт сервер в отдельном worktree. В C1 сервер и OpenAPI не менялись.
+- **Last Updated:** 2026-12-23
+- **Status:** Сборка и 231/231 клиентских тестов прошли. Chrome на 390×844, 820×1180 и 1440×900, светлая и тёмная темы, дополнительные проверки на 320 px и вокруг 768/900/1024 px. Сценарий — вход, личная задача, бэклог, наставник, предложение спринта в mock, возврат к задачам. Проверены сохранение позиции, черновик, прямой вход, ошибки и смена статуса с expected_version.
+- **Ограничения C1:** `/dashboard` и сборка сводки в браузере доступны в Vite dev. Отметка открытия проекта живёт в памяти до перезагрузки. В B1 нужны `/projects/hub`, `/projects/{id}/open` и `/users/me/tasks`, в B4 — приватный маршрут для FastAPI. В C5 заменить временную агрегацию. Живые модели и физическая клавиатура телефона не проверялись.
+
+### Предыдущая поставка
+- **Этап 5.1 и все 5 фаз (1–5 из 5)** плана эволюции платформы завершены и влиты из `feat/platform-evolution` в `main`. Реализованы `AppShell`, подключение 4 фич бэкенда, свободный ИИ-чат `/chat` (`0012_standalone_chat`), планшетный slide-over drawer и тач/клавиатурные альтернативы `draggable`, руководство расширения [docs/extending-gupkamentor.md](docs/extending-gupkamentor.md), синхронизация документации (`README.md`, `deploy/README.md`, `AGENTS.md`, `DESIGN.md`, `contracts/*`), удаление временного плана и живой Chrome QA на 3 разрешениях в обеих темах.
 - **Status:** Фазы 1–5 полностью проверены (`227/227` frontend, `524/524` backend, `tsc --noEmit && vite build`, `ruff`, `mypy`, `alembic check`, живой Chrome QA с повторной верификацией исправлений).
-- **Last Updated:** 2026-12-22
-- **Active Branch:** `main`
+- **Состояние на 2026-12-22** — `main`.
 
 ## 2. Completed Milestones
 - [x] Перенос ветки `main` с сохранением истории коммитов в самостоятельный репозиторий `Gupkagrop/GupkaMentor` (`Public`, `MIT`).

@@ -384,6 +384,11 @@ export function WorkspacePanel({ panel, other }: { panel: Panel; other: Panel | 
     const count = panel.tabs.length
     let next: ToolId
     switch (event.key) {
+      case 'Delete':
+        event.preventDefault()
+        actions.dispatchLayout({ type: 'close-tab', panel: panel.id, tool })
+        requestAnimationFrame(() => menuTrigger.current?.focus())
+        return
       case 'ArrowLeft': next = panel.tabs[(index - 1 + count) % count]; break
       case 'ArrowRight': next = panel.tabs[(index + 1) % count]; break
       case 'Home': next = panel.tabs[0]; break
@@ -489,14 +494,18 @@ export function WorkspacePanel({ panel, other }: { panel: Panel; other: Panel | 
                   />
                   <span>{meta.tabLabel(tool)}</span>
                 </button>
-                <IconButton
-                  icon="close"
-                  label={`Закрыть вкладку «${meta.tabLabel(tool)}»`}
-                  onClick={() => actions.dispatchLayout({ type: 'close-tab', panel: panel.id, tool })}
-                />
               </div>
             ))}
           </div>
+          {panel.active && (
+            <IconButton
+              icon="close"
+              label={`Закрыть вкладку «${meta.tabLabel(panel.active)}»`}
+              onClick={() => {
+                if (panel.active) actions.dispatchLayout({ type: 'close-tab', panel: panel.id, tool: panel.active })
+              }}
+            />
+          )}
           <div className="workspace-add-tab">
             <IconButton
               ref={menuTrigger}

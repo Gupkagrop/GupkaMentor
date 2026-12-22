@@ -1,3 +1,4 @@
+import { House } from 'lucide-react'
 import { MAX_PROJECT_MEMBERS } from '../api/members'
 import { projectApi } from '../api/projects'
 import { Icon } from './Icon'
@@ -79,6 +80,14 @@ export function WorkspaceSidebar() {
           onClick={() => actions.setCollapsed(current => !current)}
         >
           {collapsed ? '›' : '‹'}
+        </button>
+      )}
+      {actions.onDashboard && (
+        <button className="workspace-home" onClick={() => {
+          closeCompactNav()
+          actions.onDashboard?.()
+        }} title="Рабочий центр" aria-label="Рабочий центр">
+          <House size={17} /><span>Рабочий центр</span>
         </button>
       )}
       <div className="workspace-project-bar">

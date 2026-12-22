@@ -63,6 +63,7 @@ export interface WorkspaceProps {
   profile: Profile
   project: Project
   onProjects?: () => void
+  onDashboard?: () => void
   onOpenChat?: () => void
   onLogout?: () => void
   onUnauthorized?: () => void
@@ -171,6 +172,7 @@ export interface WorkspaceActions {
   setTrainerStyle: (style: TrainerStyle) => void
   assembleCanvasWithAi: () => Promise<void>
   onProjects?: () => void
+  onDashboard?: () => void
   onOpenChat?: () => void
   onLogout?: () => void
   onProfileChange?: (next: AuthTokenResponse) => void
@@ -324,6 +326,7 @@ export function WorkspaceProvider({
     profile,
     project: initialProject,
     onProjects,
+    onDashboard,
     onOpenChat,
     onLogout,
     onUnauthorized,
@@ -882,6 +885,7 @@ export function WorkspaceProvider({
         setTrainerStyle,
         assembleCanvasWithAi,
         onProjects: guardNavigation(onProjects),
+        onDashboard: onDashboard ? guardNavigation(onDashboard) : undefined,
         onOpenChat: guardNavigation(onOpenChat),
         onLogout: guardNavigation(onLogout, true),
         onProfileChange,
@@ -1010,6 +1014,7 @@ export function WorkspaceProvider({
       onLogout,
       onProfileChange,
       onProjects,
+      onDashboard,
       onOpenChat,
       onSelectProject,
       openArtifactHistory,

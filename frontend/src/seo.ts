@@ -52,9 +52,13 @@ const legalSeo: Record<LegalDocument, { title: string; description: string }> = 
 }
 
 const privateDescriptions: Record<
-  'projects' | 'project-new' | 'onboarding' | 'export' | 'workspace' | 'admin' | 'search' | 'chat' | 'notifications' | 'invite',
+  'dashboard' | 'projects' | 'project-new' | 'onboarding' | 'export' | 'workspace' | 'admin' | 'search' | 'chat' | 'notifications' | 'invite',
   { title: string; description: string }
 > = {
+  dashboard: {
+    title: 'Рабочий центр · GupkaMentor',
+    description: 'Ваши задачи, недавние проекты и продолжение работы.',
+  },
   projects: {
     title: 'Проекты · GupkaMentor',
     description: 'Список продуктовых проектов команды и переход к демопроекту в GupkaMentor.',

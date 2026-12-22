@@ -39,6 +39,8 @@ const ProjectExport = lazy(() => import('./ProjectExport'))
 const Search = lazy(() => import('./Search'))
 const StandaloneChatPage = lazy(() => import('./chat/StandaloneChatPage'))
 const Notifications = lazy(() => import('./Notifications'))
+const Dashboard = import.meta.env.DEV ? lazy(() => import('./dashboard/Dashboard')) : null
+const signedInHome = import.meta.env.DEV ? '/dashboard' : '/projects'
 const Workspace = lazy(() => import('./workspace/Workspace').then(m => ({ default: m.Workspace })))
 
 type ProjectLoad = { key: string; projects: ProjectOut[]; error: string; notFound?: boolean; status?: number }
@@ -76,6 +78,7 @@ export function canApplySessionMutation(params: {
 
 export function App() {
   const [route, go] = useRoute()
+  const pendingWorkspace = useRef<string | null>(null)
   const [sessionUser, setSessionUser] = useState<Profile | null>(null)
   const [authLoading, setAuthLoading] = useState(() => accountApi.hasToken())
   const [authError, setAuthError] = useState('')
@@ -245,7 +248,7 @@ export function App() {
           routeName !== 'invite'
         ? '/login'
         : sessionUser && routeName === 'login'
-          ? '/projects'
+          ? signedInHome
           : routeName === 'workspace' && project && !project.onboarding_completed
             ? projectPath(project)
             : routeName === 'onboarding' && project && project.onboarding_completed
@@ -321,8 +324,11 @@ export function App() {
   }, [route, sessionUser])
 
   useEffect(() => {
+    if (redirect === '/login' && route.name === 'workspace' && window.location.pathname !== '/login') {
+      pendingWorkspace.current = routePath(route) + window.location.search
+    }
     if (redirect) go(redirect, { replace: true })
-  }, [go, redirect])
+  }, [go, redirect, route])
 
   useEffect(() => {
     const projectError =
@@ -346,7 +352,9 @@ export function App() {
       return
     }
     const pendingInvite = consumePendingInviteRoute()
-    go(pendingInvite ?? '/projects', { replace: true })
+    const destination = pendingInvite ?? pendingWorkspace.current ?? signedInHome
+    pendingWorkspace.current = null
+    go(destination, { replace: true })
   }
 
   const boundEpoch = authEpochRef.current
@@ -507,6 +515,11 @@ export function App() {
   }
 
   if (!sessionUser) return null
+  if (route.name === 'dashboard' && Dashboard) {
+    return <Suspense fallback={landingFallback}>
+      <Dashboard {...headerProps} key={sessionUser.id} profile={sessionUser} />
+    </Suspense>
+  }
   if (route.name === 'search') return <Suspense fallback={supportFallback}><Search {...headerProps} /></Suspense>
   if (route.name === 'chat') {
     return (
@@ -612,6 +625,7 @@ export function App() {
           profile={sessionUser}
           project={project}
           onProjects={openProjects}
+          onDashboard={Dashboard ? () => go('/dashboard') : undefined}
           onOpenChat={() => go('/chat')}
           onLogout={handleLogout}
           onProfileChange={handleProfileChange}
