@@ -1752,6 +1752,8 @@
 }
 
 @media (max-width: 899px) {
+  .gm-landing .gm-demo-topbar-right { min-height: 44px; }
+
   .gm-landing .gm-demo-grid {
     grid-template-columns: 1fr;
     grid-template-areas:
@@ -1824,7 +1826,7 @@
   }
 
   .gm-landing .gm-demo-chat { padding: 12px; }
-  .gm-landing .gm-demo-topbar-right { flex-wrap: wrap; min-height: 44px; }
+  .gm-landing .gm-demo-topbar-right { flex: 1 0 100%; justify-content: space-between; flex-wrap: wrap; }
   .gm-landing .gm-demo-tools { flex-wrap: wrap; }
   .gm-landing .gm-demo-bubbles { min-height: 150px; }
   .gm-landing .gm-work-chart { gap: 4px; }
