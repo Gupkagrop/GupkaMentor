@@ -5,10 +5,10 @@
 > Обновляется агентом в конце каждого выполненного этапа или задачи (Stage 4 SOP).
 
 ## 1. Project Health & Stage
-- **Current Phase:** Этап 4 завершён в ветке `redesign/cofounder` (лендинг `/` по мотивам `cofounder.co`, `DESIGN.md` light+dark, per-route SEO-оболочки) — ожидание выбора стиля / второго референса перед Этапом 5
+- **Current Phase:** Этап 4 завершён и слит в `main` (выбран стиль `redesign/cofounder`: лендинг `/` по мотивам `cofounder.co`, `DESIGN.md` light+dark, per-route SEO-оболочки) — готов к Этапу 5
 - **Status:** Этап 4 проверен на локальной сборке с LLM_PROVIDER=mock.
 - **Last Updated:** 2026-12-22
-- **Active Branch:** `redesign/cofounder` (ветка `main` оставлена на `1fb73cc`)
+- **Active Branch:** `main` (слито из `redesign/cofounder` `27cf483`)
 
 ## 2. Completed Milestones
 - [x] Перенос ветки `main` с сохранением истории коммитов в самостоятельный репозиторий `Gupkagrop/GupkaMentor` (`Public`, `MIT`).
@@ -23,7 +23,7 @@
 - **Target Files:** `DESIGN.md`, `TASK.md`, `frontend/src/landing/`, `frontend/tests/public-pages.test.mjs`
 - **Expected Outcome:** `/` доступен гостям и авторизованным пользователям без редиректа, лендинг вынесен в lazy-чанк без внешних CDN, 7 публичных маршрутов получают отдельные HTML-оболочки, все замечания Codex и `/browser` закрыты.
 - **Last Actual Check:** 2026-12-22 — сборка frontend и 200/200 тестов прошли. Ruff format/check, mypy, Alembic upgrade/check и 518/518 backend-тестов прошли, включая 13 проверок безопасности. В Chrome через FastAPI на 1440×900 и 390×844 проверены обе темы, уменьшенное движение, обе обложки и интерактивные секции. Ошибок сети и консоли, горизонтальной прокрутки страницы и нарушений по автоматическим проверкам axe WCAG A/AA не обнаружено. При прокрутке на 400 px H1 сохраняет позицию 135 / 80 px. Дополнительно проверена ширина страницы от 320 до 1920 px.
-- **Still to Verify:** Сравнение со вторым сайтом-референсом (после присланной ссылки), выбор финального стиля для слияния в `main` и Этапа 5; живой smoke-check `> 2MB` тела через Caddy на VPS.
+- **Still to Verify:** Живой smoke-check `> 2MB` тела через Caddy на VPS; старт Этапа 5 (редизайн Auth/Projects/Workspace под `DESIGN.md` и подключение UI для SSE, BYOK, импорта и экспорта).
 - **Verification Plan:** См. секцию 2 `AGENTS.md`.
 
 ## 4. Next Immediate Steps (5-Stage Roadmap)
@@ -43,5 +43,6 @@
   - `2026-12-22`: Гибридный BYOK по умолчанию выключен (`BYOK_ENABLED=false`) и требует явного `BYOK_ALLOWED_HOSTS`; реализованы IP pinning (`_PinnedNetworkBackend` в `AsyncHTTPTransport._pool`), изолированный `ProviderChainTransport` (`Semaphore(4)`), IDNA-нормализация и 5-секундный таймаут DNS после проверки IP rate limit.
   - `2026-12-22`: Для `.docx` выбран stdlib `zipfile` + `ElementTree` с лимитом 10 MiB распакованного XML и отказом на `<!DOCTYPE`/`<!ENTITY`; для `.pdf` добавлен pure-Python `pypdf==7.4.2`, для multipart — `python-multipart==0.0.37`; `MAX_IMPORT_FILE_BYTES=1572864` (1.5 MiB) вписывается в `max_size 2MB` Caddy.
   - `2026-12-22`: В `AGENTS.md` для команды `Alembic Check` добавлена очистка `Env:ALEMBIC_DATABASE_URL`, чтобы переменная не протекала в `pytest` в рамках одной PowerShell-сессии.
+  - `2026-12-22`: После сравнения вариантов лендинга выбран дизайн `redesign/cofounder` и слит в `main`; экспериментальные worktree/ветки `hellosol` удалены.
 - **Known Blockers / Warnings:**
   - Нет.
