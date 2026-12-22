@@ -47,6 +47,7 @@ _SAFE_SSE_CODES = frozenset(
         "LLM_PROVIDER_ERROR",
         "GENERATION_IN_PROGRESS",
         "CLIENT_MESSAGE_ID_CONFLICT",
+        "AI_DAILY_QUOTA_EXCEEDED",
         "NOT_FOUND",
         "VALIDATION_ERROR",
         "BYOK_DISABLED",

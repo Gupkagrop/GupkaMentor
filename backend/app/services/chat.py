@@ -41,14 +41,17 @@ from app.schemas.chat import (
 )
 from app.services.feedback import AiFeedbackRating, load_user_ai_ratings
 from app.services.file_import import extract_text_from_upload
+from app.services.quotas import enforce_daily_ai_quota
 from app.storage.database import begin_immediate
 from app.storage.models import (
     Artifact,
+    ChatLlmRun,
     ChatMessage,
     ChatThread,
     Project,
     ProjectMember,
     ProjectMemory,
+    generate_uuid,
     utc_now,
 )
 
@@ -679,39 +682,123 @@ async def send_chat_message(
         if on_event is not None:
             await on_event({"type": "status", "status": "synthesizing"})
 
-        gateway = LLMGateway(transport=transport, locks=locks, settings=settings)
+        provider_name = getattr(transport, "provider_name", settings.primary_llm_provider)
+        is_byok = provider_name == "byok"
+        run_id = generate_uuid()
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + float(settings.llm_turn_deadline_s)
-        await gateway.prepare_auth(deadline=deadline)
-        telemetry = TurnTelemetry()
-        completion = await gateway.call_model(
-            ChatCompletionRequest(
-                messages=wire_messages,
-                session_id=f"chat:{thread_id}",
-                function_call="none",
-                functions=[],
-                max_tokens=2200,
-            ),
-            deadline=deadline,
-            min_remaining_s=1.0,
-            telemetry=telemetry,
-        )
+        started_monotonic = loop.time()
 
-        if completion.finish_reason == "blacklist":
-            raise AppError(
-                code="LLM_REFUSED",
-                message="Модель отказалась отвечать на этот запрос. Переформулируйте его.",
-                status_code=422,
+        async with begin_immediate(session_factory) as session:
+            await enforce_daily_ai_quota(
+                session,
+                owner_id=user_id,
+                provider_name=provider_name,
+                is_byok=is_byok,
+                settings=settings,
             )
-        reply_text = (completion.text or "").strip()
-        if not reply_text:
-            raise AppError(
-                code="LLM_PROVIDER_ERROR",
-                message="Модель вернула пустой ответ",
-                status_code=502,
+            session.add(
+                ChatLlmRun(
+                    id=run_id,
+                    user_id=user_id,
+                    thread_id=thread_id,
+                    provider=provider_name,
+                    model_id="pending",
+                    is_byok=is_byok,
+                    status="running",
+                )
             )
+
+        gateway = LLMGateway(transport=transport, locks=locks, settings=settings)
+        deadline = loop.time() + float(settings.llm_turn_deadline_s)
+        telemetry = TurnTelemetry()
+        run_finalized = False
+
+        async def _finalize_chat_run(
+            *,
+            status_value: str,
+            model_id: str,
+            error_code: str | None,
+        ) -> None:
+            elapsed_ms = max(0, int((loop.time() - started_monotonic) * 1000))
+            with contextlib.suppress(Exception):
+                async with begin_immediate(session_factory, busy_timeout_ms=2000) as fin_session:
+                    chat_run = await fin_session.get(ChatLlmRun, run_id)
+                    if chat_run is not None and chat_run.status == "running":
+                        chat_run.status = status_value
+                        chat_run.model_id = model_id or chat_run.model_id
+                        chat_run.model_requests_cnt = telemetry.model_requests_cnt
+                        chat_run.prompt_tokens = telemetry.prompt_tokens or None
+                        chat_run.completion_tokens = telemetry.completion_tokens or None
+                        chat_run.total_duration_ms = elapsed_ms
+                        chat_run.error_code = error_code
+                        chat_run.finished_at = utc_now()
+
+        try:
+            await gateway.prepare_auth(deadline=deadline)
+            completion = await gateway.call_model(
+                ChatCompletionRequest(
+                    messages=wire_messages,
+                    session_id=f"chat:{thread_id}",
+                    function_call="none",
+                    functions=[],
+                    max_tokens=2200,
+                ),
+                deadline=deadline,
+                min_remaining_s=1.0,
+                telemetry=telemetry,
+            )
+
+            if completion.finish_reason == "blacklist":
+                raise AppError(
+                    code="LLM_REFUSED",
+                    message="Модель отказалась отвечать на этот запрос. Переформулируйте его.",
+                    status_code=422,
+                )
+            reply_text = (completion.text or "").strip()
+            if not reply_text:
+                raise AppError(
+                    code="LLM_PROVIDER_ERROR",
+                    message="Модель вернула пустой ответ",
+                    status_code=502,
+                )
+        except asyncio.CancelledError:
+            await asyncio.shield(
+                _finalize_chat_run(
+                    status_value="cancelled",
+                    model_id=telemetry.model_id or "cancelled",
+                    error_code="LLM_CANCELLED",
+                )
+            )
+            run_finalized = True
+            raise
+        except AppError as exc:
+            await _finalize_chat_run(
+                status_value="failed",
+                model_id=telemetry.model_id or "failed",
+                error_code=exc.code,
+            )
+            run_finalized = True
+            raise
+        except TimeoutError:
+            await _finalize_chat_run(
+                status_value="failed",
+                model_id=telemetry.model_id or "failed",
+                error_code="LLM_TIMEOUT",
+            )
+            run_finalized = True
+            raise
+        except BaseException:
+            await _finalize_chat_run(
+                status_value="failed",
+                model_id=telemetry.model_id or "failed",
+                error_code="LLM_PROVIDER_ERROR",
+            )
+            run_finalized = True
+            raise
 
         now = utc_now()
+        elapsed_ms = max(0, int((loop.time() - started_monotonic) * 1000))
+        resolved_model_id = completion.model_id or telemetry.model_id or "unknown"
         try:
             async with begin_immediate(session_factory) as session:
                 thread = await _get_owned_thread(session, user_id, thread_id)
@@ -733,6 +820,18 @@ async def send_chat_message(
                 )
                 session.add(user_msg)
                 session.add(assistant_msg)
+
+                chat_run = await session.get(ChatLlmRun, run_id)
+                if chat_run is not None:
+                    chat_run.status = "succeeded"
+                    chat_run.model_id = resolved_model_id
+                    chat_run.model_requests_cnt = telemetry.model_requests_cnt
+                    chat_run.prompt_tokens = telemetry.prompt_tokens or None
+                    chat_run.completion_tokens = telemetry.completion_tokens or None
+                    chat_run.total_duration_ms = elapsed_ms
+                    chat_run.error_code = None
+                    chat_run.finished_at = assistant_msg.created_at
+                run_finalized = True
 
                 if thread.title == DEFAULT_CHAT_TITLE:
                     thread.title = _derive_thread_title(cleaned_content)
@@ -756,6 +855,12 @@ async def send_chat_message(
                     project_access_lost=project_access_lost,
                 )
         except IntegrityError as exc:
+            if not run_finalized:
+                await _finalize_chat_run(
+                    status_value="failed",
+                    model_id=resolved_model_id,
+                    error_code="CLIENT_MESSAGE_ID_CONFLICT",
+                )
             if client_msg_id:
                 async with session_factory() as session:
                     thread = await _get_owned_thread(session, user_id, thread_id)

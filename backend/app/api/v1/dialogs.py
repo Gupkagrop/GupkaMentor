@@ -53,6 +53,7 @@ _SAFE_SSE_STATUS_CODES = frozenset(
         "GENERATION_IN_PROGRESS",
         "CLIENT_MESSAGE_ID_CONFLICT",
         "QUOTA_EXCEEDED",
+        "AI_DAILY_QUOTA_EXCEEDED",
         "NOT_FOUND",
         "FORBIDDEN",
         "VALIDATION_ERROR",

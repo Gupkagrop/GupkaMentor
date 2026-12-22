@@ -22,9 +22,24 @@ _EXPECTED_ENDPOINTS: set[tuple[str, str]] = {
     ("POST", "/api/v1/auth/me/email-change/request"),
     ("POST", "/api/v1/auth/me/email-change/confirm"),
     ("GET", "/api/v1/admin/users"),
+    ("GET", "/api/v1/admin/users/{user_id}"),
     ("GET", "/api/v1/admin/metrics"),
+    ("GET", "/api/v1/admin/triage"),
+    ("GET", "/api/v1/admin/analytics/product"),
+    ("GET", "/api/v1/admin/analytics/ai"),
+    ("GET", "/api/v1/admin/audit"),
+    ("GET", "/api/v1/admin/exports/{dataset}"),
+    ("GET", "/api/v1/admin/feedback/reports"),
+    ("PATCH", "/api/v1/admin/feedback/reports/{report_id}"),
+    ("GET", "/api/v1/admin/feedback/ai"),
+    ("GET", "/api/v1/admin/ops"),
+    ("PATCH", "/api/v1/admin/ops"),
+    ("GET", "/api/v1/admin/announcements"),
     ("POST", "/api/v1/admin/announcements"),
+    ("PATCH", "/api/v1/admin/announcements/{announcement_id}"),
+    ("DELETE", "/api/v1/admin/announcements/{announcement_id}"),
     ("GET", "/api/v1/notifications"),
+    ("GET", "/api/v1/notifications/banner"),
     ("GET", "/api/v1/notifications/unread-count"),
     ("GET", "/api/v1/notifications/feed"),
     ("PUT", "/api/v1/notifications/events/{event_id}/read"),
@@ -40,6 +55,8 @@ _EXPECTED_ENDPOINTS: set[tuple[str, str]] = {
     ("GET", "/api/v1/search"),
     ("PUT", "/api/v1/admin/users/{user_id}/ban"),
     ("DELETE", "/api/v1/admin/users/{user_id}/ban"),
+    ("POST", "/api/v1/admin/users/{user_id}/revoke-sessions"),
+    ("PUT", "/api/v1/admin/users/{user_id}/quota"),
     ("DELETE", "/api/v1/admin/users/{user_id}"),
     ("GET", "/api/v1/projects"),
     ("POST", "/api/v1/projects"),
@@ -251,5 +268,5 @@ def test_openapi_matches_committed_snapshot(app: FastAPI) -> None:
         for method in methods
         if method.lower() in {"get", "post", "put", "patch", "delete"}
     }
-    assert len(actual_endpoints) == 112
+    assert len(actual_endpoints) == 129
     assert actual_endpoints == _EXPECTED_ENDPOINTS

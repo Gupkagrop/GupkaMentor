@@ -4171,7 +4171,7 @@ async def test_phase2_commit_rollback_stall_reconcile_and_s1_quota_cases(
             },
         )
         assert over_quota.status_code == 429
-        assert over_quota.json()["error"]["code"] == "LLM_BUDGET_EXCEEDED"
+        assert over_quota.json()["error"]["code"] == "AI_DAILY_QUOTA_EXCEEDED"
 
         # Кейс S1 #3: reap_stale_runs ставит max(1, current) и блокирует квоту.
         reg2 = await client_s1.post(
@@ -4244,7 +4244,7 @@ async def test_phase2_commit_rollback_stall_reconcile_and_s1_quota_cases(
             },
         )
         assert blocked_after_reap.status_code == 429
-        assert blocked_after_reap.json()["error"]["code"] == "LLM_BUDGET_EXCEEDED"
+        assert blocked_after_reap.json()["error"]["code"] == "AI_DAILY_QUOTA_EXCEEDED"
 
 
 async def test_wave2_tools_overview_planned_materials_6_stages_and_trainer_context(

@@ -12,6 +12,11 @@ from app.core.errors import AppError
 from app.core.rate_limit import RateLimiter
 from app.core.security import check_account_ban, create_access_token, hash_password, verify_password
 from app.schemas.auth import AuthTokenResponse, LoginRequest, RegisterRequest, UserOut
+from app.services.quotas import (
+    KEY_REGISTRATION_MODE,
+    get_runtime_value,
+    touch_user_activity,
+)
 from app.storage.database import begin_immediate
 from app.storage.models import User, utc_now
 
@@ -39,10 +44,29 @@ def _check_registration_gate(
     normalized_email: str,
     invite_code: str | None,
     settings: Settings,
+    *,
+    registration_mode: str = "env",
 ) -> None:
-    """Проверяет инвайт-код и allowlist доменов строго до вызова Argon2."""
+    """Проверяет режим регистрации, инвайт-код и allowlist доменов строго до вызова Argon2."""
+    if registration_mode == "closed":
+        raise AppError(
+            code="REGISTRATION_CLOSED",
+            message="Регистрация новых пользователей временно закрыта",
+            status_code=403,
+        )
+
     expected_invite = settings.registration_invite_code
-    if expected_invite is not None:
+    if registration_mode == "invite_only":
+        provided = invite_code or ""
+        if not expected_invite or not hmac.compare_digest(
+            provided.encode("utf-8"), expected_invite.encode("utf-8")
+        ):
+            raise AppError(
+                code="REGISTRATION_INVITE_REQUIRED",
+                message="Для регистрации требуется действительный инвайт-код",
+                status_code=403,
+            )
+    elif registration_mode != "open" and expected_invite is not None:
         provided = invite_code or ""
         if not hmac.compare_digest(provided.encode("utf-8"), expected_invite.encode("utf-8")):
             raise AppError(
@@ -72,14 +96,21 @@ async def register_user(
     payload: RegisterRequest,
     locks: RuntimeLocks | None = None,
 ) -> AuthTokenResponse:
-    """Регистрирует пользователя: проверяет инвайт/домен и дубль email до Argon2."""
+    """Регистрирует пользователя: проверяет режим, инвайт/домен и дубль email до Argon2."""
     normalized_email = payload.email.strip().lower()
-    _check_registration_gate(normalized_email, payload.invite_code, settings)
     if bool(payload.terms_version) != bool(payload.privacy_version):
         raise AppError("LEGAL_ACCEPTANCE_REQUIRED", "Подтвердите оба документа отдельно", 422)
 
-    # Быстрая read-проверка дубля до тяжёлого Argon2, чтобы не вешать слот перебором email.
+    # Быстрая read-проверка режима и дубля до тяжёлого Argon2.
     async with session_factory() as read_session:
+        raw_mode = await get_runtime_value(read_session, KEY_REGISTRATION_MODE, "env")
+        registration_mode = str(raw_mode) if isinstance(raw_mode, str) else "env"
+        _check_registration_gate(
+            normalized_email,
+            payload.invite_code,
+            settings,
+            registration_mode=registration_mode,
+        )
         precheck_id = await read_session.scalar(
             select(User.id).where(User.email == normalized_email)
         )
@@ -124,6 +155,7 @@ async def register_user(
                 status_code=409,
             ) from exc
 
+    await touch_user_activity(session_factory, user.id, user.last_active_at)
     return account_session(user, settings)
 
 
@@ -174,6 +206,7 @@ async def login_user(
         rate_limiter.reset_login_failures(normalized_email)
 
     check_account_ban(user)
+    await touch_user_activity(session_factory, user.id, user.last_active_at)
     return account_session(user, settings)
 
 

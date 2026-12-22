@@ -99,6 +99,10 @@ class User(Base):
     terms_version: Mapped[str | None] = mapped_column(String(24), nullable=True)
     privacy_version: Mapped[str | None] = mapped_column(String(24), nullable=True)
     legal_accepted_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    last_active_at: Mapped[datetime | None] = mapped_column(
+        UTCDateTime(), nullable=True, index=True
+    )
+    daily_ai_limit_override: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
 
 
@@ -127,7 +131,11 @@ class Announcement(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
     title: Mapped[str] = mapped_column(String(100), nullable=False)
     text: Mapped[str] = mapped_column(String(2000), nullable=False)
+    is_banner: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="0", nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 class AnnouncementRead(Base):
@@ -146,12 +154,17 @@ class ModerationEvent(Base):
     """История действий администратора, сохраняемая после удаления аккаунта."""
 
     __tablename__ = "moderation_events"
+    __table_args__ = (Index("ix_moderation_events_created_at", "created_at"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
     actor_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    target_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
-    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    target_type: Mapped[str] = mapped_column(
+        String(32), default="user", server_default="user", nullable=False
+    )
+    target_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    action: Mapped[str] = mapped_column(String(48), nullable=False)
     reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    details_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
 
 
@@ -795,3 +808,71 @@ class UserFeedback(Base):
     viewport: Mapped[str | None] = mapped_column(String(32), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="new", nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
+
+
+class UserDailyActivity(Base):
+    """Агрегат дневной активности пользователя (1 запись за сутки UTC+5)."""
+
+    __tablename__ = "user_daily_activity"
+    __table_args__ = (Index("ix_user_daily_activity_day_user", "day_utc5", "user_id"),)
+
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    day_utc5: Mapped[str] = mapped_column(String(10), primary_key=True)
+    first_seen_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
+
+
+class ChatLlmRun(Base):
+    """Телеметрия вызова ИИ в свободном чате (/chat) без сохранения текста переписки."""
+
+    __tablename__ = "chat_llm_runs"
+    __table_args__ = (
+        Index("ix_chat_llm_runs_budget_global", "created_at", "status", "model_requests_cnt"),
+        Index(
+            "ix_chat_llm_runs_budget_user",
+            "user_id",
+            "created_at",
+            "status",
+            "model_requests_cnt",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    thread_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("chat_threads.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    model_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    is_byok: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="0", nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(32), default="running", nullable=False)
+    model_requests_cnt: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    prompt_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    completion_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    total_duration_ms: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+class AppRuntimeSetting(Base):
+    """Runtime-настройки платформы (квоты ИИ, режим регистрации, обслуживание)."""
+
+    __tablename__ = "app_runtime_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    updated_by: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
