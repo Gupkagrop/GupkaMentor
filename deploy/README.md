@@ -145,7 +145,7 @@ sudo GUPKAMENTOR_DOMAIN=gupkamentor.example caddy validate --config /etc/caddy/C
 sudo systemctl reload caddy
 ```
 
-В [deploy/Caddyfile](Caddyfile) заданы независимые заголовки `(security_headers)` с режимом set-if-absent (`?`) внутри `handle_errors` (чтобы не перезаписывать заголовки FastAPI, включая `CORP: cross-origin` и dev `/docs`), глобальный `-Server` и `?Strict-Transport-Security` по `@https`, JSON-ошибки `413`/`502`/`503` (`no-store`, `noindex, nofollow`) для `/api/*` и увеличенные таймауты (`read_timeout 120s`, `write_timeout 90s`, `response_header_timeout 95s`). Глобальный `flush_interval -1` не используется, чтобы сохранялась корректная отмена долгих запросов при отключении клиента (`request.is_disconnected()`); для будущих SSE-маршрутов Этапа 2 Caddy автоматически сбрасывает буфер для `text/event-stream`.
+В [deploy/Caddyfile](Caddyfile) заданы независимые заголовки `(security_headers)` с режимом set-if-absent (`?`) внутри `handle_errors` (чтобы не перезаписывать заголовки FastAPI, включая `CORP: cross-origin` и dev `/docs`), глобальный `-Server` и `?Strict-Transport-Security` по `@https`, JSON-ошибки `413`/`502`/`503` (`no-store`, `noindex, nofollow`) для `/api/*` и увеличенные таймауты (`read_timeout 120s`, `write_timeout 90s`, `response_header_timeout 95s`). Глобальный `flush_interval -1` не используется, чтобы сохранялась корректная отмена долгих запросов при отключении клиента (`request.is_disconnected()`); для SSE-маршрутов ИИ-тренера и свободного чата (`/chat`) Caddy автоматически сбрасывает буфер для `text/event-stream`.
 
 ### Вариант B: Nginx
 
@@ -249,7 +249,7 @@ sudo systemctl start gupkamentor
 DOMAIN='gupkamentor.example'
 curl -fsS "https://${DOMAIN}/api/v1/health"  # status=ok, db=ok, llm_model, build_sha
 curl -sSI "https://${DOMAIN}/projects/demo-check" | grep -iE "HTTP/|cache-control|content-security-policy|strict-transport-security|x-frame-options|x-robots-tag"
-for p in /robots.txt /sitemap.xml /favicon.svg /manifest.webmanifest /og-cover.png; do
+for p in /robots.txt /sitemap.xml /favicon.svg /manifest.webmanifest /og-cover.png /theme-init.js; do
   curl -fsS -o /dev/null -w "%{http_code} ${p}\n" "https://${DOMAIN}${p}"
 done
 curl -sS -o /dev/null -w "%{http_code}\n" "https://${DOMAIN}/assets/missing-check.js"  # 404

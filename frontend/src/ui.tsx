@@ -1,24 +1,37 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
-import brandIcon from '../registration-brand.svg'
-import headerBrandIcon from '../project-brand.svg'
+import { Moon, Sun } from 'lucide-react'
 import backIcon from '../project-back.svg'
 import { AccountMenu } from './AccountMenu'
 import { ExternalLinkIcon } from './ExternalLinkIcon'
+import { AppShell } from './platform/AppShell'
+import type { Route } from './router'
+import { useTheme } from './theme'
 import type { Profile } from './api/account'
 import type { AuthTokenResponse } from './api/types'
 
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="brand">
-      <img
-        src={compact ? headerBrandIcon : brandIcon}
-        alt=""
-        width={compact ? 23 : 27}
-        height={compact ? 20 : 24}
-        aria-hidden="true"
-      />
-      <span>AI PDLC-тренер</span>
-    </div>
+    <span className={compact ? 'brand brand--compact' : 'brand'}>
+      GupkaMentor
+    </span>
+  )
+}
+
+/** Глобальный переключатель светлой и тёмной темы (cookie gm_theme). */
+export function ThemeToggleButton({ className = '' }: { className?: string } = {}) {
+  const [theme, toggleTheme] = useTheme()
+  const label = theme === 'light' ? 'Включить тёмную тему' : 'Включить светлую тему'
+  return (
+    <button
+      type="button"
+      className={className ? `gm-theme-btn ${className}` : 'gm-theme-btn'}
+      onClick={toggleTheme}
+      aria-label={label}
+      aria-pressed={theme === 'dark'}
+      title={label}
+    >
+      {theme === 'light' ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />}
+    </button>
   )
 }
 
@@ -32,6 +45,8 @@ export function PrimaryButton(props: ButtonHTMLAttributes<HTMLButtonElement>) {
 
 export type HeaderAccountProps = {
   profile?: Profile
+  activeRoute?: Route
+  onNavigate?: (path: string, options?: { replace?: boolean }) => void
   onProjects?: () => void
   onLogout?: () => void
   onProfileChange?: (next: AuthTokenResponse) => void
@@ -43,7 +58,9 @@ export function AppHeader({
   workspace = false,
   surface = 'auth',
   rightAction,
+  navSlot,
   searchSlot,
+  hideDefaultSearch = false,
   onProjects,
   onLogout,
   onProfileChange,
@@ -52,32 +69,44 @@ export function AppHeader({
   workspace?: ReactNode
   surface?: 'auth' | 'page'
   rightAction?: ReactNode
+  navSlot?: ReactNode
   searchSlot?: ReactNode
+  hideDefaultSearch?: boolean
 }) {
   if (!profile) {
     if (surface === 'page') {
       return (
         <header className="project-header">
-          <a className="brand-link" href="/projects"><Brand compact /></a>
-          {rightAction ? <div className="project-header-actions">{rightAction}</div> : null}
+          <a className="brand-link" href="/" aria-label="GupkaMentor — на главную"><Brand compact /></a>
+          <div className="project-header-actions">
+            <ThemeToggleButton />
+            {rightAction}
+          </div>
         </header>
       )
     }
-    return <header className="account-header"><Brand /></header>
+    return (
+      <header className="account-header">
+        <a className="brand-link" href="/" aria-label="GupkaMentor — на главную"><Brand /></a>
+        <ThemeToggleButton />
+      </header>
+    )
   }
 
   return (
     <header className={workspace ? 'project-header project-header--workspace' : 'project-header'}>
-      {!workspace && <a className="brand-link" href="/projects"><Brand compact /></a>}
+      {!workspace && <a className="brand-link" href="/projects" aria-label="GupkaMentor — к проектам"><Brand compact /></a>}
+      {!workspace && navSlot}
       {typeof workspace !== 'boolean' && workspace}
       <div className="project-header-actions">
-        {searchSlot ?? (
+        {searchSlot ?? (!hideDefaultSearch ? (
           <a className="header-nav-link" href="/search" target={workspace ? '_blank' : undefined} rel="noopener"
             aria-label={workspace ? 'Поиск в новой вкладке' : undefined}>
             <span>Поиск</span>
             {workspace && <ExternalLinkIcon />}
           </a>
-        )}
+        ) : null)}
+        <ThemeToggleButton />
         <AccountMenu
           profile={profile}
           onProjects={onProjects}
@@ -101,34 +130,37 @@ export function BackLink({ href, label }: { href: string; label: string }) {
 
 export function SupportPageLayout({
   profile,
+  activeRoute,
+  onNavigate,
   onProjects,
   onLogout,
   onProfileChange,
   onAccountDeleted,
   publicAction,
   mainClassName,
+  showPublicFooter = false,
   children,
 }: HeaderAccountProps & {
   publicAction?: ReactNode
   mainClassName?: string
+  showPublicFooter?: boolean
   children: ReactNode
 }) {
   return (
-    <div className="project-page">
-      <SkipLink />
-      <AppHeader
-        surface="page"
-        profile={profile}
-        rightAction={publicAction}
-        onProjects={onProjects}
-        onLogout={onLogout}
-        onProfileChange={onProfileChange}
-        onAccountDeleted={onAccountDeleted}
-      />
-      <main id="main-content" tabIndex={-1} className={mainClassName ? `project-main ${mainClassName}` : 'project-main'}>
-        {children}
-      </main>
-    </div>
+    <AppShell
+      profile={profile}
+      activeRoute={activeRoute}
+      onNavigate={onNavigate}
+      onProjects={onProjects}
+      onLogout={onLogout}
+      onProfileChange={onProfileChange}
+      onAccountDeleted={onAccountDeleted}
+      publicAction={publicAction}
+      mainClassName={mainClassName}
+      showPublicFooter={showPublicFooter}
+    >
+      {children}
+    </AppShell>
   )
 }
 

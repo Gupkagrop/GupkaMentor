@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import { motion, useReducedMotion, useTransform, type MotionValue } from 'motion/react'
+import { FooterGrassFringe as BaseFooterGrassFringe } from './FooterGrassFringe'
 import {
   DISCOVERY_CAPSULES,
   DISCOVERY_GRID_COLS,
@@ -103,114 +104,14 @@ function AnimatedMosaicBands({
  */
 export function FooterGrassFringe() {
   const shouldReduceMotion = useReducedMotion()
-  const cell = 12
-  const cols = 120
-  const crownHeights = [
-    1, 2, 1, 1, 2, 3, 2, 1, 1, 2, 1, 0, 1, 2, 3, 2, 1, 2, 1, 0,
-    1, 1, 2, 3, 1, 2, 1, 1, 2, 2, 3, 1, 0, 1, 2, 2, 1, 3, 2, 1,
-  ]
-  const tufts: Array<{ x: number; y: number; w: number; h: number; fill: string }> = []
-
-  for (let i = 0; i < cols; i += 1) {
-    const h = crownHeights[i % crownHeights.length]
-    const shadeIdx = (i * 11 + 3) % 4
-    const shade =
-      shadeIdx === 0
-        ? 'var(--gm-grass-light)'
-        : shadeIdx === 1
-          ? 'var(--gm-grass-mid)'
-          : shadeIdx === 2
-            ? 'var(--gm-grass-base)'
-            : 'var(--gm-grass-deep)'
-
-    if (h > 0) {
-      tufts.push({
-        x: i * cell,
-        y: 36 - h * cell,
-        w: cell,
-        h: h * cell + 4,
-        fill: shade,
-      })
-    }
-
-    if ((i * 7) % 3 === 0) {
-      tufts.push({
-        x: i * cell,
-        y: 36 + ((i % 2) * cell),
-        w: cell,
-        h: cell,
-        fill: 'var(--gm-grass-mid)',
-      })
-    }
-    if ((i * 13) % 5 === 0) {
-      tufts.push({
-        x: i * cell,
-        y: 48 + ((i % 2) * cell),
-        w: cell,
-        h: cell,
-        fill: 'var(--gm-grass-deep)',
-      })
-    }
-    if (i % 17 === 4) {
-      tufts.push({
-        x: i * cell,
-        y: Math.max(0, 24 - h * cell),
-        w: cell,
-        h: cell,
-        fill: 'var(--gm-grass-light)',
-      })
-    }
-    if (i % 29 === 9) {
-      tufts.push({
-        x: i * cell,
-        y: 28,
-        w: 8,
-        h: 8,
-        fill: '#f4e06d',
-      })
-    }
-  }
-
   return (
     <motion.div
-      className="gm-footer-fringe"
-      aria-hidden="true"
       initial={shouldReduceMotion ? false : { opacity: 0.72, y: 12 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.1 }}
       transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.55, ease: [0.23, 1, 0.32, 1] }}
     >
-      <svg
-        className="gm-footer-fringe-svg"
-        viewBox="0 0 1440 76"
-        preserveAspectRatio="xMidYMax slice"
-        shapeRendering="crispEdges"
-      >
-        <rect x={0} y={36} width={1440} height={40} fill="var(--gm-grass-base)" />
-        <rect x={0} y={60} width={1440} height={16} fill="var(--gm-grass-deep)" />
-        {tufts
-          .filter(tuft => !(tuft.x >= 600 && tuft.x < 840 && tuft.y >= 36))
-          .map((tuft, index) => (
-            <rect
-              key={index}
-              x={tuft.x}
-              y={tuft.y}
-              width={tuft.w}
-              height={tuft.h}
-              fill={tuft.fill}
-            />
-          ))}
-        <rect x={604} y={42} width={232} height={26} fill="var(--gm-grass-deep)" />
-        <text
-          x={720}
-          y={55}
-          textAnchor="middle"
-          dominantBaseline="central"
-          className="gm-footer-fringe-text"
-        >
-          GupkaMentor
-        </text>
-      </svg>
+      <BaseFooterGrassFringe />
     </motion.div>
   )
 }

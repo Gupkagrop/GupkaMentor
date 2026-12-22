@@ -179,6 +179,7 @@ export function LegalPage({
       onLogout={onLogout}
       onProfileChange={onProfileChange}
       onAccountDeleted={onAccountDeleted}
+      showPublicFooter
       publicAction={!profile ? <a className="header-action header-action--link" href="/login">Войти</a> : undefined}
     >
       <article id="document-top" className="project-card legal-document support-card">

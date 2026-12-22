@@ -19,22 +19,22 @@
   display: flex;
   align-items: center;
   height: 36px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--gm-edge);
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--gm-raised);
   transition: border-color var(--dur-fast) var(--ease-out);
 }
 
 .workspace-search-input-wrap:focus-within {
   border-color: var(--accent);
-  outline: 2px solid var(--accent-soft);
+  outline: 2px solid var(--gm-accent-soft);
   outline-offset: 0;
 }
 
 .workspace-search-icon {
   position: absolute;
   left: 10px;
-  color: var(--muted);
+  color: var(--gm-faint);
   pointer-events: none;
 }
 
@@ -46,14 +46,14 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--ink-strong);
+  color: var(--gm-ink);
   font-family: inherit;
   font-size: 13px;
   outline: none;
 }
 
 .workspace-search-input::placeholder {
-  color: var(--muted);
+  color: var(--gm-faint);
 }
 
 .workspace-search-input::-webkit-search-cancel-button {
@@ -65,12 +65,12 @@
   position: absolute;
   right: 8px;
   padding: 2px 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--gm-edge);
   border-radius: 5px;
-  background: #f8fafc;
-  color: var(--muted);
-  font-family: inherit;
-  font-size: 11px;
+  background: var(--gm-panel);
+  color: var(--gm-faint);
+  font-family: var(--gm-font-mono);
+  font-size: 10.5px;
   font-weight: 500;
   line-height: 1.3;
   pointer-events: none;
@@ -91,7 +91,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--muted);
+  color: var(--gm-faint);
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
@@ -99,8 +99,8 @@
 }
 
 .workspace-search-clear:hover {
-  background: #f1f5f9;
-  color: var(--ink-strong);
+  background: var(--gm-subsurface-hover);
+  color: var(--gm-ink);
 }
 
 .workspace-search-clear:active:enabled {
@@ -113,10 +113,10 @@
   right: 0;
   z-index: 45;
   width: min(460px, calc(100vw - 24px));
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  box-shadow: 0 12px 30px rgb(15 23 42 / 12%);
+  border: 1px solid var(--gm-frame-edge);
+  border-radius: 12px;
+  background: var(--gm-raised);
+  box-shadow: var(--gm-shadow-popover);
   overflow: hidden;
   transform-origin: top right;
   animation: workspace-search-pop var(--dur-fast) var(--ease-out);
@@ -142,14 +142,15 @@
 .workspace-search-group + .workspace-search-group {
   margin-top: 6px;
   padding-top: 6px;
-  border-top: 1px solid #f1f5f9;
+  border-top: 1px solid var(--gm-edge);
 }
 
 .workspace-search-group-label {
   padding: 4px 10px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
+  color: var(--gm-faint);
+  font-family: var(--gm-font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -163,7 +164,7 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--ink-body);
+  color: var(--gm-body);
   font-family: inherit;
   text-align: left;
   cursor: pointer;
@@ -172,7 +173,7 @@
 
 .workspace-search-option:hover,
 .workspace-search-option--active {
-  background: #eef2ff;
+  background: var(--gm-accent-soft);
 }
 
 .workspace-search-option-top {
@@ -184,7 +185,7 @@
 
 .workspace-search-option-title {
   min-width: 0;
-  color: var(--ink-strong);
+  color: var(--gm-ink);
   font-size: 13.5px;
   font-weight: 500;
   line-height: 1.35;
@@ -199,19 +200,20 @@
   white-space: nowrap;
   padding: 2px 8px;
   border-radius: 999px;
-  background: #f1f5f9;
-  color: #475569;
-  font-size: 11px;
+  background: var(--gm-panel);
+  color: var(--gm-body);
+  font-family: var(--gm-font-mono);
+  font-size: 10.5px;
   font-weight: 500;
 }
 
 .workspace-search-option--active .workspace-search-badge {
-  background: var(--accent-soft);
-  color: var(--accent-hover);
+  background: var(--gm-raised);
+  color: var(--gm-accent-blue);
 }
 
 .workspace-search-snippet {
-  color: var(--muted);
+  color: var(--gm-faint);
   font-size: 12px;
   line-height: 1.4;
   display: -webkit-box;
@@ -223,8 +225,8 @@
 .workspace-search-mark {
   padding: 0 2px;
   border-radius: 3px;
-  background: var(--accent-soft);
-  color: #312e81;
+  background: var(--gm-highlight-bg);
+  color: var(--gm-highlight-fg);
   font-weight: 600;
 }
 
@@ -232,7 +234,7 @@
 .workspace-search-empty {
   margin: 0;
   padding: 14px 12px;
-  color: var(--muted);
+  color: var(--gm-faint);
   font-size: 13px;
   line-height: 1.45;
 }
@@ -243,13 +245,14 @@
   justify-content: space-between;
   gap: 8px;
   padding: 8px 12px;
-  border-top: 1px solid #f1f5f9;
-  background: #f8fafc;
+  border-top: 1px solid var(--gm-edge);
+  background: var(--gm-panel);
 }
 
 .workspace-search-status {
-  color: var(--muted);
-  font-size: 11.5px;
+  color: var(--gm-faint);
+  font-family: var(--gm-font-mono);
+  font-size: 11px;
 }
 
 .workspace-search-global-link {
@@ -272,7 +275,7 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 8px;
-  background-color: rgb(224 231 255 / 26%);
+  background-color: var(--gm-accent-soft);
   scroll-margin-block: 72px;
 }
 
@@ -283,17 +286,17 @@
     width: 36px;
     height: 36px;
     padding: 0;
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    background: var(--surface);
-    color: var(--ink-body);
+    border: 1px solid var(--gm-edge);
+    border-radius: 8px;
+    background: var(--gm-raised);
+    color: var(--gm-heading);
     cursor: pointer;
     transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-fast) ease, color var(--dur-fast) ease;
   }
 
   .workspace-search-trigger:hover {
-    background: #f1f5f9;
-    color: var(--ink-strong);
+    background: var(--gm-subsurface-hover);
+    color: var(--gm-ink);
   }
 
   .workspace-search-trigger:active:enabled {
@@ -316,7 +319,7 @@
 
   .workspace-search--mobile-open .workspace-search-input-wrap {
     height: 44px;
-    box-shadow: 0 8px 24px rgb(15 23 42 / 14%);
+    box-shadow: var(--gm-shadow-popover);
   }
 
   .workspace-search--mobile-open .workspace-search-input {
@@ -341,8 +344,8 @@
     padding: 0 8px;
     border: 0;
     border-radius: 6px;
-    background: #f1f5f9;
-    color: var(--ink-body);
+    background: var(--gm-panel);
+    color: var(--gm-body);
     font-family: inherit;
     font-size: 12px;
     font-weight: 500;

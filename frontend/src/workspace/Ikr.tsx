@@ -176,6 +176,42 @@ export function Ikr({ value, onChange, error, saveStatus, onFieldFocus, decision
                   event.preventDefault()
                   moveLevel(level.id, index + (event.key === 'ArrowUp' ? -1 : 1))
                 }} />
+              <button
+                type="button"
+                className="ikr-funnel-move-btn"
+                aria-label={`Поднять уровень ${index + 1}`}
+                title="Поднять уровень выше"
+                disabled={index === 0}
+                data-funnel-move={`${level.id}:up`}
+                onClick={() => {
+                  moveLevel(level.id, index - 1)
+                  if (index - 1 === 0) {
+                    requestAnimationFrame(() => {
+                      document.querySelector<HTMLButtonElement>(`[data-funnel-move="${level.id}:down"]`)?.focus()
+                    })
+                  }
+                }}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="ikr-funnel-move-btn"
+                aria-label={`Опустить уровень ${index + 1}`}
+                title="Опустить уровень ниже"
+                disabled={index === value.funnel.length - 1}
+                data-funnel-move={`${level.id}:down`}
+                onClick={() => {
+                  moveLevel(level.id, index + 1)
+                  if (index + 1 === value.funnel.length - 1) {
+                    requestAnimationFrame(() => {
+                      document.querySelector<HTMLButtonElement>(`[data-funnel-move="${level.id}:up"]`)?.focus()
+                    })
+                  }
+                }}
+              >
+                ↓
+              </button>
               <IconButton icon="ikr-delete" label={`Удалить уровень ${index + 1}`}
                 onClick={() => updateFunnel(value.funnel.filter(row => row.id !== level.id))} />
             </li>

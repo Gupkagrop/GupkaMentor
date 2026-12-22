@@ -28,6 +28,7 @@
 | **Проектирование** | SMARTER · Lean Canvas (`9` блоков) · USM | 4-ступенчатая лестница, сборка Canvas с ИИ, `ImpactMap` |
 | **Разработка** | Бэклог (`AgentBrief`) · Спринты · Daily / Demo / Retro | `result_url` + медиана `cycle_time`, ёмкость спринта, проверка обещаний Retro |
 | **Сквозные функции** | ИИ-тренер (`10` режимов, `3` стиля) · Поиск · Импорт/Экспорт | Поиск `Ctrl+K`, импорт `.md/.txt/.pdf/.docx`, серверный экспорт `markdown/json/zip` и PDF, `6` read-tools (`0 PII`, `SQLite FTS5`), `project_memory`, SSE-стриминг и опциональный BYOK |
+| **Модульная платформа и свободный чат** | `AppShell` · `/chat` · Адаптив и тач-эргономика | Верхняя навигация на десктопе и нижний бар на телефоне, личный многотредовый ИИ-чат `/chat` с безопасным Markdown, вложениями `.md/.txt/.pdf/.docx` (с маскировкой ПДн) и опциональным read-only контекстом проекта, планшетный slide-over drawer ИИ-тренера и тач-управление без мыши, декларативное подключение новых модулей по [docs/extending-gupkamentor.md](docs/extending-gupkamentor.md) |
 
 Также доступны модерация аккаунтов (`ADMIN_USER_IDS`), подтверждение почты и сброс пароля через Resend, объявления и [руководство по развёртыванию на VPS за Caddy или Nginx](deploy/README.md).
 
@@ -35,7 +36,7 @@
 
 **[Лендинг GupkaMentor](frontend/src/landing/LandingPage.tsx) на маршруте `/` — обязательный визуальный эталон всего продукта.** Для новых и обновляемых экранов используйте его светлую и тёмную темы, типографику, кнопки и правила движения. Для рабочих панелей ориентируйтесь на [интерактивное демо](frontend/src/landing/InteractiveWorkspaceDemo.tsx).
 
-Часть внутренних страниц пока сохраняет прежнее оформление. Порядок переноса и критерии проверки описаны в [DESIGN.md](DESIGN.md).
+Все экраны продукта (лендинг, вход, кабинет, рабочее пространство, `/chat`, админка и страницы ошибок) переведены на единую дизайн-систему `GupkaMentor` (`Light #f5f5f2` / `Dark #151513`, токены `--gm-*`, тема в функциональном cookie `gm_theme` без FOUC). Подробности и правила приёмки описаны в [DESIGN.md](DESIGN.md).
 
 ## Архитектура и стек
 
@@ -49,7 +50,7 @@ flowchart LR
 
 | Слой | Технологии |
 |---|---|
-| **Frontend** | `React 19`, `TypeScript 5.9` (`strict`), `Vite 7`, `@fontsource/inter`, Vanilla CSS ([DESIGN.md](DESIGN.md)) |
+| **Frontend** | `React 19`, `TypeScript 5.9` (`strict`), `Vite 7`, `@fontsource/inter`, `@fontsource/eb-garamond`, `@fontsource/ibm-plex-mono`, `lucide-react`, `motion`, Vanilla CSS, модульная оболочка `AppShell` + `toolRegistry` + `/chat` ([DESIGN.md](DESIGN.md)) |
 | **Backend & Serving** | `Python 3.12+`, `FastAPI`, `Pydantic v2`, `SQLAlchemy 2.x (async)`, `SQLite WAL` + `Alembic`, `JWT` + `Argon2`, раздача `frontend/dist` и security headers из одного процесса |
 | **ИИ-контур** | Модульный `AgentRunner v2` (`policies`, `guardrails`, `repair`, `memory`, `tools`, `events`), `6` read-tools (`0 PII`, `SQLite FTS5`), SSE (`EventSourceResponse`), гибридный BYOK (SSRF/IP pinning), OpenAI-совместимый шлюз (`mock`, `openrouter`, `cloudru`, `LLM_EXTRA_PROVIDERS_JSON`), [contracts/backend-ai.md](contracts/backend-ai.md) |
 | **Качество и деплой** | `ruff`, `mypy --strict`, `pytest`, `node --test`, нативный `systemd` + Caddy / Nginx ([deploy/](deploy/)) |
@@ -119,6 +120,7 @@ GupkaMentor/
 │   └── data/prompts/     # Версионированные системные и режимные промпты
 ├── contracts/            # OpenAPI-схема (openapi.json) и контракт backend ↔ AI
 ├── deploy/               # Нативный Caddyfile и гайд по VPS-деплою (systemd / Caddy / Nginx)
+├── docs/                 # Руководство по добавлению новых модулей (extending-gupkamentor.md)
 ├── frontend/             # React 19 + TypeScript + Vite SPA, публичные SEO-страницы и тесты
 ├── AGENTS.md             # Компактная карта команд и правил для ИИ-агентов
 ├── DESIGN.md             # Визуальная система и дизайн-токены

@@ -3,6 +3,8 @@ Allow: /
 Disallow: /api/
 Disallow: /projects/
 Disallow: /projects
+Disallow: /chat/
+Disallow: /chat
 Disallow: /admin
 Disallow: /search
 Disallow: /notifications
@@ -13,6 +15,8 @@ Allow: /
 Disallow: /api/
 Disallow: /projects/
 Disallow: /projects
+Disallow: /chat/
+Disallow: /chat
 Disallow: /admin
 Disallow: /search
 Disallow: /notifications

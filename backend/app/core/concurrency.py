@@ -22,6 +22,7 @@ class RuntimeLocks:
     llm_cooldown_until: float = 0.0
     provider_semaphores: dict[str, asyncio.Semaphore] = field(default_factory=dict)
     provider_cooldown_until: dict[str, float] = field(default_factory=dict)
+    chat_thread_inflight: set[str] = field(default_factory=set)
 
     def get_provider_semaphore(
         self,

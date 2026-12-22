@@ -8,6 +8,7 @@ import {
   type Dialog,
   type DraftOperation,
   type Message,
+  type TrainerStreamStep,
 } from '../../api/trainer'
 import type {
   ArtifactModule,
@@ -21,6 +22,33 @@ import type {
   TrainerMode,
   TrainerStyle,
 } from '../../api/types'
+
+function mergeLiveStreamStep(
+  previous: TrainerStreamStep[],
+  incoming: TrainerStreamStep,
+): TrainerStreamStep[] {
+  if (incoming.type === 'tool_result' && incoming.tool_name) {
+    for (let i = previous.length - 1; i >= 0; i -= 1) {
+      const current = previous[i]
+      if (current.tool_name === incoming.tool_name && current.type !== 'tool_result') {
+        const next = [...previous]
+        next[i] = {
+          ...current,
+          type: 'tool_result',
+          source_codes: incoming.source_codes ?? current.source_codes,
+          duration_ms: incoming.duration_ms ?? current.duration_ms,
+          status: incoming.status ?? 'ok',
+        }
+        return next
+      }
+    }
+  }
+  const uniqueStep: TrainerStreamStep = {
+    ...incoming,
+    id: `${incoming.id}-${previous.length + 1}`,
+  }
+  return [...previous, uniqueStep]
+}
 
 const ARTIFACT_MODULES: ReadonlySet<string> = new Set<ArtifactModule>([
   'ikr',
@@ -449,6 +477,7 @@ export function useWorkspaceTrainer(params: {
   const [lastFailedSend, setLastFailedSend] = useState<FailedSendSnapshot | null>(null)
   const lastFailedSendRef = useRef<FailedSendSnapshot | null>(null)
   const [chatStatusNotice, setChatStatusNotice] = useState('')
+  const [liveSteps, setLiveSteps] = useState<TrainerStreamStep[]>([])
 
   useEffect(() => {
     return () => {
@@ -680,6 +709,7 @@ export function useWorkspaceTrainer(params: {
       setChatError('')
       setSendError(undefined)
       setChatStatusNotice(override?.statusNotice ?? '')
+      setLiveSteps([])
 
       let resetFailedFirst = false
       try {
@@ -691,12 +721,21 @@ export function useWorkspaceTrainer(params: {
             isFirst,
             payload,
             signal: controller.signal,
+            useStream: true,
             onAccepted: () => {
               pending.accepted = true
               persistedDialogIdsRef.current.add(targetDialogId)
             },
             onStatus: message => {
               if (!controller.signal.aborted) setChatStatusNotice(message)
+            },
+            onStreamStatus: (_status, label) => {
+              if (!controller.signal.aborted) setChatStatusNotice(label)
+            },
+            onStreamStep: step => {
+              if (!controller.signal.aborted) {
+                setLiveSteps(current => mergeLiveStreamStep(current, step))
+              }
             },
           }),
         )
@@ -851,6 +890,7 @@ export function useWorkspaceTrainer(params: {
           sendAbortRef.current = null
           setPendingDialog(undefined)
           setChatStatusNotice('')
+          setLiveSteps([])
         }
       }
     },
@@ -1054,6 +1094,25 @@ export function useWorkspaceTrainer(params: {
     )
   }, [send, trainerMode])
 
+  const stopGeneration = useCallback(() => {
+    const controller = sendAbortRef.current
+    if (!controller) return
+    const abortedDialogId = sendingDialogRef.current
+    sendSeqRef.current += 1
+    sendingDialogRef.current = undefined
+    sendAbortRef.current = null
+    sendLock.current = false
+    pendingClientMessageIdRef.current.clear()
+    setPendingDialog(undefined)
+    setChatStatusNotice('')
+    setLiveSteps([])
+    controller.abort()
+    if (abortedDialogId) {
+      invalidateDialog(abortedDialogId)
+      setDialogCache(current => evictDialogFromCache(current, abortedDialogId))
+    }
+  }, [invalidateDialog])
+
   return {
     dialogs,
     persistedDialogIds: persistedDialogIdsRef.current,
@@ -1074,6 +1133,8 @@ export function useWorkspaceTrainer(params: {
     sendError: sendError?.mode === trainerMode ? sendError.details : undefined,
     canRetrySend: Boolean(lastFailedSend && lastFailedSend.mode === trainerMode),
     chatStatusNotice,
+    liveSteps,
+    stopGeneration,
     selectDialog,
     send,
     retryLastSend,

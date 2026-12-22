@@ -1,0 +1,143 @@
+/* Единая адаптивная оболочка платформы AppShell */
+
+.app-shell-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin-right: auto;
+  margin-left: 16px;
+}
+
+.app-shell-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--gm-body);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.app-shell-nav-link:hover {
+  color: var(--gm-ink);
+  background: var(--gm-subsurface);
+}
+
+.app-shell-nav-link:active {
+  transform: scale(0.98);
+}
+
+.app-shell-nav-link:focus-visible {
+  outline: 2px solid var(--gm-accent-blue);
+  outline-offset: 2px;
+}
+
+.app-shell-nav-link[aria-current='page'] {
+  color: var(--gm-accent-blue);
+  background: var(--gm-accent-soft);
+  border-color: var(--gm-accent-border);
+  font-weight: 600;
+}
+
+.app-shell-nav-icon {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.app-shell-nav-link[aria-current='page'] .app-shell-nav-icon {
+  opacity: 1;
+}
+
+.app-shell-mobile-bar {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .app-shell-nav {
+    display: none;
+  }
+
+  .app-shell-mobile-bar {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 40;
+    display: flex;
+    align-items: stretch;
+    justify-content: space-around;
+    gap: 2px;
+    min-height: calc(56px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 8px env(safe-area-inset-bottom, 0px);
+    background: var(--gm-raised);
+    border-top: 1px solid var(--gm-edge);
+  }
+
+  .app-shell-mobile-link {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 4px;
+    border-radius: 10px;
+    color: var(--gm-body);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.1;
+    text-decoration: none;
+    white-space: nowrap;
+    transition:
+      color var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out),
+      transform var(--dur-press) var(--ease-out);
+  }
+
+  .app-shell-mobile-link:hover {
+    color: var(--gm-ink);
+    background: var(--gm-subsurface);
+  }
+
+  .app-shell-mobile-link:active {
+    transform: scale(0.96);
+  }
+
+  .app-shell-mobile-link:focus-visible {
+    outline: 2px solid var(--gm-accent-blue);
+    outline-offset: -2px;
+  }
+
+  .app-shell-mobile-link[aria-current='page'] {
+    color: var(--gm-accent-blue);
+    background: var(--gm-accent-soft);
+    font-weight: 600;
+  }
+
+  .project-page--has-mobile-bar .project-main {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media print {
+  .app-shell-nav,
+  .app-shell-mobile-bar {
+    display: none !important;
+  }
+
+  .project-page--has-mobile-bar .project-main {
+    padding-bottom: 0;
+  }
+}

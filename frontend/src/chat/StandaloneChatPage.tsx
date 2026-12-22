@@ -1,0 +1,878 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+} from 'react'
+import {
+  Check,
+  FileText,
+  FolderKanban,
+  Menu,
+  MessageSquare,
+  Paperclip,
+  Pencil,
+  Plus,
+  Search,
+  Send,
+  SlidersHorizontal,
+  Square,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { errorMessage } from '../api/client'
+import {
+  CHAT_STATUS_LABELS,
+  MAX_CHAT_ATTACHMENTS,
+  chatApi,
+  type ChatAttachmentInput,
+  type ChatMessageOut,
+  type ChatThreadOut,
+} from '../api/chat'
+import { useLlmSession } from '../api/llmSession'
+import { projectApi } from '../api/projects'
+import type { ProjectOut } from '../api/types'
+import { AppShell } from '../platform/AppShell'
+import { ByokSettingsModal } from '../platform/ByokSettingsModal'
+import { routePath } from '../router'
+import type { HeaderAccountProps } from '../ui'
+import { ChatMarkdown } from './ChatMarkdown'
+import './chat.css'
+
+export type StandaloneChatPageProps = HeaderAccountProps & {
+  threadId?: string
+}
+
+function makeClientMessageId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `chat-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function sortThreads(items: ChatThreadOut[]): ChatThreadOut[] {
+  return [...items].sort((a, b) => {
+    const timeDiff = Date.parse(b.last_activity_at) - Date.parse(a.last_activity_at)
+    if (Number.isFinite(timeDiff) && timeDiff !== 0) return timeDiff
+    return b.id.localeCompare(a.id)
+  })
+}
+
+/** Автономная страница свободного ИИ-чата (/chat и /chat/:threadId). */
+export default function StandaloneChatPage({ threadId, ...shellProps }: StandaloneChatPageProps) {
+  const { onNavigate } = shellProps
+  const llmSession = useLlmSession()
+
+  const [threads, setThreads] = useState<ChatThreadOut[]>([])
+  const [threadsLoading, setThreadsLoading] = useState(true)
+  const [threadsError, setThreadsError] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+
+  const [projects, setProjects] = useState<ProjectOut[]>([])
+  const [activeThread, setActiveThread] = useState<ChatThreadOut | null>(null)
+  const [messages, setMessages] = useState<ChatMessageOut[]>([])
+  const [threadLoading, setThreadLoading] = useState(false)
+
+  // Черновые настройки для ещё не созданного треда
+  const [draftProjectId, setDraftProjectId] = useState<string>('')
+  const [draftSystemPrompt, setDraftSystemPrompt] = useState('')
+  const [showSystemPrompt, setShowSystemPrompt] = useState(false)
+  const [systemPromptInput, setSystemPromptInput] = useState('')
+  const [systemPromptSaving, setSystemPromptSaving] = useState(false)
+
+  // Композер и вложения
+  const [composer, setComposer] = useState('')
+  const [attachments, setAttachments] = useState<ChatAttachmentInput[]>([])
+  const [extractBusy, setExtractBusy] = useState(false)
+  const [dragActive, setDragActive] = useState(false)
+
+  // Выполнение хода
+  const [sending, setSending] = useState(false)
+  const [statusLabel, setStatusLabel] = useState('')
+  const [chatError, setChatError] = useState('')
+
+  // Переименование и удаление
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editingTitle, setEditingTitle] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+
+  // Мобильный drawer истории и BYOK-модалка
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [byokOpen, setByokOpen] = useState(false)
+
+  const abortRef = useRef<AbortController | null>(null)
+  const skipNextLoadIdRef = useRef<string | null>(null)
+  const restoreOnAbortRef = useRef(false)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const endRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setThreadsLoading(true)
+    setThreadsError('')
+    void Promise.all([
+      chatApi.listThreads({ limit: 100, signal: controller.signal }),
+      projectApi.listProjects(controller.signal).catch(() => [] as ProjectOut[]),
+    ])
+      .then(([threadItems, projectItems]) => {
+        if (controller.signal.aborted) return
+        setThreads(sortThreads(threadItems))
+        setProjects(projectItems)
+        setThreadsLoading(false)
+      })
+      .catch(error => {
+        if (controller.signal.aborted) return
+        setThreadsError(errorMessage(error, 'Не удалось загрузить историю чатов.'))
+        setThreadsLoading(false)
+      })
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    if (threadId && skipNextLoadIdRef.current === threadId) {
+      skipNextLoadIdRef.current = null
+      return
+    }
+    if (abortRef.current) {
+      restoreOnAbortRef.current = false
+      abortRef.current.abort()
+      abortRef.current = null
+      setSending(false)
+      setStatusLabel('')
+    }
+    if (!threadId) {
+      setActiveThread(null)
+      setMessages([])
+      setSystemPromptInput(draftSystemPrompt)
+      setThreadLoading(false)
+      setChatError('')
+      return
+    }
+    const controller = new AbortController()
+    setThreadLoading(true)
+    setChatError('')
+    void chatApi
+      .getThread(threadId, controller.signal)
+      .then(detail => {
+        if (controller.signal.aborted) return
+        setActiveThread(detail.thread)
+        setMessages(detail.messages)
+        setSystemPromptInput(detail.thread.system_prompt)
+        setThreadLoading(false)
+      })
+      .catch(error => {
+        if (controller.signal.aborted) return
+        setActiveThread(null)
+        setMessages([])
+        setChatError(errorMessage(error, 'Не удалось загрузить выбранный чат.'))
+        setThreadLoading(false)
+      })
+    return () => controller.abort()
+  }, [threadId])
+
+  useEffect(() => {
+    if (!drawerOpen) return
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setDrawerOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [drawerOpen])
+
+  useEffect(() => {
+    if (messages.length === 0 && !sending) return
+    endRef.current?.scrollIntoView({ block: 'end' })
+  }, [messages.length, sending])
+
+  useEffect(() => () => abortRef.current?.abort(), [])
+
+  const filteredThreads = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return threads
+    return threads.filter(item => item.title.toLowerCase().includes(q))
+  }, [searchQuery, threads])
+
+  const selectedProjectId = activeThread ? activeThread.linked_project_id ?? '' : draftProjectId
+
+  const openThread = useCallback(
+    (nextId?: string) => {
+      if (abortRef.current) {
+        restoreOnAbortRef.current = false
+        abortRef.current.abort()
+        abortRef.current = null
+        setSending(false)
+        setStatusLabel('')
+      }
+      setDrawerOpen(false)
+      setConfirmDeleteId(null)
+      setEditingId(null)
+      onNavigate?.(routePath({ name: 'chat', threadId: nextId }))
+    },
+    [onNavigate],
+  )
+
+  const handleStop = useCallback(() => {
+    restoreOnAbortRef.current = true
+    abortRef.current?.abort()
+    abortRef.current = null
+    setSending(false)
+    setStatusLabel('')
+  }, [])
+
+  const handleAttachFiles = useCallback(
+    async (fileList: FileList | File[]) => {
+      const files = Array.from(fileList)
+      if (!files.length) return
+      const remaining = MAX_CHAT_ATTACHMENTS - attachments.length
+      if (remaining <= 0) {
+        setChatError(`Можно прикрепить не более ${MAX_CHAT_ATTACHMENTS} файлов к одному сообщению.`)
+        return
+      }
+      setExtractBusy(true)
+      setChatError('')
+      try {
+        const added: ChatAttachmentInput[] = []
+        for (const file of files.slice(0, remaining)) {
+          const extracted = await chatApi.extractFile(file)
+          added.push({
+            filename: extracted.filename,
+            source_format: extracted.source_format,
+            content: extracted.content,
+            truncated: extracted.truncated,
+            pii_redacted: extracted.pii_redacted,
+          })
+        }
+        setAttachments(prev => [...prev, ...added].slice(0, MAX_CHAT_ATTACHMENTS))
+      } catch (error) {
+        setChatError(errorMessage(error, 'Не удалось обработать прикреплённый файл.'))
+      } finally {
+        setExtractBusy(false)
+      }
+    },
+    [attachments.length],
+  )
+
+  const handleDrop = useCallback(
+    (event: DragEvent<HTMLDivElement>) => {
+      event.preventDefault()
+      setDragActive(false)
+      if (event.dataTransfer.files?.length) {
+        void handleAttachFiles(event.dataTransfer.files)
+      }
+    },
+    [handleAttachFiles],
+  )
+
+  const handleProjectChange = useCallback(
+    async (nextProjectId: string) => {
+      const normalized = nextProjectId || null
+      if (!activeThread) {
+        setDraftProjectId(nextProjectId)
+        return
+      }
+      setChatError('')
+      try {
+        const updated = await chatApi.updateThread(activeThread.id, {
+          linked_project_id: normalized,
+        })
+        setActiveThread(updated)
+        setThreads(prev => sortThreads(prev.map(item => (item.id === updated.id ? updated : item))))
+      } catch (error) {
+        setChatError(errorMessage(error, 'Не удалось изменить привязку проекта.'))
+      }
+    },
+    [activeThread],
+  )
+
+  const handleSaveSystemPrompt = useCallback(async () => {
+    if (!activeThread) {
+      setDraftSystemPrompt(systemPromptInput.trim())
+      setShowSystemPrompt(false)
+      return
+    }
+    setSystemPromptSaving(true)
+    setChatError('')
+    try {
+      const updated = await chatApi.updateThread(activeThread.id, {
+        system_prompt: systemPromptInput.trim(),
+      })
+      setActiveThread(updated)
+      setThreads(prev => sortThreads(prev.map(item => (item.id === updated.id ? updated : item))))
+      setShowSystemPrompt(false)
+    } catch (error) {
+      setChatError(errorMessage(error, 'Не удалось сохранить системную инструкцию.'))
+    } finally {
+      setSystemPromptSaving(false)
+    }
+  }, [activeThread, systemPromptInput])
+
+  const handleSaveRename = useCallback(async (targetId: string) => {
+    const cleaned = editingTitle.trim()
+    if (!cleaned) {
+      setEditingId(null)
+      return
+    }
+    setChatError('')
+    try {
+      const updated = await chatApi.updateThread(targetId, { title: cleaned })
+      setThreads(prev => sortThreads(prev.map(item => (item.id === updated.id ? updated : item))))
+      setActiveThread(prev => (prev?.id === updated.id ? updated : prev))
+      setEditingId(null)
+    } catch (error) {
+      setChatError(errorMessage(error, 'Не удалось переименовать чат.'))
+    }
+  }, [editingTitle])
+
+  const handleDeleteThread = useCallback(
+    async (targetId: string) => {
+      setChatError('')
+      try {
+        await chatApi.deleteThread(targetId)
+        setThreads(prev => prev.filter(item => item.id !== targetId))
+        setConfirmDeleteId(null)
+        if (activeThread?.id === targetId || threadId === targetId) {
+          openThread(undefined)
+        }
+      } catch (error) {
+        setChatError(errorMessage(error, 'Не удалось удалить чат.'))
+      }
+    },
+    [activeThread?.id, openThread, threadId],
+  )
+
+  const handleSend = useCallback(async () => {
+    const content = composer.trim()
+    if (!content || sending || extractBusy) return
+
+    const controller = new AbortController()
+    abortRef.current = controller
+    const pendingAttachments = [...attachments]
+    const clientMessageId = makeClientMessageId()
+
+    setSending(true)
+    setStatusLabel(CHAT_STATUS_LABELS.thinking)
+    setChatError('')
+    setComposer('')
+    setAttachments([])
+
+    try {
+      const response = activeThread
+        ? await chatApi.sendTurnWithFallback({
+            threadId: activeThread.id,
+            payload: {
+              content,
+              client_message_id: clientMessageId,
+              attachments: pendingAttachments,
+            },
+            options: {
+              signal: controller.signal,
+              onStatus: status => setStatusLabel(CHAT_STATUS_LABELS[status] ?? 'Формирую ответ…'),
+            },
+          })
+        : await chatApi.sendTurnWithFallback({
+            threadId: null,
+            payload: {
+              content,
+              client_message_id: clientMessageId,
+              attachments: pendingAttachments,
+              linked_project_id: draftProjectId || null,
+              system_prompt: draftSystemPrompt,
+            },
+            options: {
+              signal: controller.signal,
+              onStatus: status => setStatusLabel(CHAT_STATUS_LABELS[status] ?? 'Формирую ответ…'),
+            },
+          })
+
+      if (controller.signal.aborted) return
+      setActiveThread(response.thread)
+      setMessages(prev =>
+        activeThread
+          ? [...prev, response.user_message, response.assistant_message]
+          : [response.user_message, response.assistant_message],
+      )
+      setThreads(prev => {
+        const rest = prev.filter(item => item.id !== response.thread.id)
+        return sortThreads([response.thread, ...rest])
+      })
+      if (!activeThread) {
+        setDraftProjectId('')
+        setDraftSystemPrompt('')
+        skipNextLoadIdRef.current = response.thread.id
+        onNavigate?.(routePath({ name: 'chat', threadId: response.thread.id }), { replace: true })
+      }
+    } catch (error) {
+      if (controller.signal.aborted) {
+        const shouldRestore = restoreOnAbortRef.current
+        restoreOnAbortRef.current = false
+        if (shouldRestore) {
+          setComposer(content)
+          setAttachments(pendingAttachments)
+        }
+        return
+      }
+      setComposer(content)
+      setAttachments(pendingAttachments)
+      setChatError(errorMessage(error, 'Не удалось получить ответ ассистента.'))
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null
+      }
+      setSending(false)
+      setStatusLabel('')
+    }
+  }, [
+    activeThread,
+    attachments,
+    composer,
+    draftProjectId,
+    draftSystemPrompt,
+    extractBusy,
+    onNavigate,
+    sending,
+  ])
+
+  const handleComposerKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLTextAreaElement>) => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+        event.preventDefault()
+        void handleSend()
+      }
+    },
+    [handleSend],
+  )
+
+  return (
+    <AppShell
+      {...shellProps}
+      activeRoute={{ name: 'chat', threadId }}
+      mainClassName="chat-shell-main"
+    >
+      <div className="chat-layout">
+        {drawerOpen && (
+          <button
+            type="button"
+            className="chat-drawer-backdrop"
+            aria-label="Закрыть историю чатов"
+            onClick={() => setDrawerOpen(false)}
+          />
+        )}
+
+        <aside
+          className={drawerOpen ? 'chat-sidebar chat-sidebar--open' : 'chat-sidebar'}
+          aria-label="История личных чатов"
+        >
+          <div className="chat-sidebar-head">
+            <button
+              type="button"
+              className="chat-new-btn"
+              onClick={() => openThread(undefined)}
+            >
+              <Plus size={16} aria-hidden="true" />
+              <span>Новый чат</span>
+            </button>
+            <button
+              type="button"
+              className="chat-sidebar-close"
+              aria-label="Скрыть список чатов"
+              onClick={() => setDrawerOpen(false)}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+
+          <label className="chat-search-box">
+            <Search size={14} aria-hidden="true" />
+            <input
+              type="search"
+              placeholder="Поиск по чатам…"
+              aria-label="Поиск по заголовкам чатов"
+              value={searchQuery}
+              onChange={event => setSearchQuery(event.target.value)}
+            />
+          </label>
+
+          <div className="chat-thread-list">
+            {threadsLoading && <p className="chat-sidebar-hint" role="status">Загрузка чатов…</p>}
+            {!threadsLoading && threadsError && (
+              <p className="chat-sidebar-error" role="alert">{threadsError}</p>
+            )}
+            {!threadsLoading && !threadsError && filteredThreads.length === 0 && (
+              <p className="chat-sidebar-hint">
+                {searchQuery ? 'Ничего не найдено.' : 'Пока нет диалогов. Напишите первый вопрос.'}
+              </p>
+            )}
+            {filteredThreads.map(item => {
+              const isSelected = activeThread?.id === item.id || (!activeThread && threadId === item.id)
+              const isEditing = editingId === item.id
+              const isConfirmingDelete = confirmDeleteId === item.id
+
+              return (
+                <div
+                  key={item.id}
+                  className={isSelected ? 'chat-thread-item chat-thread-item--active' : 'chat-thread-item'}
+                >
+                  {isEditing ? (
+                    <div className="chat-thread-rename">
+                      <input
+                        type="text"
+                        value={editingTitle}
+                        autoFocus
+                        maxLength={255}
+                        aria-label="Новое название чата"
+                        onChange={event => setEditingTitle(event.target.value)}
+                        onKeyDown={event => {
+                          if (event.key === 'Enter') void handleSaveRename(item.id)
+                          if (event.key === 'Escape') setEditingId(null)
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="chat-icon-btn"
+                        aria-label="Сохранить название"
+                        onClick={() => void handleSaveRename(item.id)}
+                      >
+                        <Check size={14} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="chat-icon-btn"
+                        aria-label="Отменить переименование"
+                        onClick={() => setEditingId(null)}
+                      >
+                        <X size={14} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ) : isConfirmingDelete ? (
+                    <div className="chat-thread-confirm">
+                      <span>Удалить?</span>
+                      <button
+                        type="button"
+                        className="chat-confirm-danger"
+                        onClick={() => void handleDeleteThread(item.id)}
+                      >
+                        Да
+                      </button>
+                      <button
+                        type="button"
+                        className="chat-confirm-cancel"
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        Нет
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="chat-thread-select"
+                        onClick={() => openThread(item.id)}
+                        aria-current={isSelected ? 'page' : undefined}
+                      >
+                        <MessageSquare size={14} className="chat-thread-icon" aria-hidden="true" />
+                        <span className="chat-thread-title">{item.title}</span>
+                      </button>
+                      <div className="chat-thread-actions">
+                        <button
+                          type="button"
+                          className="chat-icon-btn"
+                          aria-label={`Переименовать чат ${item.title}`}
+                          onClick={() => {
+                            setConfirmDeleteId(null)
+                            setEditingId(item.id)
+                            setEditingTitle(item.title)
+                          }}
+                        >
+                          <Pencil size={13} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="chat-icon-btn"
+                          aria-label={`Удалить чат ${item.title}`}
+                          onClick={() => {
+                            setEditingId(null)
+                            setConfirmDeleteId(item.id)
+                          }}
+                        >
+                          <Trash2 size={13} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </aside>
+
+        <section className="chat-main" aria-label="Свободный ИИ-чат">
+          <header className="chat-topbar">
+            <div className="chat-topbar-left">
+              <button
+                type="button"
+                className="chat-drawer-toggle"
+                aria-label="Открыть историю чатов"
+                onClick={() => setDrawerOpen(true)}
+              >
+                <Menu size={18} aria-hidden="true" />
+              </button>
+
+              <label className="chat-project-selector">
+                <FolderKanban size={14} aria-hidden="true" />
+                <span className="chat-sr-only">Контекст проекта</span>
+                <select
+                  value={selectedProjectId}
+                  onChange={event => void handleProjectChange(event.target.value)}
+                  aria-label="Контекст проекта (только чтение)"
+                >
+                  <option value="">Без проекта</option>
+                  {projects.map(project => (
+                    <option key={project.id} value={project.id}>
+                      {project.title}
+                    </option>
+                  ))}
+                </select>
+                {selectedProjectId && <span className="chat-readonly-badge">Read-only</span>}
+              </label>
+            </div>
+
+            <div className="chat-topbar-right">
+              <button
+                type="button"
+                className="chat-bar-btn"
+                aria-expanded={showSystemPrompt}
+                onClick={() => {
+                  setSystemPromptInput(activeThread ? activeThread.system_prompt : draftSystemPrompt)
+                  setShowSystemPrompt(prev => !prev)
+                }}
+              >
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                <span>Инструкция</span>
+              </button>
+              <button
+                type="button"
+                className={llmSession.hasActiveByok ? 'chat-bar-btn chat-bar-btn--active' : 'chat-bar-btn'}
+                onClick={() => setByokOpen(true)}
+              >
+                <span>{llmSession.hasActiveByok ? 'Модель ИИ · BYOK' : 'Модель ИИ'}</span>
+              </button>
+            </div>
+          </header>
+
+          {activeThread?.project_access_lost && (
+            <div className="chat-notice" role="status">
+              Доступ к привязанному проекту потерян — ответы формируются без проектного контекста.
+            </div>
+          )}
+
+          {showSystemPrompt && (
+            <div className="chat-system-prompt-panel">
+              <label htmlFor="chat-system-prompt" className="chat-system-prompt-label">
+                Системная инструкция для этого чата (необязательно)
+              </label>
+              <textarea
+                id="chat-system-prompt"
+                rows={3}
+                maxLength={4000}
+                value={systemPromptInput}
+                placeholder="Например: отвечай кратко, структурируй в таблицы и давай примеры кода на TypeScript."
+                onChange={event => setSystemPromptInput(event.target.value)}
+              />
+              <div className="chat-system-prompt-actions">
+                <button
+                  type="button"
+                  className="chat-bar-btn chat-bar-btn--active"
+                  disabled={systemPromptSaving}
+                  onClick={() => void handleSaveSystemPrompt()}
+                >
+                  {systemPromptSaving ? 'Сохраняю…' : 'Сохранить'}
+                </button>
+                <button
+                  type="button"
+                  className="chat-bar-btn"
+                  onClick={() => setShowSystemPrompt(false)}
+                >
+                  Закрыть
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="chat-messages">
+            {threadLoading && <p className="chat-empty-state" role="status">Загрузка сообщений…</p>}
+
+            {!threadLoading && messages.length === 0 && (
+              <div className="chat-welcome">
+                <h1>Свободный чат</h1>
+                <p>
+                  Задайте любой вопрос, разберите код или прикрепите документ (.md, .txt, .pdf, .docx).
+                  При необходимости подключите проект в режиме только чтения сверху.
+                </p>
+                <div className="chat-suggestions">
+                  <button
+                    type="button"
+                    className="chat-suggestion-chip"
+                    onClick={() => setComposer('Сформулируй 5 вопросов для проверки гипотезы о спросе')}
+                  >
+                    5 вопросов для проверки гипотезы
+                  </button>
+                  <button
+                    type="button"
+                    className="chat-suggestion-chip"
+                    onClick={() => setComposer('Разбери риски запуска MVP и предложи таблицу приоритетов')}
+                  >
+                    Риски запуска MVP в таблице
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {messages.map(msg => (
+              <article
+                key={msg.id}
+                className={msg.role === 'user' ? 'chat-msg chat-msg--user' : 'chat-msg chat-msg--assistant'}
+              >
+                <div className="chat-msg-meta">
+                  <span>{msg.role === 'user' ? 'Вы' : 'Ассистент'}</span>
+                  {msg.model_id && <span className="chat-msg-model">{msg.model_id}</span>}
+                </div>
+                {msg.attachments_meta.length > 0 && (
+                  <div className="chat-msg-attachments">
+                    {msg.attachments_meta.map((att, idx) => (
+                      <span key={`${msg.id}-att-${idx}`} className="chat-attachment-chip">
+                        <FileText size={12} aria-hidden="true" />
+                        <span>{att.filename}</span>
+                        {att.pii_redacted && <span className="chat-pii-tag">PII скрыты</span>}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {msg.role === 'assistant' ? (
+                  <ChatMarkdown content={msg.content} />
+                ) : (
+                  <p className="chat-user-text">{msg.content}</p>
+                )}
+              </article>
+            ))}
+
+            {sending && (
+              <div className="chat-live-status" role="status" aria-live="polite">
+                <span className="chat-live-dot" aria-hidden="true" />
+                <span>{statusLabel || 'Формирую ответ…'}</span>
+              </div>
+            )}
+
+            <div ref={endRef} />
+          </div>
+
+          {chatError && (
+            <div className="chat-error" role="alert">
+              <span>{chatError}</span>
+              <button
+                type="button"
+                className="chat-icon-btn"
+                aria-label="Скрыть ошибку"
+                onClick={() => setChatError('')}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
+          <div
+            className={dragActive ? 'chat-composer chat-composer--drag' : 'chat-composer'}
+            onDragOver={event => {
+              event.preventDefault()
+              setDragActive(true)
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={handleDrop}
+          >
+            {attachments.length > 0 && (
+              <div className="chat-pending-attachments">
+                {attachments.map((att, idx) => (
+                  <span key={`${att.filename}-${idx}`} className="chat-attachment-chip">
+                    <FileText size={12} aria-hidden="true" />
+                    <span>{att.filename}</span>
+                    {att.pii_redacted && <span className="chat-pii-tag">PII скрыты</span>}
+                    <button
+                      type="button"
+                      className="chat-chip-remove"
+                      aria-label={`Убрать файл ${att.filename}`}
+                      onClick={() => setAttachments(prev => prev.filter((_, i) => i !== idx))}
+                    >
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <textarea
+              rows={2}
+              value={composer}
+              placeholder="Напишите сообщение… (Enter — отправить, Shift+Enter — новая строка)"
+              aria-label="Сообщение для ассистента"
+              onChange={event => setComposer(event.target.value)}
+              onKeyDown={handleComposerKeyDown}
+            />
+
+            <div className="chat-composer-bar">
+              <div className="chat-composer-left">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".md,.txt,.pdf,.docx"
+                  multiple
+                  hidden
+                  onChange={event => {
+                    if (event.target.files?.length) {
+                      void handleAttachFiles(event.target.files)
+                    }
+                    event.target.value = ''
+                  }}
+                />
+                <button
+                  type="button"
+                  className="chat-bar-btn"
+                  disabled={extractBusy || attachments.length >= MAX_CHAT_ATTACHMENTS}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Paperclip size={14} aria-hidden="true" />
+                  <span>{extractBusy ? 'Читаю файл…' : '+ Файл'}</span>
+                </button>
+                <span className="chat-composer-hint">PII маскируются перед отправкой</span>
+              </div>
+
+              {sending ? (
+                <button
+                  type="button"
+                  className="chat-send-btn chat-send-btn--stop"
+                  onClick={handleStop}
+                >
+                  <Square size={14} aria-hidden="true" />
+                  <span>Остановить</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="chat-send-btn"
+                  disabled={!composer.trim() || extractBusy}
+                  onClick={() => void handleSend()}
+                >
+                  <Send size={14} aria-hidden="true" />
+                  <span>Отправить</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <ByokSettingsModal open={byokOpen} onClose={() => setByokOpen(false)} />
+    </AppShell>
+  )
+}

@@ -19,12 +19,14 @@ import {
   trainerScope,
   updateLayout,
   type Layout,
+  type Panel,
   type PanelId,
   type StageId,
   type ToolId,
 } from '../panels'
 import type { ResearchSubtab } from '../Research'
 import type { SprintsSubtab } from '../Sprints'
+import { resolvePrimaryModuleKeyForStage, resolveTrainerModeForScope } from '../toolRegistry'
 import { toolIds, tools } from '../tools'
 import {
   loadWorkspace,
@@ -42,44 +44,27 @@ const tabTransferType = 'application/x-gupkamentor-tab'
 const MOBILE_VIEWPORT = '(max-width: 767px)'
 const COMPACT_VIEWPORT = '(max-width: 1023px)'
 
-const STAGE_TO_MODULE_KEY: Partial<Record<StageId, string>> = {
-  research: 'research_plan',
-  stories: 'story_map',
-  sprints: 'sprint',
-}
-
 type EnqueueFn = <T>(key: string, save: () => Promise<T>) => Promise<T>
-
-function stageToModuleKey(stage: StageId): string {
-  return STAGE_TO_MODULE_KEY[stage] ?? stage
-}
 
 function clampSplit(value: number) {
   return Math.max(25, Math.min(75, value))
 }
 
-function scopeToTrainerMode(
-  scope: StageId | undefined,
-  researchTab: ResearchSubtab,
-  sprintsTab: SprintsSubtab,
-): TrainerMode {
-  switch (scope) {
-    case 'ikr':
-      return 'ikr'
-    case 'research':
-      return researchTab === 'analysis' ? 'research_analysis' : 'research_plan'
-    case 'smarter':
-      return 'smarter'
-    case 'canvas':
-      return 'canvas'
-    case 'stories':
-      return 'story_map'
-    case 'backlog':
-      return 'backlog'
-    case 'sprints':
-      return sprintsTab === 'reviews' ? 'team_review' : 'sprint'
-    default:
-      return 'general'
+/** Распределяет видимые панели на планшете (768–1023 px): инструмент на 100% высоты, ИИ-тренер в правом drawer. */
+export function resolveTabletPanels(visiblePanels: Panel[]): {
+  mainPanels: Panel[]
+  trainerInDrawer: boolean
+} {
+  const hasNonTrainerPanel = visiblePanels.some(panel => panel.active !== 'trainer')
+  if (!hasNonTrainerPanel) {
+    return { mainPanels: visiblePanels, trainerInDrawer: false }
+  }
+  const mainPanels = visiblePanels.filter(
+    panel => !(panel.active === 'trainer' && panel.tabs.length === 1),
+  )
+  return {
+    mainPanels: mainPanels.length > 0 ? mainPanels : visiblePanels,
+    trainerInDrawer: true,
   }
 }
 
@@ -91,10 +76,11 @@ export function useWorkspaceLayout(params: {
 }) {
   const { initialWorkspace, researchTab, sprintsTab } = params
 
-  const [layout, dispatch] = useReducer(updateLayout, initialWorkspace.layout)
+  const [layout, rawDispatch] = useReducer(updateLayout, initialWorkspace.layout)
   const [isMobile, setIsMobile] = useState(() => matchMedia(MOBILE_VIEWPORT).matches)
   const [isCompactViewport, setIsCompactViewport] = useState(() => matchMedia(COMPACT_VIEWPORT).matches)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [tabletTrainerOpen, setTabletTrainerOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(() => Boolean(initialWorkspace.collapsed))
   const [split, setSplit] = useState(initialWorkspace.split)
   const [menu, setMenu] = useState<PanelId | null>(null)
@@ -111,21 +97,38 @@ export function useWorkspaceLayout(params: {
   const historyClose = useRef<HTMLButtonElement>(null)
   const mobileNavTriggerRef = useRef<HTMLButtonElement>(null)
   const mobileNavCloseRef = useRef<HTMLButtonElement>(null)
+  const tabletTrainerTriggerRef = useRef<HTMLButtonElement>(null)
+  const tabletTrainerCloseRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null)
 
-  const stacked = isCompactViewport && !isMobile
+  const isTablet = isCompactViewport && !isMobile
   const visiblePanels = layout.panels.filter(panel => !layout.maximized || panel.id === layout.maximized)
+  const tabletResolution = isTablet
+    ? resolveTabletPanels(visiblePanels)
+    : { mainPanels: visiblePanels, trainerInDrawer: false }
   const renderedPanels = isMobile && visiblePanels.length === 2
     ? [visiblePanels.find(panel => panel.id === layout.focused) ?? visiblePanels[0]]
-    : visiblePanels
+    : isTablet
+      ? tabletResolution.mainPanels
+      : visiblePanels
   const dialogScope = trainerScope(layout)
   const scope = dialogScope === 'general' ? undefined : dialogScope
-  const trainerMode = scopeToTrainerMode(scope, researchTab, sprintsTab)
+  const trainerMode = resolveTrainerModeForScope(scope, researchTab, sprintsTab)
   const selectedTool = layout.panels.find(panel => panel.id === layout.focused)?.active
   const tabsAtLimit = isTabLimitReached(layout)
   const overviewVisible = renderedPanels.some(panel => panel.active === 'overview')
   const mobileFocusedPanel = isMobile ? layout.focused : null
+
+  const dispatch = useCallback(
+    (action: Parameters<typeof rawDispatch>[0]) => {
+      rawDispatch(action)
+      if (isTablet && action.type === 'open-trainer-beside') {
+        setTabletTrainerOpen(true)
+      }
+    },
+    [isTablet],
+  )
 
   useEffect(() => {
     const raf = window.requestAnimationFrame(() => {
@@ -141,10 +144,17 @@ export function useWorkspaceLayout(params: {
   useEffect(() => {
     const mobile = matchMedia(MOBILE_VIEWPORT)
     const compact = matchMedia(COMPACT_VIEWPORT)
-    const updateMobile = () => setIsMobile(mobile.matches)
+    const syncTabletDrawer = () => {
+      if (!compact.matches || mobile.matches) setTabletTrainerOpen(false)
+    }
+    const updateMobile = () => {
+      setIsMobile(mobile.matches)
+      syncTabletDrawer()
+    }
     const updateCompact = () => {
       setIsCompactViewport(compact.matches)
       if (!compact.matches) setMobileNavOpen(false)
+      syncTabletDrawer()
     }
     mobile.addEventListener('change', updateMobile)
     compact.addEventListener('change', updateCompact)
@@ -180,16 +190,24 @@ export function useWorkspaceLayout(params: {
 
   const openTool = useCallback(
     (tool: ToolId, panel?: PanelId, section?: StageId) => {
+      if (isTablet && tool === 'trainer' && layout.panels.some(item => item.tabs.some(tab => tab !== 'trainer'))) {
+        setTabletTrainerOpen(true)
+        setMenu(null)
+        return
+      }
+      if (isTablet && tool !== 'trainer') {
+        setTabletTrainerOpen(false)
+      }
       const alreadyOpen = layout.panels.some(item =>
         item.tabs.some(
           tab => tab === tool || (section && isTheoryTab(tab) && theorySection(layout, tab) === section),
         ),
       )
       setTabLimitNotice(tabsAtLimit && !alreadyOpen)
-      dispatch({ type: 'open', tool, panel, section })
+      rawDispatch({ type: 'open', tool, panel, section })
       setMenu(null)
     },
-    [layout, tabsAtLimit],
+    [isTablet, layout, tabsAtLimit],
   )
 
   const openTheory = useCallback(
@@ -240,21 +258,26 @@ export function useWorkspaceLayout(params: {
     if (restoreFocus) requestAnimationFrame(() => mobileNavTriggerRef.current?.focus())
   }, [])
 
+  const closeTabletTrainer = useCallback((restoreFocus = false) => {
+    setTabletTrainerOpen(false)
+    if (restoreFocus) requestAnimationFrame(() => tabletTrainerTriggerRef.current?.focus())
+  }, [])
+
   const resizePanels = useCallback(
     (event: PointerEvent<HTMLDivElement>) => {
       if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
       const bounds = panelArea.current?.getBoundingClientRect()
       if (!bounds) return
 
-      const position = stacked ? event.clientY - bounds.top : event.clientX - bounds.left
-      const extent = stacked ? bounds.height : bounds.width
+      const position = event.clientX - bounds.left
+      const extent = bounds.width
       const nextSplit = clampSplit((position / extent) * 100)
       dragSplitRef.current = nextSplit
       if (slotRefs.current[0]) slotRefs.current[0].style.flex = String(nextSplit)
       if (slotRefs.current[1]) slotRefs.current[1].style.flex = String(100 - nextSplit)
       event.currentTarget.setAttribute('aria-valuenow', String(Math.round(nextSplit)))
     },
-    [stacked],
+    [],
   )
 
   const finishResize = useCallback(() => {
@@ -284,7 +307,11 @@ export function useWorkspaceLayout(params: {
   return {
     layout,
     dispatch,
-    stacked,
+    isTablet,
+    trainerInDrawer: tabletResolution.trainerInDrawer,
+    tabletTrainerOpen,
+    setTabletTrainerOpen,
+    closeTabletTrainer,
     isMobile,
     isCompactViewport,
     mobileNavOpen,
@@ -328,6 +355,8 @@ export function useWorkspaceLayout(params: {
     historyClose,
     mobileNavTriggerRef,
     mobileNavCloseRef,
+    tabletTrainerTriggerRef,
+    tabletTrainerCloseRef,
     menuRef,
   }
 }
@@ -417,7 +446,7 @@ export function useWorkspaceSync(params: {
     rawActiveDialog && persistedDialogIds.has(rawActiveDialog) ? rawActiveDialog : null
   const snapshot = { layout, split, collapsed, projectExpanded: true, historyOpen, activeDialogs, activeSprintId, trainerStyle }
   const state: WorkspaceState = {
-    ...workspaceDocument(snapshot, persistedActiveDialog, layout.visited.map(stageToModuleKey)),
+    ...workspaceDocument(snapshot, persistedActiveDialog, layout.visited.map(resolvePrimaryModuleKeyForStage)),
     trainer_draft: params.trainerDraft || null,
     trainer_draft_mode: params.trainerDraft ? params.trainerDraftMode : null,
     material_draft: params.materialDraft ?? null,
@@ -479,14 +508,14 @@ export function useWorkspaceSync(params: {
 
   useEffect(() => {
     const hasUnconfirmed = layout.theorySeen.some(
-      stage => !confirmedTheorySeenRef.current.includes(stageToModuleKey(stage)),
+      stage => !confirmedTheorySeenRef.current.includes(resolvePrimaryModuleKeyForStage(stage)),
     )
     if (!hasUnconfirmed) return
 
     const mergedStages = stageIds.filter(
       stage =>
         layout.theorySeen.includes(stage) ||
-        confirmedTheorySeenRef.current.includes(stageToModuleKey(stage)),
+        confirmedTheorySeenRef.current.includes(resolvePrimaryModuleKeyForStage(stage)),
     )
     void enqueueRef.current('preferences', async () => {
       try {

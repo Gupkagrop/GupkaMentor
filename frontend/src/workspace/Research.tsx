@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from 'react'
-import { researchMethods, type Hypothesis, type ResearchItem, type ResearchPlan, type ResearchTask } from '../api/artifacts'
-import type { MaterialCreate, MaterialOut, MaterialUpdate, ResearchAnalysisData } from '../api/types'
+import { researchMethods, type Hypothesis, type MaterialImportOptions, type ResearchItem, type ResearchPlan, type ResearchTask } from '../api/artifacts'
+import type { MaterialCreate, MaterialImportOut, MaterialOut, MaterialUpdate, ResearchAnalysisData } from '../api/types'
 import { IconButton } from './Icon'
 import { ResearchAnalysisView, ResearchMaterialsView, type MaterialEditorDispatch, type MaterialEditorState } from './ResearchMaterials'
 import { formatArtifactSaveStatus, type SaveStatus } from './useSaveQueue'
@@ -121,6 +121,7 @@ export function Research({
   materialEditor,
   setMaterialEditor,
   onSaveMaterial,
+  onImportMaterial,
   analysis,
   onChangeAnalysis,
   analysisError,
@@ -142,6 +143,7 @@ export function Research({
   materialEditor: MaterialEditorState
   setMaterialEditor: MaterialEditorDispatch
   onSaveMaterial?: (id: string | null, payload: MaterialCreate & MaterialUpdate) => Promise<MaterialOut | undefined>
+  onImportMaterial?: (file: File, options?: MaterialImportOptions) => Promise<MaterialImportOut>
   analysis?: ResearchAnalysisData
   onChangeAnalysis?: (next: ResearchAnalysisData) => void
   analysisError?: string
@@ -221,6 +223,7 @@ export function Research({
           editor={materialEditor}
           setEditor={setMaterialEditor}
           onSave={onSaveMaterial}
+          onImportFile={onImportMaterial}
           focusedMaterialId={focusedMaterialId}
           onAnalyze={onTabChange && onAnalyzeMaterial ? code => {
             onTabChange('analysis')

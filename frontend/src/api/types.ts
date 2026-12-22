@@ -481,6 +481,19 @@ export interface MaterialOut {
   updated_at?: string
 }
 
+export type ImportSourceFormat = 'md' | 'txt' | 'pdf' | 'docx'
+
+export interface MaterialImportOut {
+  material: MaterialOut
+  source_filename: string
+  source_format: ImportSourceFormat
+  extracted_chars: number
+  truncated: boolean
+  pii_detected: boolean
+  pii_redacted: boolean
+  pii_warning?: string | null
+}
+
 // --- Backlog (92:842) ---
 
 export type BacklogItemType = 'story' | 'task' | 'bug' | 'improvement'

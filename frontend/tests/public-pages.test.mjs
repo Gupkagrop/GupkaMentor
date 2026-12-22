@@ -161,7 +161,9 @@ function findExternalHttpUrls(text) {
 test('index.html содержит корректные метаданные, OpenGraph ru_RU, локальные иконки, JSON-LD WebApplication и 0 внешних CDN', () => {
   const html = readFileSync(join(root, 'index.html'), 'utf8')
   assert.match(html, /<html lang="ru">/)
-  assert.match(html, /<meta name="theme-color" content="#1b1c21" \/>/)
+  assert.match(html, /<meta name="color-scheme" content="light dark" \/>/)
+  assert.match(html, /<meta name="theme-color" content="#f5f5f2" \/>/)
+  assert.match(html, /<script src="\/theme-init\.js"><\/script>/)
   assert.match(
     html,
     /<title>GupkaMentor — AI-наставник продуктовой разработки<\/title>/,
@@ -319,16 +321,16 @@ test('public/ статические SEO-файлы, иконки и og-cover.pn
   const manifestRaw = readFileSync(join(publicDir, 'manifest.webmanifest'), 'utf8')
   const manifest = JSON.parse(manifestRaw)
   assert.equal(manifest.lang, 'ru')
-  assert.equal(manifest.theme_color, '#1b1c21')
-  assert.equal(manifest.background_color, '#f3f4f8')
+  assert.equal(manifest.theme_color, '#f5f5f2')
+  assert.equal(manifest.background_color, '#f5f5f2')
   assert.deepEqual(findExternalHttpUrls(manifestRaw), [])
   for (const icon of manifest.icons) {
     assert.ok(existsSync(join(publicDir, icon.src.replace(/^\//, ''))), `Не найдена иконка ${icon.src}`)
   }
 
   const faviconSvg = readFileSync(join(publicDir, 'favicon.svg'), 'utf8')
-  assert.match(faviconSvg, /#1b1c21/i)
-  assert.match(faviconSvg, /#4f46e5/i)
+  assert.match(faviconSvg, /#1d1d1a/i)
+  assert.match(faviconSvg, /#1a6fd1/i)
   assert.deepEqual(findExternalHttpUrls(faviconSvg), [])
 
   const pngExpectations = [

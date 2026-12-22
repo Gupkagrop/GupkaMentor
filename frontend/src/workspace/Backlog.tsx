@@ -1161,6 +1161,12 @@ export function Backlog({
                             <button
                               type="button"
                               className="backlog-title-btn"
+                              aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                              onKeyDown={event => {
+                                if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+                                event.preventDefault()
+                                moveRelative(item.id, event.key === 'ArrowUp' ? -1 : 1)
+                              }}
                               onClick={() => {
                                 selectRow(item.id)
                                 openEditModal(item)
@@ -1216,8 +1222,31 @@ export function Backlog({
                         </div>
                       </td>
                       <td>
-                        <details
-                          className="backlog-action-menu"
+                        <div className="backlog-row-controls">
+                          <div className="backlog-card-reorder" role="group" aria-label={`Порядок задачи «${item.title}»`}>
+                            <button
+                              type="button"
+                              className="backlog-reorder-btn"
+                              aria-label={`Сдвинуть выше «${item.title}»`}
+                              title="Выше"
+                              disabled={visibleIndex === 0}
+                              onClick={() => moveRelative(item.id, -1)}
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              className="backlog-reorder-btn"
+                              aria-label={`Сдвинуть ниже «${item.title}»`}
+                              title="Ниже"
+                              disabled={visibleIndex === filteredItems.length - 1}
+                              onClick={() => moveRelative(item.id, 1)}
+                            >
+                              ↓
+                            </button>
+                          </div>
+                          <details
+                            className="backlog-action-menu"
                           onToggle={event => handleMenuToggle(event.currentTarget, item.id)}
                           onKeyDown={event => handleRowMenuKeyDown(event, item.id)}
                         >
@@ -1322,6 +1351,7 @@ export function Backlog({
                             </div>
                           </div>
                         </details>
+                        </div>
                       </td>
                     </tr>
                   )

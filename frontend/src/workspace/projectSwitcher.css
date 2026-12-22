@@ -12,19 +12,19 @@
 }
 
 /* В свёрнутой панели скрываем только шеврон, но сохраняем иконку папки */
-.workspace--collapsed .project-switcher .workspace-project img:first-child {
+.workspace--collapsed .project-switcher .workspace-project .workspace-icon:first-child {
   display: block;
 }
 
-.project-switcher .workspace-project[aria-expanded="false"] img:first-child {
+.project-switcher .workspace-project[aria-expanded="false"] .workspace-icon:first-child {
   transform: none;
 }
 
-.project-switcher .workspace-project[aria-expanded="false"] img:last-child:not(:first-child) {
+.project-switcher .workspace-project[aria-expanded="false"] .workspace-icon:last-child:not(:first-child) {
   transform: rotate(0deg);
 }
 
-.project-switcher .workspace-project[aria-expanded="true"] img:last-child:not(:first-child) {
+.project-switcher .workspace-project[aria-expanded="true"] .workspace-icon:last-child:not(:first-child) {
   transform: rotate(180deg);
 }
 
@@ -42,11 +42,11 @@
   width: max-content;
   max-width: min(320px, calc(100vw - 24px));
   padding: 6px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--gm-frame-edge);
   border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--workspace-text);
-  box-shadow: 0 10px 28px rgb(15 23 42 / 14%), 0 2px 6px rgb(15 23 42 / 6%);
+  background: var(--gm-raised);
+  color: var(--gm-heading);
+  box-shadow: var(--gm-shadow-popover);
   font-size: 12.5px;
   font-weight: 500;
   line-height: 17px;
@@ -75,12 +75,12 @@
 
 .project-switcher-current {
   padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--gm-edge);
 }
 
 .project-switcher-current-title {
   display: block;
-  color: var(--workspace-text);
+  color: var(--gm-ink);
   font-size: 13px;
   font-weight: 600;
   line-height: 18px;
@@ -97,11 +97,11 @@
   gap: 4px;
   width: min(248px, calc(100vw - 24px));
   padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--workspace-text);
-  box-shadow: 0 10px 28px rgb(15 23 42 / 14%), 0 2px 6px rgb(15 23 42 / 6%);
+  border: 1px solid var(--gm-frame-edge);
+  border-radius: 10px;
+  background: var(--gm-raised);
+  color: var(--gm-heading);
+  box-shadow: var(--gm-shadow-popover);
   transform-origin: top left;
   opacity: 1;
   transform: translateY(0) scale(1);
@@ -147,9 +147,9 @@
   width: 100%;
   min-width: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
-  color: var(--workspace-text);
+  color: var(--gm-heading);
   font-size: 13px;
   line-height: 18px;
   text-align: left;
@@ -170,7 +170,7 @@
 }
 
 .project-switcher-item--current {
-  background: var(--workspace-strip);
+  background: var(--gm-panel);
   font-weight: 600;
 }
 
@@ -190,12 +190,12 @@
 
 .project-switcher-action {
   font-weight: 500;
-  color: var(--workspace-text);
+  color: var(--gm-heading);
 }
 
 .project-switcher-item:hover,
 .project-switcher-action:hover {
-  background: var(--workspace-strip);
+  background: var(--gm-subsurface-hover);
 }
 
 .project-switcher-item:active:enabled,
@@ -214,7 +214,7 @@
 .project-switcher-divider {
   height: 1px;
   margin: 2px 2px;
-  background: var(--border);
+  background: var(--gm-edge);
 }
 
 .project-switcher-actions {
@@ -225,7 +225,7 @@
 .project-switcher-status,
 .project-switcher-empty {
   padding: 10px 8px;
-  color: var(--workspace-muted);
+  color: var(--gm-faint);
   font-size: 12.5px;
   line-height: 17px;
 }
@@ -235,8 +235,8 @@
   gap: 8px;
   padding: 8px;
   border-radius: 6px;
-  background: #fef2f2;
-  color: var(--danger);
+  background: var(--gm-danger-bg);
+  color: var(--gm-danger-fg);
   font-size: 12.5px;
   line-height: 17px;
 }
@@ -246,15 +246,15 @@
   width: fit-content;
   min-height: 28px;
   padding: 0 10px;
-  border: 1px solid #fecaca;
-  background: var(--surface);
-  color: var(--danger);
+  border: 1px solid var(--gm-danger-border);
+  background: var(--gm-raised);
+  color: var(--gm-danger);
   font-size: 12.5px;
   font-weight: 600;
 }
 
 .project-switcher-retry:hover {
-  background: #fee2e2;
+  background: var(--gm-danger-bg);
 }
 
 @media (max-width: 1023px) {
@@ -275,9 +275,9 @@
   .project-switcher-item,
   .project-switcher-action,
   .project-switcher-retry,
-  .project-switcher .workspace-project img:last-child {
+  .project-switcher .workspace-project .workspace-icon:last-child {
     transition: none;
     transform: none;
   }
 }
-.project-switcher-item-date { display: block; opacity: 0.8; }
+.project-switcher-item-date { display: block; opacity: 0.8; font-family: var(--gm-font-mono); font-size: 11px; }

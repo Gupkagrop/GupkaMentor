@@ -9,7 +9,9 @@ import {
   moduleKeyToToolId,
   projectApi,
   projectDescriptionLimit,
+  triggerBlobDownload,
   type Project,
+  type ProjectExportFormat,
 } from '../api/projects'
 import { errorMessage } from '../api/client'
 import type {
@@ -73,6 +75,22 @@ export function ProjectOverview({
   const [saveError, setSaveError] = useState('')
   const [historyOpen, setHistoryOpen] = useState(false)
   const [fetchedRecap, setFetchedRecap] = useState<ProjectRecapOut | null>(null)
+  const [downloadingFormat, setDownloadingFormat] = useState<ProjectExportFormat | null>(null)
+  const [exportDownloadError, setExportDownloadError] = useState('')
+
+  async function handleExportDownload(format: ProjectExportFormat) {
+    if (downloadingFormat) return
+    setDownloadingFormat(format)
+    setExportDownloadError('')
+    try {
+      const { blob, filename } = await projectApi.downloadExport(project.id, format)
+      triggerBlobDownload(blob, filename)
+    } catch (error) {
+      setExportDownloadError(errorMessage(error, 'Не удалось скачать экспорт проекта.'))
+    } finally {
+      setDownloadingFormat(null)
+    }
+  }
 
   useEffect(() => {
     if (recap !== undefined) return
@@ -229,7 +247,37 @@ export function ProjectOverview({
         >
           Экспорт проекта <ExternalLinkIcon />
         </a>
+        <div className="overview-export-quick" role="group" aria-label="Быстрое скачивание экспорта">
+          <button
+            type="button"
+            className="overview-secondary overview-export-chip"
+            aria-label="Скачать проект в Markdown (.md)"
+            disabled={Boolean(downloadingFormat)}
+            onClick={() => void handleExportDownload('markdown')}
+          >
+            {downloadingFormat === 'markdown' ? '…' : '.md'}
+          </button>
+          <button
+            type="button"
+            className="overview-secondary overview-export-chip"
+            aria-label="Скачать проект в ZIP-архиве (.zip)"
+            disabled={Boolean(downloadingFormat)}
+            onClick={() => void handleExportDownload('zip')}
+          >
+            {downloadingFormat === 'zip' ? '…' : '.zip'}
+          </button>
+          <button
+            type="button"
+            className="overview-secondary overview-export-chip"
+            aria-label="Скачать снимок проекта в JSON (.json)"
+            disabled={Boolean(downloadingFormat)}
+            onClick={() => void handleExportDownload('json')}
+          >
+            {downloadingFormat === 'json' ? '…' : '.json'}
+          </button>
+        </div>
       </div>
+      {exportDownloadError && <p className="field-error" role="alert">{exportDownloadError}</p>}
       {historyOpen && onRestore && (
         <ArtifactHistory
           projectId={project.id}

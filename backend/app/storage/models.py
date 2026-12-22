@@ -631,3 +631,52 @@ class ProjectMemory(Base):
     updated_at: Mapped[datetime] = mapped_column(
         UTCDateTime(), default=utc_now, onupdate=utc_now, nullable=False
     )
+
+
+class ChatThread(Base):
+    """Личный тред свободного ИИ-чата пользователя (/chat)."""
+
+    __tablename__ = "chat_threads"
+    __table_args__ = (Index("ix_chat_threads_user_activity", "user_id", "last_activity_at", "id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(255), default="Новый чат", nullable=False)
+    linked_project_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    system_prompt: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    last_activity_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), default=utc_now, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
+class ChatMessage(Base):
+    """Сообщение в личном треде свободного ИИ-чата."""
+
+    __tablename__ = "chat_messages"
+    __table_args__ = (
+        Index("ix_chat_messages_thread_created", "thread_id", "created_at", "id"),
+        UniqueConstraint(
+            "thread_id", "client_message_id", name="uq_chat_messages_thread_client_message_id"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    thread_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("chat_threads.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    attachments_meta_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, default=list, nullable=False
+    )
+    model_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    client_message_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)

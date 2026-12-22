@@ -915,6 +915,9 @@ async def test_security_headers_frontend_dist_and_caddyfile_native(
     (dist_dir / "og-cover.png").write_bytes(b"\x89PNG\r\n\x1a\n")
     (dist_dir / "robots.txt").write_text("User-agent: *\nAllow: /\n", "utf-8")
     (dist_dir / "manifest.webmanifest").write_text('{"name":"GupkaMentor"}', "utf-8")
+    (dist_dir / "theme-init.js").write_text(
+        "document.documentElement.setAttribute('data-theme','light');", "utf-8"
+    )
     (dist_dir / "secret_in_dist.txt").write_text("DIST_CANARY", "utf-8")
     secret_outside = tmp_path / "secret_outside.txt"
     secret_outside.write_text("OUTSIDE_CANARY", "utf-8")
@@ -1038,6 +1041,10 @@ async def test_security_headers_frontend_dist_and_caddyfile_native(
         manifest = await client.get("/manifest.webmanifest")
         assert manifest.status_code == 200
         assert "application/manifest+json" in manifest.headers["content-type"]
+        theme_init = await client.get("/theme-init.js")
+        assert theme_init.status_code == 200
+        assert theme_init.headers["content-type"].startswith("text/javascript")
+        assert "script-src 'self'" in theme_init.headers.get("content-security-policy", "")
         og = await client.get("/og-cover.png")
         assert og.status_code == 200
         assert og.headers.get("cross-origin-resource-policy") == "cross-origin"

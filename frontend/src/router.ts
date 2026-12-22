@@ -21,6 +21,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'help' }
   | { name: 'search' }
+  | { name: 'chat'; threadId?: string }
   | { name: 'notifications' }
   | { name: 'invite'; token: string }
   | { name: 'project-new' }
@@ -73,6 +74,12 @@ export function parseRoute(pathname = window.location.pathname, hash = window.lo
   if (path === '/') return { name: 'home' }
   if (path === '/faq') return { name: 'help' }
   if (path === '/search') return { name: 'search' }
+  if (path === '/chat') return { name: 'chat' }
+  const chatThread = /^\/chat\/([^/]+)$/.exec(path)
+  if (chatThread) {
+    const threadId = decodeSegment(chatThread[1])
+    if (threadId) return { name: 'chat', threadId }
+  }
   if (path === '/notifications') return { name: 'notifications' }
   if (path === '/invite') return { name: 'invite', token: hash.slice(1) }
   if (path === '/login') return { name: 'login' }
@@ -108,6 +115,8 @@ export function routePath(route: Exclude<Route, { name: 'unknown' }>): string {
       return '/faq'
     case 'search':
       return '/search'
+    case 'chat':
+      return route.threadId ? `/chat/${encodeURIComponent(route.threadId)}` : '/chat'
     case 'notifications':
       return '/notifications'
     case 'invite':

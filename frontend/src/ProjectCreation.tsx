@@ -6,7 +6,9 @@ import type { Profile } from './api/account'
 import { projectApi, projectDescriptionLimit } from './api/projects'
 import { ApiError, errorMessage } from './api/client'
 import type { AuthTokenResponse, ProjectOut } from './api/types'
-import { AppHeader, BackButton, Field, PrimaryButton, SkipLink } from './ui'
+import { AppShell } from './platform/AppShell'
+import type { Route } from './router'
+import { BackButton, Field, PrimaryButton } from './ui'
 
 const benefits = [
   ['Персональный маршрут', 'План работы над проектом с учётом вашего опыта.', routeIcon],
@@ -16,6 +18,8 @@ const benefits = [
 
 type ProjectCreationProps = {
   profile: Profile
+  activeRoute?: Route
+  onNavigate?: (path: string) => void
   onBack: () => void
   onComplete: (project: ProjectOut) => void
   onProjects?: () => void
@@ -27,6 +31,8 @@ type ProjectCreationProps = {
 
 export function ProjectCreation({
   profile,
+  activeRoute,
+  onNavigate,
   onBack,
   onComplete,
   onProjects,
@@ -67,17 +73,16 @@ export function ProjectCreation({
   }
 
   return (
-    <div className="project-page">
-      <SkipLink />
-      <AppHeader
-        profile={profile}
-        onProjects={onProjects}
-        onLogout={onLogout}
-        onProfileChange={onProfileChange}
-        onAccountDeleted={onAccountDeleted}
-      />
-      <main className="project-main" id="main-content" tabIndex={-1}>
-        <div className="project-layout">
+    <AppShell
+      profile={profile}
+      activeRoute={activeRoute}
+      onNavigate={onNavigate}
+      onProjects={onProjects}
+      onLogout={onLogout}
+      onProfileChange={onProfileChange}
+      onAccountDeleted={onAccountDeleted}
+    >
+      <div className="project-layout">
           <section className="project-card" aria-labelledby="project-title">
             <h1 id="project-title">Создайте проект</h1>
             <p className="project-intro">Укажите название и при желании добавьте краткое описание проекта.</p>
@@ -126,7 +131,6 @@ export function ProjectCreation({
             </ul>
           </aside>
         </div>
-      </main>
-    </div>
+    </AppShell>
   )
 }

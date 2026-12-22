@@ -13,9 +13,13 @@
 }
 
 .workspace-narrow-panels .workspace-mobile-panel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   flex: 1;
   min-width: 90px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 4px 10px;
   overflow: hidden;
   border: 0;

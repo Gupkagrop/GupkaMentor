@@ -154,7 +154,8 @@ test('Доступность таблиц, изображений, форм да
 
   const { AppHeader, BackLink } = await vite.ssrLoadModule('/src/ui.tsx')
   const headerHtml = renderToStaticMarkup(createElement(AppHeader, { surface: 'page' }))
-  assert.match(headerHtml, /<img[^>]*width="23"[^>]*height="20"/)
+  assert.match(headerHtml, /<span class="brand brand--compact">GupkaMentor<\/span>/)
+  assert.match(headerHtml, /class="gm-theme-btn"/)
   const backHtml = renderToStaticMarkup(createElement(BackLink, { href: '/projects', label: 'К проектам' }))
   assert.match(backHtml, /<img[^>]*width="11"[^>]*height="12"/)
 
@@ -320,7 +321,7 @@ test('Регрессия визуального осмотра: полная ш�
 
   const trainerSvg = readFileSync(join(root, 'project-trainer.svg'), 'utf8')
   assert.doesNotMatch(trainerSvg, /M3\.9375 3\.9375/)
-  assert.match(trainerSvg, /fill="#A5B4FC"/)
+  assert.match(trainerSvg, /fill="#1A6FD1"/i)
 })
 
 test('P3 (пункт 4): длинное имя проекта доступно по фокусу/нажатию, а вкладки и кнопки панелей доступны с клавиатуры', async () => {
@@ -368,4 +369,14 @@ test('P3 (пункт 4): длинное имя проекта доступно �
 
   const tabFocusCss = readFileSync(join(srcDir, 'workspace/workspaceTabFocus.css'), 'utf8')
   assert.match(tabFocusCss, /\.workspace-toolbar\s*:is\(button,\s*\[role="tab"\]\):focus-visible\s*\{\s*outline:\s*2px solid var\(--accent\);/)
+})
+
+test('Фаза 4: на 768–1023 px нет вертикального 50/50 split и настроен slide-over drawer ИИ-тренера', () => {
+  const workspaceCss = readFileSync(join(srcDir, 'workspace/workspace.css'), 'utf8')
+  assert.doesNotMatch(workspaceCss, /\.workspace-panels\s*\{\s*flex-direction:\s*column;\s*\}/)
+  assert.doesNotMatch(workspaceCss, /cursor:\s*row-resize/)
+  assert.match(workspaceCss, /\.workspace-trainer-drawer\s*\{[\s\S]*width:\s*min\(440px,\s*92vw\);/)
+  assert.match(workspaceCss, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.workspace-trainer-drawer/)
+  const workspaceSrc = readFileSync(join(srcDir, 'workspace/Workspace.tsx'), 'utf8')
+  assert.match(workspaceSrc, /id="workspace-trainer-drawer"/)
 })

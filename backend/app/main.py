@@ -14,6 +14,7 @@ from app.api.v1 import (
     artifacts,
     auth,
     backlog,
+    chat,
     dialogs,
     drafts,
     email_codes,
@@ -159,6 +160,7 @@ def create_app(
         team_reviews.router,
         dialogs.router,
         drafts.router,
+        chat.router,
     ):
         app_instance.include_router(router)
     for extra_router in extra_routers:

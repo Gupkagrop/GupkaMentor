@@ -510,6 +510,66 @@ export function Sprints({
     })
   }
 
+  async function handleTransferSprintItem(item: BacklogItemOut, targetSprintId: string) {
+    if (isCompleted || !targetSprintId || targetSprintId === currentSprint.id) return
+    if (pendingItemIdsRef.current.has(item.id)) return
+    const targetSprint = sprints.find(sprint => sprint.id === targetSprintId && sprint.status !== 'completed')
+    if (!targetSprint) return
+    if (!onRemoveSprintItem || !onAddSprintItem) {
+      const nextList = sprints.map(sprint => {
+        if (sprint.id === currentSprint.id) {
+          const items = sprint.items.filter(existing => existing.id !== item.id)
+          const summary = computeSprintCapacity({
+            capacity_unit: sprint.capacity_unit,
+            capacity_limit: sprint.capacity_limit,
+            team_availability: sprint.team_availability,
+            items,
+          })
+          return { ...sprint, items, capacity_summary: summary }
+        }
+        if (sprint.id === targetSprintId && !sprint.items.some(existing => existing.id === item.id)) {
+          const items = [...sprint.items, item]
+          const summary = computeSprintCapacity({
+            capacity_unit: sprint.capacity_unit,
+            capacity_limit: sprint.capacity_limit,
+            team_availability: sprint.team_availability,
+            items,
+          })
+          return { ...sprint, items, capacity_summary: summary }
+        }
+        return sprint
+      })
+      onChangeSprints(nextList)
+      return
+    }
+    const sourceSprintId = currentSprint.id
+    await runSprintItemMutation({
+      itemId: item.id,
+      isPending: id => pendingItemIdsRef.current.has(id),
+      markPending: setItemPending,
+      setError: setActionError,
+      mutate: async () => {
+        await onRemoveSprintItem(sourceSprintId, item.id)
+        await onAddSprintItem(targetSprintId, item)
+      },
+      fallbackError: 'Не удалось перенести задачу в другой спринт.',
+    })
+  }
+
+  function handleMovePlanRow(index: number, direction: -1 | 1) {
+    if (isCompleted) return
+    const targetIndex = index + direction
+    if (targetIndex < 0 || targetIndex >= currentSprint.implementation_plan.length) return
+    clearPlanDraftKeys()
+    setPlanError('')
+    updateCurrentSprint(sprint => {
+      const nextPlan = [...sprint.implementation_plan]
+      const [moved] = nextPlan.splice(index, 1)
+      nextPlan.splice(targetIndex, 0, moved)
+      return { ...sprint, implementation_plan: nextPlan }
+    })
+  }
+
   function handleUpdatePlanRow(index: number, patch: Partial<ImplementationPlanItem>) {
     if (isCompleted) return
     if (patch.action !== undefined && !patch.action.trim()) {
@@ -549,6 +609,9 @@ export function Sprints({
 
   const sprintItemIds = new Set(currentSprint.items.map(item => item.id))
   const availableBacklogItems = backlogItems.filter(item => !sprintItemIds.has(item.id))
+  const editableOtherSprints = sprints.filter(
+    sprint => sprint.id !== currentSprint.id && sprint.status !== 'completed',
+  )
   const summary = currentSprint.capacity_summary
   const unitLabel = summary.capacity_unit === 'hours' ? 'ч' : 'SP'
   const hasUnallocatedMemberHours = summary.raw_member_hours === 0 && summary.capacity_limit > 0
@@ -1073,16 +1136,36 @@ export function Sprints({
                         {assigneeName} · {BACKLOG_EXECUTOR_LABELS[item.executor]}
                       </td>
                       <td>
-                        <button
-                          type="button"
-                          className="sprints-remove-btn"
-                          aria-label={`Убрать «${item.title}» из спринта`}
-                          aria-busy={itemPending || undefined}
-                          disabled={isCompleted || itemPending}
-                          onClick={() => void handleRemoveSprintItem(item.id)}
-                        >
-                          {itemPending ? '…' : '✕'}
-                        </button>
+                        <div className="sprints-row-actions">
+                          {editableOtherSprints.length > 0 && !isCompleted && (
+                            <select
+                              className="sprints-transfer-select"
+                              aria-label={`Перенести «${item.title}» в другой спринт`}
+                              value=""
+                              disabled={itemPending}
+                              onChange={event => {
+                                if (event.target.value) {
+                                  void handleTransferSprintItem(item, event.target.value)
+                                }
+                              }}
+                            >
+                              <option value="">В спринт…</option>
+                              {editableOtherSprints.map(target => (
+                                <option key={target.id} value={target.id}>{target.title}</option>
+                              ))}
+                            </select>
+                          )}
+                          <button
+                            type="button"
+                            className="sprints-remove-btn"
+                            aria-label={`Убрать «${item.title}» из спринта`}
+                            aria-busy={itemPending || undefined}
+                            disabled={isCompleted || itemPending}
+                            onClick={() => void handleRemoveSprintItem(item.id)}
+                          >
+                            {itemPending ? '…' : '✕'}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   )
@@ -1239,24 +1322,46 @@ export function Sprints({
                       handleUpdatePlanRow(index, { deadline: value || null })
                     }
                   />
-                  <button
-                    type="button"
-                    className="sprints-remove-btn"
-                    aria-label={`Удалить действие ${index + 1}`}
-                    disabled={isCompleted}
-                    onClick={() => {
-                      clearPlanDraftKeys()
-                      setPlanError('')
-                      updateCurrentSprint(sprint => ({
-                        ...sprint,
-                        implementation_plan: sprint.implementation_plan.filter(
-                          (_, idx) => idx !== index,
-                        ),
-                      }))
-                    }}
-                  >
-                    ✕
-                  </button>
+                  <div className="sprints-plan-actions">
+                    <button
+                      type="button"
+                      className="sprints-remove-btn"
+                      aria-label={`Поднять действие ${index + 1}`}
+                      title="Выше"
+                      disabled={isCompleted || index === 0}
+                      onClick={() => handleMovePlanRow(index, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="sprints-remove-btn"
+                      aria-label={`Опустить действие ${index + 1}`}
+                      title="Ниже"
+                      disabled={isCompleted || index === currentSprint.implementation_plan.length - 1}
+                      onClick={() => handleMovePlanRow(index, 1)}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      className="sprints-remove-btn"
+                      aria-label={`Удалить действие ${index + 1}`}
+                      disabled={isCompleted}
+                      onClick={() => {
+                        clearPlanDraftKeys()
+                        setPlanError('')
+                        updateCurrentSprint(sprint => ({
+                          ...sprint,
+                          implementation_plan: sprint.implementation_plan.filter(
+                            (_, idx) => idx !== index,
+                          ),
+                        }))
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
                 </div>
               )
             })}

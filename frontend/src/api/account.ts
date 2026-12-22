@@ -1,4 +1,5 @@
 import { apiRequest, clearAccessToken, getAccessToken, setAccessToken } from './client'
+import { resetLlmSession } from './llmSession'
 import type { AuthTokenResponse, LoginRequest, RegisterRequest, UserOut } from './types'
 
 export type Profile = UserOut
@@ -66,6 +67,7 @@ export const accountApi = {
       ? apiRequest<void>('/auth/logout', { method: 'POST' })
       : Promise.resolve()
     clearAccessToken()
+    resetLlmSession()
     try {
       await request
     } catch {
@@ -73,9 +75,10 @@ export const accountApi = {
     }
   },
 
-  /** Сбрасывает локальную JWT-сессию. */
+  /** Сбрасывает локальную JWT-сессию и сессионные параметры LLM. */
   clearSession(): void {
     clearAccessToken()
+    resetLlmSession()
   },
 
   /** Проверяет наличие сохранённого JWT-токена. */

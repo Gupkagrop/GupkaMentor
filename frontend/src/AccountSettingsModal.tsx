@@ -6,9 +6,10 @@ import { errorMessage, getAccessToken } from './api/client'
 import type { AuthTokenResponse } from './api/types'
 import { Field } from './ui'
 import { LegalLinks } from './Legal'
+import { ByokSettingsPanel } from './platform/ByokSettingsModal'
 import { captureOpener, focusInsideDialog, restoreOpenerFocus } from './dialogFocus'
 
-type SettingsTabId = 'profile' | 'email' | 'password' | 'danger'
+type SettingsTabId = 'profile' | 'email' | 'password' | 'ai' | 'danger'
 const profileTabs = [{ id: 'profile', label: 'Профиль' }, { id: 'password', label: 'Пароль' }] as const
 
 const SAFE_AVATAR_URL_RE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/
@@ -100,6 +101,7 @@ function AccountSettingsContent({
 }) {
   const tabs = [
     ...profileTabs,
+    { id: 'ai', label: 'Модель ИИ' } as const,
     ...(profile.email_codes_enabled ? [{ id: 'email', label: 'Почта' } as const] : []),
     ...(profile.is_admin ? [] : [{ id: 'danger', label: 'Удаление аккаунта' } as const]),
   ]
@@ -419,6 +421,12 @@ function AccountSettingsContent({
                 </button>
               </div>
             </form>
+          </div>
+        )}
+
+        {activeTab === 'ai' && (
+          <div id="account-panel-ai" role="tabpanel" aria-labelledby="account-tab-ai">
+            <ByokSettingsPanel />
           </div>
         )}
 

@@ -554,7 +554,7 @@ test('StoryMap: визуальная связь выбранной задачи 
   assert.match(html, /<dt>Задача<\/dt><dd>Оценить задачи<\/dd>/)
 
   const storyMapCss = readFileSync(join(root, 'src', 'workspace', 'storyMap.css'), 'utf8')
-  assert.match(storyMapCss, /\.story-map-task--active\s*\{[\s\S]*border-color:\s*var\(--accent\);[\s\S]*background:\s*#eef2ff;/)
+  assert.match(storyMapCss, /\.story-map-task--active\s*\{[\s\S]*border-color:\s*var\(--accent\);[\s\S]*background:\s*var\(--gm-accent-soft\);/)
   assert.doesNotMatch(storyMapCss, /border-left:\s*3px/)
   assert.match(storyMapCss, /@media \(prefers-reduced-motion: reduce\)/)
 

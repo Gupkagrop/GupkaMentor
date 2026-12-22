@@ -52,7 +52,7 @@ const legalSeo: Record<LegalDocument, { title: string; description: string }> = 
 }
 
 const privateDescriptions: Record<
-  'projects' | 'project-new' | 'onboarding' | 'export' | 'workspace' | 'admin' | 'search' | 'notifications' | 'invite',
+  'projects' | 'project-new' | 'onboarding' | 'export' | 'workspace' | 'admin' | 'search' | 'chat' | 'notifications' | 'invite',
   { title: string; description: string }
 > = {
   projects: {
@@ -82,6 +82,10 @@ const privateDescriptions: Record<
   search: {
     title: 'Поиск · GupkaMentor',
     description: 'Поиск по проектам, исследовательским материалам, артефактам и задачам бэклога GupkaMentor.',
+  },
+  chat: {
+    title: 'Свободный чат · GupkaMentor',
+    description: 'Личный ИИ-чат GupkaMentor с поддержкой файлов, BYOK и опционального read-only контекста проекта.',
   },
   notifications: {
     title: 'Уведомления · GupkaMentor',

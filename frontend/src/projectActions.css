@@ -1,5 +1,5 @@
 .projects-card {
-  width: min(100%, 760px);
+  width: min(100%, 840px);
 }
 
 .projects-header-row {
@@ -20,9 +20,9 @@
   justify-content: center;
   width: auto;
   min-width: 0;
-  min-height: 40px;
-  height: 40px;
-  padding: 0 16px;
+  min-height: 41px;
+  height: 41px;
+  padding: 0 18px;
   font-weight: 500;
   text-decoration: none;
 }
@@ -31,35 +31,36 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 40px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
+  min-height: 41px;
+  padding: 0 16px;
+  border: 1px solid var(--gm-key-light-border);
   border-radius: 8px;
-  background: var(--surface);
-  color: #1e293b;
-  font-size: 13.5px;
+  background: var(--gm-key-light-bg);
+  color: var(--gm-key-light-fg);
+  font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
+  box-shadow: var(--gm-key-light-shadow);
   transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 
 .projects-demo-btn:hover:enabled {
-  background: #f8fafc;
-  color: #0f172a;
+  background: var(--gm-key-light-hover);
+  color: var(--gm-ink);
 }
 
 .projects-demo-btn:active:enabled {
-  transform: scale(0.97);
+  transform: translateY(1px);
 }
 
 .projects-demo-btn:disabled {
-  opacity: 0.65;
+  opacity: 0.62;
   cursor: wait;
 }
 
 .projects-demo-hint {
   margin: 10px 0 0;
-  color: var(--muted, #64748b);
+  color: var(--gm-faint);
   font-size: 13px;
 }
 
@@ -69,13 +70,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  margin-top: 18px;
+  margin-top: 20px;
 }
 
 .projects-count {
   margin: 0;
-  color: #475569;
-  font-size: 13px;
+  color: var(--gm-faint);
+  font-family: var(--gm-font-mono);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -83,17 +85,17 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #475569;
+  color: var(--gm-body);
   font-size: 13px;
 }
 
 .projects-sort select {
   min-height: 36px;
   padding: 6px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--gm-edge);
   border-radius: var(--radius);
-  background: var(--surface);
-  color: #1e293b;
+  background: var(--gm-canvas);
+  color: var(--gm-heading);
   font: inherit;
   font-size: 13px;
 }
@@ -103,12 +105,13 @@
 }
 
 .projects-item--demo {
-  border-color: #c7d2fe;
-  background: #f8faff;
+  border-color: var(--gm-accent-border);
+  background: var(--gm-accent-soft);
 }
 
 .projects-item--demo:hover {
-  background: #eef2ff;
+  background: var(--gm-accent-soft);
+  border-color: var(--gm-accent-blue);
 }
 
 .projects-item-title-row {
@@ -124,16 +127,17 @@
   min-height: 20px;
   padding: 1px 8px;
   border-radius: 9999px;
-  font-size: 11.5px;
+  font-family: var(--gm-font-mono);
+  font-size: 11px;
   line-height: 16px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
 
 .projects-kind-badge--demo {
-  border: 1px solid #c7d2fe;
-  background: #eef2ff;
-  color: #3730a3;
+  border: 1px solid var(--gm-accent-border);
+  background: var(--gm-raised);
+  color: var(--gm-accent-blue);
 }
 
 .projects-item-status {
@@ -149,25 +153,29 @@
   min-height: 22px;
   padding: 2px 9px;
   border-radius: 9999px;
-  font-size: 12px;
+  font-family: var(--gm-font-mono);
+  font-size: 11.5px;
   line-height: 16px;
   font-weight: 500;
   white-space: nowrap;
 }
 
 .projects-status-badge--active {
-  background: #f1f5f9;
-  color: #334155;
+  border: 1px solid var(--gm-ok-border);
+  background: var(--gm-ok-bg);
+  color: var(--gm-ok-fg);
 }
 
 .projects-status-badge--onboarding {
-  background: #fef3c7;
-  color: #92400e;
+  border: 1px solid var(--gm-warn-border);
+  background: var(--gm-warn-bg);
+  color: var(--gm-warn-fg);
 }
 
 .projects-item-updated {
-  color: #475569;
-  font-size: 12px;
+  color: var(--gm-faint);
+  font-family: var(--gm-font-mono);
+  font-size: 11.5px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -183,39 +191,39 @@
 .projects-empty {
   display: grid;
   gap: 6px;
-  padding: 24px 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: #f8fafc;
+  padding: 28px 20px;
+  border: 1px dashed var(--gm-frame-edge);
+  border-radius: 12px;
+  background: var(--gm-panel);
   text-align: center;
 }
 
 .projects-empty-title {
-  color: #0f172a;
-  font-size: 14.5px;
-  font-weight: 600;
+  color: var(--gm-heading);
+  font-size: 15px;
+  font-weight: 500;
 }
 
 .projects-empty-copy {
   max-width: 46ch;
   margin-inline: auto;
-  color: var(--muted, #64748b);
-  font-size: 13px;
+  color: var(--gm-faint);
+  font-size: 13.5px;
   line-height: 19px;
 }
 
 .onboarding-idea-optional textarea {
-  border-color: var(--border);
-  background: #f8fafc;
+  border-color: var(--gm-edge);
+  background: var(--gm-panel);
 }
 
 .onboarding-helper-banner {
   margin: 0;
   padding: 10px 14px;
-  border: 1px solid #c7d2fe;
+  border: 1px solid var(--gm-accent-border);
   border-radius: var(--radius);
-  background: #eef2ff;
-  color: #312e81;
+  background: var(--gm-accent-soft);
+  color: var(--gm-heading);
   font-size: 13px;
   line-height: 19px;
 }
@@ -223,10 +231,10 @@
 .onboarding-team-note {
   margin: 0;
   padding: 12px 14px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--gm-edge);
   border-radius: var(--radius);
-  background: #f8fafc;
-  color: #334155;
+  background: var(--gm-panel);
+  color: var(--gm-body);
   font-size: 13px;
   line-height: 19px;
 }
@@ -236,33 +244,33 @@
   gap: 8px;
   margin-top: 20px;
   padding: 14px 16px;
-  border: 1px solid #c7d2fe;
-  border-radius: var(--radius);
-  background: #f8faff;
+  border: 1px solid var(--gm-accent-border);
+  border-radius: 10px;
+  background: var(--gm-accent-soft);
 }
 
 .onboarding-finish-card h2 {
   margin: 0;
-  color: #0f172a;
+  color: var(--gm-heading);
   font-size: 15px;
   line-height: 21px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .onboarding-finish-card p {
   margin: 0;
-  color: #475569;
+  color: var(--gm-body);
   font-size: 13px;
   line-height: 19px;
 }
 
 .onboarding-finish-card .onboarding-finish-nav {
-  color: #334155;
+  color: var(--gm-heading);
   font-weight: 500;
 }
 
 .onboarding-actions .primary-button {
-  padding-inline: 16px;
+  padding-inline: 18px;
 }
 
 @media (max-width: 520px) {

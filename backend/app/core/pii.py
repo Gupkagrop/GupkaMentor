@@ -5,7 +5,7 @@ from urllib.parse import unquote, unquote_plus, urlsplit, urlunsplit
 
 _NON_URL_PII_SOURCE = (
     r"(?P<uuid>(?<![0-9A-Za-z])[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![0-9A-Za-z]))"
-    r"|(?P<email>(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![A-Za-z0-9._%+-]))"
+    r"|(?P<email>(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![A-Za-z0-9_%+-]|\.[A-Za-z0-9]))"
     r"|(?P<snils>(?<![A-Za-z0-9])\d{3}[-\t ]\d{3}[-\t ]\d{3}[-\t ]\d{2}(?![A-Za-z0-9])"
     r"|(?i:(?:\bснилс\b|\bsnils\b)[ \t]*[:№#-]?[ \t]*\d{11}(?![A-Za-z0-9])))"
     r"|(?P<phone>(?:\+|(?<![A-Za-z0-9])[78])(?:[ \t()-]*\d){9,14}(?![A-Za-z0-9])"

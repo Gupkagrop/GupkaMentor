@@ -19,7 +19,7 @@
 .theory-nav-group { display: grid; gap: 4px; margin-top: 16px; }
 .theory-nav-group h3 { margin: 0; color: var(--muted); font-size: 11px; line-height: 14px; font-weight: 500; text-transform: uppercase; }
 .theory-nav-item { display: flex; align-items: center; min-height: 32px; border-radius: 5px; }
-.theory-nav-item[data-active="true"] { background: #eef2ff; }
+.theory-nav-item[data-active="true"] { background: var(--gm-accent-soft); }
 .theory-nav-item > button:first-child {
   flex: 1; min-width: 0; padding: 7px 3px 7px 0; border: 0; background: transparent;
   color: var(--workspace-muted); font: inherit; font-size: 13px; line-height: 18px; text-align: left;

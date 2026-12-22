@@ -187,6 +187,17 @@ export interface ApiRequestOptions {
   signal?: AbortSignal
   timeoutMs?: number
   auth?: boolean
+  extraHeaders?: Record<string, string>
+}
+
+export interface SseEventFrame {
+  event: string
+  data: unknown
+  rawData: string
+}
+
+export interface ApiStreamSseOptions extends ApiRequestOptions {
+  onEvent?: (frame: SseEventFrame) => void
 }
 
 function isErrorResponseShape(value: unknown): value is ErrorResponse {
@@ -197,8 +208,34 @@ function isErrorResponseShape(value: unknown): value is ErrorResponse {
   return typeof rec.code === 'string' && typeof rec.message === 'string'
 }
 
-/** Выполняет HTTP-запрос к /api/v1 с таймаутом, Bearer-токеном и обработкой ErrorResponse. */
-export async function apiRequest<T>(path: string, options?: ApiRequestOptions): Promise<T> {
+function isFormDataBody(body: unknown): body is FormData {
+  return typeof FormData !== 'undefined' && body instanceof FormData
+}
+
+function buildAbortError(signal?: AbortSignal): Error {
+  return signal?.reason instanceof Error
+    ? signal.reason
+    : new DOMException('Запрос отменён', 'AbortError')
+}
+
+interface RequestContext {
+  url: string
+  method: string
+  useAuth: boolean
+  sentToken: string | null
+  headers: Record<string, string>
+  body: BodyInit | undefined
+  controller: AbortController
+  isTimedOut: () => boolean
+  isCallerAborted: () => boolean
+  cleanup: () => void
+}
+
+function prepareRequestContext(
+  path: string,
+  accept: string,
+  options?: ApiRequestOptions,
+): RequestContext {
   const url = `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`
   const method = options?.method ?? 'GET'
   const useAuth = options?.auth !== false
@@ -206,9 +243,7 @@ export async function apiRequest<T>(path: string, options?: ApiRequestOptions): 
   const callerSignal = options?.signal
 
   if (callerSignal?.aborted) {
-    throw callerSignal.reason instanceof Error
-      ? callerSignal.reason
-      : new DOMException('Запрос отменён', 'AbortError')
+    throw buildAbortError(callerSignal)
   }
 
   const controller = new AbortController()
@@ -228,54 +263,63 @@ export async function apiRequest<T>(path: string, options?: ApiRequestOptions): 
     }
   }, timeoutMs)
 
-  const headers: Record<string, string> = { Accept: 'application/json' }
+  // Применяем extraHeaders с защитой служебных заголовков независимо от регистра.
+  const headers: Record<string, string> = {}
+  if (options?.extraHeaders) {
+    for (const [key, value] of Object.entries(options.extraHeaders)) {
+      if (value === undefined) continue
+      const lower = key.toLowerCase()
+      if (lower === 'accept') continue
+      if (lower === 'authorization' && useAuth) continue
+      if (lower === 'content-type' && options.body !== undefined) continue
+      headers[key] = value
+    }
+  }
+  headers.Accept = accept
+
   const sentToken = useAuth ? getAccessToken() : null
   if (sentToken) {
     headers.Authorization = `Bearer ${sentToken}`
   }
 
-  let serializedBody: string | undefined
+  let body: BodyInit | undefined
   if (options?.body !== undefined) {
-    headers['Content-Type'] = 'application/json'
-    serializedBody = JSON.stringify(options.body)
+    if (isFormDataBody(options.body)) {
+      body = options.body
+    } else {
+      headers['Content-Type'] = 'application/json'
+      body = JSON.stringify(options.body)
+    }
   }
 
-  let response: Response
-  let rawText = ''
-  try {
-    response = await fetch(url, {
-      method,
-      headers,
-      body: serializedBody,
-      signal: controller.signal,
-    })
-    rawText = await response.text()
-  } catch (error) {
-    if (timedOut) {
-      throw new ApiError(0, 'LLM_TIMEOUT', 'Превышено время ожидания ответа от сервера.')
-    }
-    if (callerAborted || (error instanceof DOMException && error.name === 'AbortError')) {
-      throw error
-    }
-    throw new ApiError(0, 'NETWORK_ERROR', 'Не удалось подключиться к серверу. Проверьте соединение.')
-  } finally {
-    clearTimeout(timeoutId)
-    callerSignal?.removeEventListener('abort', onCallerAbort)
+  return {
+    url,
+    method,
+    useAuth,
+    sentToken,
+    headers,
+    body,
+    controller,
+    isTimedOut: () => timedOut,
+    isCallerAborted: () => callerAborted,
+    cleanup: () => {
+      clearTimeout(timeoutId)
+      callerSignal?.removeEventListener('abort', onCallerAbort)
+    },
   }
+}
 
-  if (response.ok) {
-    if (response.status === 204) {
-      return undefined as T
-    }
-    try {
-      const payload: unknown = JSON.parse(rawText)
-      if (payload !== null && typeof payload === 'object') return payload as T
-    } catch {
-      // Тело успешного ответа обязано быть JSON-объектом или массивом.
-    }
-    throw new ApiError(response.status, 'INTERNAL_ERROR', 'Некорректный формат ответа от сервера.')
+function handleFetchError(error: unknown, ctx: RequestContext): never {
+  if (ctx.isTimedOut()) {
+    throw new ApiError(0, 'LLM_TIMEOUT', 'Превышено время ожидания ответа от сервера.')
   }
+  if (ctx.isCallerAborted() || (error instanceof DOMException && error.name === 'AbortError')) {
+    throw error
+  }
+  throw new ApiError(0, 'NETWORK_ERROR', 'Не удалось подключиться к серверу. Проверьте соединение.')
+}
 
+function buildHttpApiError(response: Response, rawText: string, ctx: RequestContext): ApiError {
   let code: ErrorCode | (string & {}) = response.status === 401 ? 'AUTH_TOKEN_EXPIRED' : 'INTERNAL_ERROR'
   let message = `Ошибка сервера (${response.status}).`
   let details: JsonObject | null | undefined
@@ -295,12 +339,226 @@ export async function apiRequest<T>(path: string, options?: ApiRequestOptions): 
 
   const retryAfterSeconds = parseRetryAfter(response.headers.get('Retry-After'))
 
-  if (response.status === 401 && useAuth) {
-    if (getAccessToken() === sentToken) {
+  if (response.status === 401 && ctx.useAuth) {
+    if (getAccessToken() === ctx.sentToken) {
       clearAccessToken()
     }
-    unauthorizedHandler?.(sentToken)
+    unauthorizedHandler?.(ctx.sentToken)
   }
 
-  throw new ApiError(response.status, code, message, details, retryAfterSeconds)
+  return new ApiError(response.status, code, message, details, retryAfterSeconds)
+}
+
+/** Извлекает имя файла из заголовка Content-Disposition (UTF-8 filename* или обычный filename). */
+export function parseContentDispositionFilename(header: string | null): string | null {
+  if (!header) return null
+  const utf8Match = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(header)
+  if (utf8Match?.[1]) {
+    try {
+      const decoded = decodeURIComponent(utf8Match[1].trim().replace(/^"(.*)"$/, '$1'))
+      if (decoded) return decoded
+    } catch {
+      // Если percent-encoding повреждён, переходим к обычному параметру filename.
+    }
+  }
+  const plainMatch = /filename\s*=\s*(?:"([^"]*)"|([^;\s]+))/i.exec(header)
+  const raw = (plainMatch?.[1] ?? plainMatch?.[2] ?? '').trim()
+  return raw || null
+}
+
+function parseSingleSseBlock(block: string): SseEventFrame | null {
+  if (!block.trim()) return null
+  let event = 'message'
+  const dataLines: string[] = []
+  for (const line of block.split(/\r?\n/)) {
+    if (!line || line.startsWith(':')) continue
+    const colonIdx = line.indexOf(':')
+    const field = colonIdx === -1 ? line : line.slice(0, colonIdx)
+    let value = colonIdx === -1 ? '' : line.slice(colonIdx + 1)
+    if (value.startsWith(' ')) value = value.slice(1)
+    if (field === 'event') {
+      event = value.trim() || 'message'
+    } else if (field === 'data') {
+      dataLines.push(value)
+    }
+  }
+  if (dataLines.length === 0) return null
+  const rawData = dataLines.join('\n')
+  let data: unknown = rawData
+  try {
+    data = JSON.parse(rawData)
+  } catch {
+    // Оставляем исходную строку, если полезная нагрузка не является JSON.
+  }
+  return { event, data, rawData }
+}
+
+/** Разбирает накопленный буфер SSE-потока на полные фреймы и неполный хвост. */
+export function parseSseChunk(buffer: string): { frames: SseEventFrame[]; remainder: string } {
+  const parts = buffer.split(/\r?\n\r?\n/)
+  const remainder = parts.pop() ?? ''
+  const frames: SseEventFrame[] = []
+  for (const part of parts) {
+    const frame = parseSingleSseBlock(part)
+    if (frame) frames.push(frame)
+  }
+  return { frames, remainder }
+}
+
+function sseFrameToApiError(frame: SseEventFrame): ApiError {
+  if (frame.data && typeof frame.data === 'object') {
+    const rec = frame.data as Record<string, unknown>
+    const statusCode = typeof rec.status_code === 'number' ? rec.status_code : 500
+    const code = typeof rec.code === 'string' && rec.code ? rec.code : 'INTERNAL_ERROR'
+    const message =
+      typeof rec.message === 'string' && rec.message
+        ? rec.message
+        : 'Ошибка при получении потокового ответа.'
+    const details =
+      rec.details && typeof rec.details === 'object' ? (rec.details as JsonObject) : null
+    return new ApiError(statusCode, code, message, details)
+  }
+  const fallbackMessage =
+    typeof frame.data === 'string' && frame.data.trim()
+      ? frame.data.trim()
+      : 'Ошибка при получении потокового ответа.'
+  return new ApiError(500, 'INTERNAL_ERROR', fallbackMessage)
+}
+
+/** Выполняет HTTP-запрос к /api/v1 с таймаутом, Bearer-токеном и обработкой ErrorResponse. */
+export async function apiRequest<T>(path: string, options?: ApiRequestOptions): Promise<T> {
+  const ctx = prepareRequestContext(path, 'application/json', options)
+
+  let response: Response
+  let rawText = ''
+  try {
+    response = await fetch(ctx.url, {
+      method: ctx.method,
+      headers: ctx.headers,
+      body: ctx.body,
+      signal: ctx.controller.signal,
+    })
+    rawText = await response.text()
+  } catch (error) {
+    handleFetchError(error, ctx)
+  } finally {
+    ctx.cleanup()
+  }
+
+  if (response.ok) {
+    if (response.status === 204) {
+      return undefined as T
+    }
+    try {
+      const payload: unknown = JSON.parse(rawText)
+      if (payload !== null && typeof payload === 'object') return payload as T
+    } catch {
+      // Тело успешного ответа обязано быть JSON-объектом или массивом.
+    }
+    throw new ApiError(response.status, 'INTERNAL_ERROR', 'Некорректный формат ответа от сервера.')
+  }
+
+  throw buildHttpApiError(response, rawText, ctx)
+}
+
+/** Загружает бинарный файл с /api/v1 и извлекает имя из Content-Disposition. */
+export async function apiDownload(
+  path: string,
+  options?: ApiRequestOptions,
+): Promise<{ blob: Blob; filename: string | null }> {
+  const ctx = prepareRequestContext(path, '*/*', options)
+
+  let response: Response
+  try {
+    response = await fetch(ctx.url, {
+      method: ctx.method,
+      headers: ctx.headers,
+      body: ctx.body,
+      signal: ctx.controller.signal,
+    })
+    if (!response.ok) {
+      const rawText = await response.text()
+      throw buildHttpApiError(response, rawText, ctx)
+    }
+    const blob = await response.blob()
+    const filename = parseContentDispositionFilename(response.headers.get('Content-Disposition'))
+    return { blob, filename }
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    handleFetchError(error, ctx)
+  } finally {
+    ctx.cleanup()
+  }
+}
+
+/** Читает SSE-поток (status/step/done/error) поверх fetch + ReadableStream и возвращает полезную нагрузку done. */
+export async function apiStreamSse<TDone>(
+  path: string,
+  options?: ApiStreamSseOptions,
+): Promise<TDone> {
+  const ctx = prepareRequestContext(path, 'text/event-stream', options)
+
+  let hasDone = false
+  let donePayload: TDone | undefined
+
+  const processFrame = (frame: SseEventFrame): void => {
+    if (frame.event === 'error') {
+      throw sseFrameToApiError(frame)
+    }
+    if (frame.event === 'done') {
+      hasDone = true
+      donePayload = frame.data as TDone
+    }
+    options?.onEvent?.(frame)
+  }
+
+  try {
+    const response = await fetch(ctx.url, {
+      method: ctx.method,
+      headers: ctx.headers,
+      body: ctx.body,
+      signal: ctx.controller.signal,
+    })
+    if (!response.ok) {
+      const rawText = await response.text()
+      throw buildHttpApiError(response, rawText, ctx)
+    }
+    if (!response.body) {
+      throw new ApiError(0, 'STREAM_INCOMPLETE', 'Сервер не вернул поток данных.')
+    }
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder('utf-8')
+    let buffer = ''
+
+    try {
+      while (true) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const parsed = parseSseChunk(buffer)
+        buffer = parsed.remainder
+        for (const frame of parsed.frames) {
+          processFrame(frame)
+        }
+      }
+      buffer += decoder.decode()
+      if (buffer.trim()) {
+        const tail = parseSingleSseBlock(buffer)
+        if (tail) processFrame(tail)
+      }
+    } finally {
+      reader.releaseLock()
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    handleFetchError(error, ctx)
+  } finally {
+    ctx.cleanup()
+  }
+
+  if (hasDone) {
+    return donePayload as TDone
+  }
+  throw new ApiError(0, 'STREAM_INCOMPLETE', 'Поток ответа завершился без итогового результата.')
 }

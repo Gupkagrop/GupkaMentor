@@ -47,6 +47,7 @@ _ROOT_STATIC_FILES: dict[str, tuple[str, str, dict[str, str]]] = {
     "/robots.txt": ("robots.txt", _HOURLY_CACHE, {}),
     "/sitemap.xml": ("sitemap.xml", _HOURLY_CACHE, {}),
     "/manifest.webmanifest": ("manifest.webmanifest", _HOURLY_CACHE, {}),
+    "/theme-init.js": ("theme-init.js", _DAILY_CACHE, {}),
     "/favicon.svg": ("favicon.svg", _DAILY_CACHE, {}),
     "/favicon.ico": ("favicon.ico", _DAILY_CACHE, {}),
     "/apple-touch-icon.png": ("apple-touch-icon.png", _DAILY_CACHE, {}),
@@ -60,9 +61,10 @@ _ROOT_STATIC_FILES: dict[str, tuple[str, str, dict[str, str]]] = {
     ),
 }
 
+_PRIVATE_APP_PREFIXES: tuple[str, ...] = ("chat", "search", "notifications", "admin", "invite")
 PUBLIC_SPA_RE = re.compile(r"^/(login|register|faq|terms|privacy|consent|cookies)?/?$")
 PRIVATE_SPA_RE = re.compile(
-    r"^/(search|notifications|admin|invite|projects(/[^/]+(/(onboarding|export))?)?)/?$"
+    rf"^/({'|'.join(_PRIVATE_APP_PREFIXES)}|chat/[^/]+|projects(/[^/]+(/(onboarding|export))?)?)/?$"
 )
 
 _NO_INDEX_HEADERS = {"X-Robots-Tag": "noindex, nofollow"}

@@ -1,8 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { errorMessage } from '../api/client'
+import { useLlmSession } from '../api/llmSession'
+import { memoryApi, type ProjectMemoryOut } from '../api/memory'
 import type { TrainerMode } from '../api/types'
+import { ByokSettingsModal } from '../platform/ByokSettingsModal'
 import { canTriggerTrainerRetry } from './hooks/useWorkspaceTrainer'
 import { IconButton } from './Icon'
 import type { StageId } from './panels'
+import { ProjectMemoryModal } from './ProjectMemoryModal'
 import { Trainer } from './Trainer'
 import { useWorkspaceContext } from './WorkspaceContext'
 
@@ -42,7 +47,37 @@ export function TrainerPanel() {
   const historyRef = useRef<HTMLElement>(null)
   const drawerCloseRef = useRef<HTMLButtonElement>(null)
   const [isNarrowPanel, setIsNarrowPanel] = useState(false)
+  const [memoryOpen, setMemoryOpen] = useState(false)
+  const [byokOpen, setByokOpen] = useState(false)
+  const [memoryEntries, setMemoryEntries] = useState<ProjectMemoryOut[]>([])
+  const [memoryLoading, setMemoryLoading] = useState(false)
+  const [memoryError, setMemoryError] = useState('')
+  const llmSession = useLlmSession()
   const isNewDialogActive = trainerDialog ? !trainerDialog.messages.length : !trainerDialogSummary
+
+  const loadMemory = useCallback(
+    async (signal?: AbortSignal) => {
+      setMemoryLoading(true)
+      setMemoryError('')
+      try {
+        const items = await memoryApi.list(state.project.id, signal)
+        if (!signal?.aborted) setMemoryEntries(items)
+      } catch (error) {
+        if (!signal?.aborted) {
+          setMemoryError(errorMessage(error, 'Не удалось загрузить память проекта.'))
+        }
+      } finally {
+        if (!signal?.aborted) setMemoryLoading(false)
+      }
+    },
+    [state.project.id],
+  )
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void loadMemory(controller.signal)
+    return () => controller.abort()
+  }, [loadMemory])
 
   useEffect(() => {
     const region = regionRef.current
@@ -224,6 +259,9 @@ export function TrainerPanel() {
           draftOperations={draftOperations}
           busy={Boolean(pendingDialog)}
           statusNotice={chatStatusNotice}
+          liveSteps={state.liveSteps}
+          memoryCount={memoryEntries.length}
+          hasActiveByok={llmSession.hasActiveByok}
           mode={trainerMode}
           style={state.trainerStyle}
           activeField={state.activeField}
@@ -231,6 +269,13 @@ export function TrainerPanel() {
           reviews={state.teamReviews}
           needsIdeaHelp={state.project.onboarding.needs_idea_help}
           onOpenOverview={() => actions.openTool('overview')}
+          onOpenMemory={() => {
+            setMemoryOpen(true)
+            void loadMemory()
+          }}
+          onOpenByok={() => setByokOpen(true)}
+          onStop={actions.stopGeneration}
+          onImportMaterial={actions.importMaterialFile}
           onClearField={() => actions.setActiveField(trainerMode, null)}
           onStyleChange={actions.setTrainerStyle}
           onSwitchMode={switchMode}
@@ -270,6 +315,16 @@ export function TrainerPanel() {
         </div>}
         {chatError && <p className="workspace-chat-error" role="alert">{chatError}</p>}
       </div>
+      <ProjectMemoryModal
+        open={memoryOpen}
+        projectId={state.project.id}
+        entries={memoryEntries}
+        loading={memoryLoading}
+        loadError={memoryError}
+        onEntriesChange={setMemoryEntries}
+        onClose={() => setMemoryOpen(false)}
+      />
+      <ByokSettingsModal open={byokOpen} onClose={() => setByokOpen(false)} />
     </div>
   )
 }

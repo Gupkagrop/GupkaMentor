@@ -10,6 +10,7 @@ import {
   setUnauthorizedHandler,
 } from './api/client'
 import { projectApi } from './api/projects'
+import { resetLlmSession } from './api/llmSession'
 import type { AuthTokenResponse, ProjectOut } from './api/types'
 import { Login } from './Login'
 import { ErrorPage } from './ErrorPage'
@@ -28,6 +29,7 @@ import {
   useRoute,
 } from './router'
 import { applyDocumentSeo, resolveRouteSeo } from './seo'
+import { AppShell } from './platform/AppShell'
 import { AppHeader, BackLink, SkipLink, SupportPageLayout } from './ui'
 import './projectActions.css'
 
@@ -35,6 +37,7 @@ const Admin = lazy(() => import('./Admin'))
 const LandingPage = lazy(() => import('./landing/LandingPage').then(m => ({ default: m.LandingPage })))
 const ProjectExport = lazy(() => import('./ProjectExport'))
 const Search = lazy(() => import('./Search'))
+const StandaloneChatPage = lazy(() => import('./chat/StandaloneChatPage'))
 const Notifications = lazy(() => import('./Notifications'))
 const Workspace = lazy(() => import('./workspace/Workspace').then(m => ({ default: m.Workspace })))
 
@@ -122,6 +125,7 @@ export function App() {
     (failedToken: string | null) => {
       const currentToken = getAccessToken()
       if (currentToken && failedToken && currentToken !== failedToken) {
+        resetLlmSession()
         authEpochRef.current += 1
         sessionUserRef.current = null
         setSessionUser(null)
@@ -145,6 +149,7 @@ export function App() {
     function onStorage(event: StorageEvent) {
       const action = resolveAuthStorageAction(event)
       if (action === 'ignore') return
+      resetLlmSession()
       const storedToken = readStoredAccessToken()
       authEpochRef.current += 1
       sessionUserRef.current = null
@@ -400,6 +405,8 @@ export function App() {
 
   const headerProps = sessionUser ? {
     profile: sessionUser,
+    activeRoute: route,
+    onNavigate: go,
     onProjects: openProjects,
     onLogout: handleLogout,
     onProfileChange: handleProfileChange,
@@ -420,9 +427,9 @@ export function App() {
         minHeight: '100dvh',
         display: 'grid',
         placeItems: 'center',
-        backgroundColor: '#f5f5f2',
-        color: '#4f4d4b',
-        fontFamily: 'Inter, system-ui, sans-serif',
+        backgroundColor: 'var(--gm-canvas)',
+        color: 'var(--gm-body)',
+        fontFamily: 'var(--gm-font-sans)',
         fontSize: '15px',
       }}
     >
@@ -501,6 +508,13 @@ export function App() {
 
   if (!sessionUser) return null
   if (route.name === 'search') return <Suspense fallback={supportFallback}><Search {...headerProps} /></Suspense>
+  if (route.name === 'chat') {
+    return (
+      <Suspense fallback={supportFallback}>
+        <StandaloneChatPage {...headerProps} threadId={route.threadId} />
+      </Suspense>
+    )
+  }
   if (route.name === 'notifications') return <Suspense fallback={supportFallback}><Notifications {...headerProps} /></Suspense>
   if (result?.notFound) return <ErrorPage code={404} />
   if (result?.status && result.status >= 500) {
@@ -522,29 +536,20 @@ export function App() {
 
   if (route.name === 'projects' || (projectId && !project)) {
     return (
-      <div className="project-page">
-        <SkipLink />
-        <AppHeader
-          profile={sessionUser}
-          onLogout={handleLogout}
-          onProfileChange={handleProfileChange}
-          onAccountDeleted={handleAccountDeleted}
+      <AppShell {...headerProps}>
+        <ProjectsListCard
+          isListRoute={route.name === 'projects'}
+          projects={result?.projects}
+          loading={!result}
+          error={result?.error ?? ''}
+          sortBy={projectSort}
+          onSortChange={setProjectSort}
+          demoBusy={demoBusy}
+          demoError={demoError}
+          onOpenDemo={() => void openDemo()}
+          onNavigate={go}
         />
-        <main className="project-main" id="main-content" tabIndex={-1}>
-          <ProjectsListCard
-            isListRoute={route.name === 'projects'}
-            projects={result?.projects}
-            loading={!result}
-            error={result?.error ?? ''}
-            sortBy={projectSort}
-            onSortChange={setProjectSort}
-            demoBusy={demoBusy}
-            demoError={demoError}
-            onOpenDemo={() => void openDemo()}
-            onNavigate={go}
-          />
-        </main>
-      </div>
+      </AppShell>
     )
   }
 
@@ -552,6 +557,8 @@ export function App() {
     return (
       <ProjectCreation
         profile={sessionUser}
+        activeRoute={route}
+        onNavigate={go}
         onProjects={openProjects}
         onLogout={handleLogout}
         onProfileChange={handleProfileChange}
@@ -593,21 +600,11 @@ export function App() {
     return (
       <Suspense
         fallback={
-          <div className="project-page">
-            <SkipLink />
-            <AppHeader
-              profile={sessionUser}
-              onProjects={openProjects}
-              onLogout={handleLogout}
-              onProfileChange={handleProfileChange}
-              onAccountDeleted={handleAccountDeleted}
-            />
-            <main className="project-main" id="main-content" tabIndex={-1}>
-              <section className="project-card" aria-label="Загрузка рабочего пространства">
-                <p role="status">Загрузка рабочего пространства…</p>
-              </section>
-            </main>
-          </div>
+          <AppShell {...headerProps} showMobileBar={false}>
+            <section className="project-card" aria-label="Загрузка рабочего пространства">
+              <p role="status">Загрузка рабочего пространства…</p>
+            </section>
+          </AppShell>
         }
       >
         <Workspace
@@ -615,6 +612,7 @@ export function App() {
           profile={sessionUser}
           project={project}
           onProjects={openProjects}
+          onOpenChat={() => go('/chat')}
           onLogout={handleLogout}
           onProfileChange={handleProfileChange}
           onAccountDeleted={handleAccountDeleted}

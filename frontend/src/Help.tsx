@@ -82,6 +82,7 @@ export function Help(props: HeaderAccountProps & { operator?: PilotOperator } = 
     <SupportPageLayout
       profile={profile}
       {...headerProps}
+      showPublicFooter
       publicAction={!profile ? <a className="header-action header-action--link" href="/login">Войти</a> : undefined}
     >
       <article id="document-top" className="project-card legal-document support-card faq-card">

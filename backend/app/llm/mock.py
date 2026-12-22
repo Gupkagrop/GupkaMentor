@@ -1782,6 +1782,57 @@ class MockLLMProvider:
             usage=TokenUsage(prompt_tokens=180, completion_tokens=90, total_tokens=270),
         )
 
+    def _handle_standalone_chat(self, request: ChatCompletionRequest) -> ChatCompletionResponse:
+        """Детерминированный Markdown-ответ для режима свободного чата (/chat)."""
+        system_text = ""
+        last_user = ""
+        for msg in request.messages:
+            role = msg.get("role")
+            content = msg.get("content")
+            if role == "system" and isinstance(content, str):
+                system_text = content
+            elif role == "user" and isinstance(content, str):
+                last_user = content
+
+        lowered = last_user.lower()
+        if "#timeout" in lowered:
+            raise TimeoutError("Mock LLM timeout triggered")
+        if "#refuse" in lowered:
+            return ChatCompletionResponse(
+                finish_reason="blacklist",
+                model_id=self.model_id,
+                text=None,
+            )
+
+        user_prompt = last_user.split("<<<UNTRUSTED_ATTACHMENT_", 1)[0].strip()
+        short_prompt = user_prompt[:140] or "ваш запрос"
+        lines = [
+            "### Ответ по свободному запросу",
+            "",
+            f"Разобрал сообщение: **«{short_prompt}»**.",
+            "",
+            "- Режим: свободный чат без привязки к шагам PDLC.",
+        ]
+        if re.search(r"<<<UNTRUSTED_PROJECT_CONTEXT_[0-9a-f]{12} project_id=", system_text):
+            lines.append("- Подключён контекст проекта (**read-only**).")
+        if "<<<UNTRUSTED_ATTACHMENT_" in last_user:
+            lines.append("- Учтены прикреплённые файлы (текст извлечён и очищен от PII).")
+        lines.extend(
+            [
+                "",
+                "```markdown",
+                "# Следующий шаг",
+                "- Уточните цель или приложите фрагмент документа",
+                "```",
+            ]
+        )
+        return ChatCompletionResponse(
+            finish_reason="stop",
+            model_id=self.model_id,
+            text="\n".join(lines),
+            usage=TokenUsage(prompt_tokens=120, completion_tokens=80, total_tokens=200),
+        )
+
     async def complete(
         self,
         request: ChatCompletionRequest,
@@ -1793,6 +1844,14 @@ class MockLLMProvider:
         """Выполняет один логический шаг mock-агента через ChatTransport.complete."""
         if before_physical_send is not None:
             before_physical_send(request, False)
+
+        if request.function_call == "none" and any(
+            msg.get("role") == "system"
+            and isinstance(msg.get("content"), str)
+            and "[GUPKAMENTOR_STANDALONE_CHAT]" in str(msg.get("content"))
+            for msg in request.messages
+        ):
+            return self._handle_standalone_chat(request)
 
         ctx = _parse_wire_context(request)
         text_lower = ctx.user_message.lower()

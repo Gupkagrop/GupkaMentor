@@ -1,0 +1,379 @@
+.platform-modal-dialog {
+  width: min(560px, calc(100vw - 24px));
+  max-height: min(86vh, 720px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--gm-frame-edge);
+  border-radius: 14px;
+  background: var(--gm-panel);
+  color: var(--gm-heading);
+  box-shadow: var(--gm-shadow-card);
+  overflow: hidden;
+}
+
+.platform-modal-dialog::backdrop {
+  background: var(--gm-overlay, rgba(21, 21, 19, 0.56));
+}
+
+.platform-modal-shell {
+  display: flex;
+  flex-direction: column;
+  max-height: min(86vh, 720px);
+}
+
+.platform-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.platform-modal-header h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--gm-heading);
+}
+
+.platform-modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--workspace-muted);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.platform-modal-close:hover {
+  background: var(--workspace-strip);
+  color: var(--workspace-text);
+}
+
+.platform-modal-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.platform-modal-body {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.byok-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.byok-server-card {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.byok-server-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.byok-server-model {
+  font-family: var(--gm-font-mono);
+  font-size: 12px;
+  color: var(--gm-heading);
+  overflow-wrap: anywhere;
+}
+
+.byok-status-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 9px;
+  border-radius: 9999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.byok-status-badge--active {
+  border: 1px solid var(--gm-ok-border);
+  background: var(--gm-ok-bg);
+  color: var(--gm-ok-fg);
+}
+
+.byok-status-badge--server {
+  border: 1px solid var(--border);
+  background: var(--workspace-strip);
+  color: var(--workspace-muted);
+}
+
+.byok-ram-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--gm-accent-border);
+  border-radius: 9px;
+  background: var(--gm-accent-soft);
+  color: var(--gm-body);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.byok-form {
+  display: grid;
+  gap: 12px;
+}
+
+.byok-field {
+  display: grid;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--gm-heading);
+}
+
+.byok-field input,
+.byok-field select,
+.memory-form select,
+.memory-form textarea {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--gm-heading);
+  font-family: inherit;
+  font-size: 13.5px;
+}
+
+.byok-field input:focus-visible,
+.byok-field select:focus-visible,
+.memory-form select:focus-visible,
+.memory-form textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.byok-key-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.byok-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.byok-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--gm-heading);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-fast) ease;
+}
+
+.byok-btn:hover:not(:disabled) {
+  background: var(--workspace-strip);
+}
+
+.byok-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.byok-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.byok-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.byok-btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast, #ffffff);
+}
+
+.byok-btn--primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.byok-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
+
+.byok-notice {
+  margin: 0;
+  padding: 8px 11px;
+  border: 1px solid var(--gm-ok-border);
+  border-radius: 8px;
+  background: var(--gm-ok-bg);
+  color: var(--gm-ok-fg);
+  font-size: 12.5px;
+}
+
+.byok-error {
+  margin: 0;
+  padding: 8px 11px;
+  border: 1px solid var(--gm-danger-border);
+  border-radius: 8px;
+  background: var(--gm-danger-bg);
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+.memory-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.memory-form {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.memory-form textarea {
+  min-height: 76px;
+  resize: vertical;
+  line-height: 19px;
+}
+
+.memory-form-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.memory-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory-item {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+}
+
+.memory-item-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.memory-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  background: var(--gm-accent-soft);
+  color: var(--accent);
+  font-family: var(--gm-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.memory-item-content {
+  margin: 0;
+  color: var(--gm-body);
+  font-size: 13px;
+  line-height: 19px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.memory-delete-btn {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--gm-panel);
+  color: var(--workspace-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.memory-delete-btn:hover:not(:disabled) {
+  border-color: var(--gm-danger-border);
+  background: var(--gm-danger-bg);
+  color: var(--danger);
+}
+
+.memory-delete-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .platform-modal-close,
+  .byok-btn,
+  .memory-delete-btn,
+  .byok-field input,
+  .byok-field select,
+  .memory-form select {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .platform-modal-close,
+  .byok-btn,
+  .memory-delete-btn {
+    transition: none;
+  }
+}

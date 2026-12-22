@@ -1,5 +1,6 @@
 import type { ToolId } from '../workspace/panels'
-import { ApiError, apiRequest } from './client'
+import { resolveToolIdForModuleKey } from '../workspace/toolRegistry'
+import { ApiError, apiDownload, apiRequest } from './client'
 import type {
   OnboardingPayload,
   OverviewModuleOut,
@@ -170,18 +171,6 @@ const COMPLETED_STEP_DETAILS = {
   ctaLabel: 'Открыть ИИ-тренер',
 }
 
-const MODULE_KEY_TO_TOOL_ID: Record<ProjectOverviewModuleKey | 'general', ToolId> = {
-  general: 'trainer',
-  ikr: 'ikr',
-  research_plan: 'research',
-  research_analysis: 'research',
-  smarter: 'smarter',
-  canvas: 'canvas',
-  story_map: 'stories',
-  backlog: 'backlog',
-  sprint: 'sprints',
-}
-
 export interface RecommendedStepCopy {
   title: string
   hint: string
@@ -236,14 +225,11 @@ function buildReviewTargetDetails(target: OverviewModuleOut): OverviewReviewAler
   }
 }
 
-/** Преобразует ключ этапа обзора в ToolId рабочего пространства. */
+/** Преобразует ключ этапа обзора в ToolId рабочего пространства через единый реестр. */
 export function moduleKeyToToolId(
   key: ProjectOverviewModuleKey | 'general' | (string & {}) | null | undefined,
 ): ToolId | null {
-  if (!key) return null
-  return Object.hasOwn(MODULE_KEY_TO_TOOL_ID, key)
-    ? MODULE_KEY_TO_TOOL_ID[key as ProjectOverviewModuleKey | 'general']
-    : null
+  return resolveToolIdForModuleKey(key)
 }
 
 /** Возвращает локализованную серверную причину и прямое действие для устаревшего раздела. */
@@ -293,7 +279,7 @@ export function getRecommendedStepCopy(overview: ProjectOverviewOut): Recommende
       title: overview.recommended_step,
       hint: details.hint,
       ctaLabel: details.ctaLabel,
-      toolId: MODULE_KEY_TO_TOOL_ID[key],
+      toolId: resolveToolIdForModuleKey(key) ?? 'trainer',
       isTrainer: false,
       isReviewWarning: false,
     }
@@ -313,6 +299,27 @@ export function getRecapModuleTitle(moduleKey: string): string {
   return Object.hasOwn(OVERVIEW_MODULE_TITLES, moduleKey)
     ? OVERVIEW_MODULE_TITLES[moduleKey as ProjectOverviewModuleKey]
     : moduleKey
+}
+
+export type ProjectExportFormat = 'markdown' | 'json' | 'zip'
+
+const EXPORT_FORMAT_EXTENSIONS: Record<ProjectExportFormat, string> = {
+  markdown: 'md',
+  json: 'json',
+  zip: 'zip',
+}
+
+/** Инициирует скачивание Blob-файла в браузере без открытия новой вкладки. */
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const objectUrl = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = objectUrl
+  link.download = filename
+  link.style.display = 'none'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
 }
 
 /** HTTP-клиент проектов, онбординга и обзора фаз PDLC. */
@@ -394,5 +401,20 @@ export const projectApi = {
   /** Загружает персональную сводку «Что изменилось для меня» без истории визитов и LLM. */
   getRecap(projectId: string, signal?: AbortSignal): Promise<ProjectRecapOut> {
     return apiRequest<ProjectRecapOut>(`/projects/${projectId}/recap`, { signal })
+  },
+
+  /** Скачивает обезличенный серверный снимок проекта (markdown, json или zip). */
+  async downloadExport(
+    projectId: string,
+    format: ProjectExportFormat,
+    signal?: AbortSignal,
+  ): Promise<{ blob: Blob; filename: string }> {
+    const ext = EXPORT_FORMAT_EXTENSIONS[format]
+    const fallbackFilename = `gupkamentor-project-${projectId.slice(0, 8)}.${ext}`
+    const { blob, filename } = await apiDownload(
+      `/projects/${encodeURIComponent(projectId)}/export?format=${format}`,
+      { signal },
+    )
+    return { blob, filename: filename ?? fallbackFilename }
   },
 }

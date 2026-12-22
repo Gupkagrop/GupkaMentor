@@ -14,17 +14,10 @@ import {
   Sun,
   X,
 } from 'lucide-react'
-import '@fontsource/eb-garamond/cyrillic-400.css'
-import '@fontsource/eb-garamond/latin-400.css'
-import '@fontsource/eb-garamond/cyrillic-500.css'
-import '@fontsource/eb-garamond/latin-500.css'
-import '@fontsource/ibm-plex-mono/cyrillic-400.css'
-import '@fontsource/ibm-plex-mono/latin-400.css'
-import '@fontsource/ibm-plex-mono/cyrillic-500.css'
-import '@fontsource/ibm-plex-mono/latin-500.css'
 import mobileObservatory from './assets/hero-mobile.webp'
 import heroObservatory from './assets/hero-observatory.webp'
 import closingLighthouse from './assets/closing-lighthouse.webp'
+import { useTheme } from '../theme'
 import { InteractiveWorkspaceDemo, type StageId } from './InteractiveWorkspaceDemo'
 import { StoryAccordion } from './StoryAccordion'
 import { BentoSection } from './BentoSection'
@@ -52,37 +45,13 @@ export type LandingPageProps = {
   onNavigate?: (path: string) => void
 }
 
-type LandingTheme = 'light' | 'dark'
-
-const THEME_COOKIE_NAME = 'gm_theme'
-
-function readInitialTheme(): LandingTheme {
-  if (typeof document === 'undefined') return 'light'
-  try {
-    const match = document.cookie.match(/(?:^|;\s*)gm_theme=(dark|light)(?:;|$)/)
-    return match?.[1] === 'dark' ? 'dark' : 'light'
-  } catch {
-    return 'light'
-  }
-}
-
-function writeThemeCookie(next: LandingTheme): void {
-  if (typeof document === 'undefined') return
-  try {
-    const secure = typeof window !== 'undefined' && window.location?.protocol === 'https:' ? '; Secure' : ''
-    document.cookie = `${THEME_COOKIE_NAME}=${next}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
-  } catch {
-    // Cookie могут быть ограничены политикой браузера
-  }
-}
-
 export function LandingPage({
   isAuthenticated = false,
   authLoading = false,
   userName,
   onNavigate,
 }: LandingPageProps) {
-  const [theme, setTheme] = useState<LandingTheme>(readInitialTheme)
+  const [theme, toggleTheme] = useTheme()
   const [activeStageId, setActiveStageId] = useState<StageId>('sprint')
   const [isScrolled, setIsScrolled] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -179,14 +148,6 @@ export function LandingPage({
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     scrollToSection(selector)
-  }
-
-  const toggleTheme = () => {
-    setTheme(prev => {
-      const next: LandingTheme = prev === 'light' ? 'dark' : 'light'
-      writeThemeCookie(next)
-      return next
-    })
   }
 
   const handleSelectStoryStage = (stageId: string) => {

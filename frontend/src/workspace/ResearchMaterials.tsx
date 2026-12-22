@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type Dispatch, type DragEvent, type FormEvent, type ReactNode, type SetStateAction } from 'react'
 import {
   HYPOTHESIS_VERDICT_LABELS,
   MATERIAL_KIND_LABELS,
   MATERIAL_STATUS_LABELS,
   MAX_ANALYSIS_ITEMS,
   MAX_ARTIFACT_JSON_BYTES,
+  MAX_IMPORT_FILE_BYTES,
   MAX_MATERIAL_CONTENT,
   type Hypothesis,
+  type MaterialImportOptions,
 } from '../api/artifacts'
 import { errorMessage, pythonJsonByteLength } from '../api/client'
 import { todayLocalIso } from '../api/date'
@@ -14,6 +16,7 @@ import type {
   HypothesisVerdict,
   MaterialCreate,
   MaterialDraftState,
+  MaterialImportOut,
   MaterialUpdate,
   MaterialKind,
   MaterialOut,
@@ -124,6 +127,7 @@ export function ResearchMaterialsView({
   editor,
   setEditor,
   onSave,
+  onImportFile,
   onAnalyze,
   focusedMaterialId,
 }: {
@@ -131,6 +135,7 @@ export function ResearchMaterialsView({
   editor: MaterialEditorState
   setEditor: MaterialEditorDispatch
   onSave: (id: string | null, payload: MaterialCreate & MaterialUpdate) => Promise<MaterialOut | undefined>
+  onImportFile?: (file: File, options?: MaterialImportOptions) => Promise<MaterialImportOut>
   onAnalyze?: (code: string) => void
   focusedMaterialId?: string | null
 }) {
@@ -140,6 +145,14 @@ export function ResearchMaterialsView({
   const [formError, setFormError] = useState('')
   const [errorField, setErrorField] = useState<'title' | 'content' | null>(null)
   const [notice, setNotice] = useState('')
+  const [importOpen, setImportOpen] = useState(false)
+  const [importKind, setImportKind] = useState<MaterialKind>('note')
+  const [importRedactPii, setImportRedactPii] = useState(true)
+  const [importing, setImporting] = useState(false)
+  const [importDragActive, setImportDragActive] = useState(false)
+  const [importError, setImportError] = useState('')
+  const [lastImport, setLastImport] = useState<MaterialImportOut | null>(null)
+  const importInputRef = useRef<HTMLInputElement>(null)
   const [pendingTransition, setPendingTransition] = useState<(() => void) | null>(null)
   const titleInputRef = useRef<HTMLInputElement>(null)
   const contentInputRef = useRef<HTMLTextAreaElement>(null)
@@ -211,6 +224,44 @@ export function ResearchMaterialsView({
     }
   }
 
+  async function processImportFile(file: File | undefined | null) {
+    if (!file || !onImportFile || importing) return
+    setImportError('')
+    setLastImport(null)
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      setImportError('Размер файла превышает допустимый лимит 1,5 МБ.')
+      return
+    }
+    setImporting(true)
+    try {
+      const result = await onImportFile(file, {
+        kind: importKind,
+        status: 'conducted',
+        redactPii: importRedactPii,
+      })
+      setLastImport(result)
+      const hidden = matchesFilter(result.material) ? '' : ' Активный фильтр скрывает новую карточку.'
+      setNotice(`Файл импортирован как ${result.material.code}.${hidden}`)
+    } catch (error) {
+      setImportError(errorMessage(error, 'Не удалось импортировать файл.'))
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  function handleImportInputChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    void processImportFile(file)
+  }
+
+  function handleImportDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault()
+    setImportDragActive(false)
+    const file = event.dataTransfer.files?.[0]
+    void processImportFile(file)
+  }
+
   return (
     <div className="research-materials-flow">
       <div className="research-flow-toolbar">
@@ -248,15 +299,105 @@ export function ResearchMaterialsView({
             setStatusFilter('')
           }}>Сбросить фильтры</button>}
         </div>
-        <button
-          type="button"
-          className="research-flow-primary"
-          disabled={saving}
-          onClick={() => navigate(() => openDraft(emptyMaterialDraft()))}
-        >
-          + Добавить материал
-        </button>
+        <div className="research-toolbar-actions">
+          {onImportFile && (
+            <button
+              type="button"
+              className="research-flow-ghost"
+              disabled={saving || importing}
+              aria-expanded={importOpen}
+              onClick={() => setImportOpen(current => !current)}
+            >
+              {importOpen ? 'Скрыть импорт' : 'Импорт файла'}
+            </button>
+          )}
+          <button
+            type="button"
+            className="research-flow-primary"
+            disabled={saving}
+            onClick={() => navigate(() => openDraft(emptyMaterialDraft()))}
+          >
+            + Добавить материал
+          </button>
+        </div>
       </div>
+      {importOpen && onImportFile && (
+        <section className="research-import-panel" aria-label="Импорт материала из файла">
+          <div className="research-import-controls">
+            <label className="research-flow-field">
+              Тип материала
+              <select
+                value={importKind}
+                disabled={importing}
+                onChange={event => setImportKind(event.target.value as MaterialKind)}
+              >
+                {MATERIAL_KINDS.map(kind => (
+                  <option key={kind} value={kind}>{MATERIAL_KIND_LABELS[kind]}</option>
+                ))}
+              </select>
+            </label>
+            <label className="research-import-checkbox">
+              <input
+                type="checkbox"
+                checked={importRedactPii}
+                disabled={importing}
+                onChange={event => setImportRedactPii(event.target.checked)}
+              />
+              <span>Сразу замаскировать телефон и email в тексте</span>
+            </label>
+          </div>
+          <div
+            className={importDragActive ? 'research-import-dropzone research-import-dropzone--active' : 'research-import-dropzone'}
+            onDragOver={event => {
+              event.preventDefault()
+              setImportDragActive(true)
+            }}
+            onDragLeave={() => setImportDragActive(false)}
+            onDrop={handleImportDrop}
+          >
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".md,.txt,.pdf,.docx"
+              hidden
+              onChange={handleImportInputChange}
+            />
+            <p className="research-import-hint">
+              Перетащите файл <code>.md</code>, <code>.txt</code>, <code>.pdf</code> или <code>.docx</code> (до 1,5 МБ)
+            </p>
+            <button
+              type="button"
+              className="research-flow-ghost"
+              disabled={importing}
+              onClick={() => importInputRef.current?.click()}
+            >
+              {importing ? 'Импорт…' : 'Выбрать файл'}
+            </button>
+          </div>
+          {importError && <p className="field-error" role="alert">{importError}</p>}
+          {lastImport && (
+            <div className="research-import-summary" role="status">
+              <strong>
+                {lastImport.material.code} · {lastImport.source_filename}
+              </strong>
+              <span>Извлечено символов: {lastImport.extracted_chars}</span>
+              {lastImport.pii_redacted && (
+                <span className="research-import-pill">Телефон и email замаскированы</span>
+              )}
+              {lastImport.pii_detected && !lastImport.pii_redacted && (
+                <span className="research-import-pill research-import-pill--warn">
+                  {lastImport.pii_warning || 'Обнаружены возможные контактные данные (ПДн)'}
+                </span>
+              )}
+              {lastImport.truncated && (
+                <span className="research-import-pill research-import-pill--warn">
+                  Текст был сокращён до лимита материала
+                </span>
+              )}
+            </div>
+          )}
+        </section>
+      )}
       {notice && <p role="status">{notice}</p>}
       <details className="research-flow-empty-inline">
         <summary>Как читать коды источников</summary>

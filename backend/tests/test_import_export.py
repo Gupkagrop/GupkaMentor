@@ -404,3 +404,22 @@ async def test_project_export_markdown_json_zip_and_isolation(
         # Чужой пользователь получает 404.
         forbidden = await client.get(f"/api/v1/projects/{p1}/export?format=zip", headers=h2)
         assert forbidden.status_code == 404
+
+
+def test_redact_pii_masks_email_before_sentence_punctuation() -> None:
+    """Email перед точкой и другой пунктуацией конца предложения должен маскироваться."""
+    from app.core.pii import redact_pii
+
+    sample = (
+        "Контакты: телефон +7 (999) 123-45-67, почта respondent@example.com. "
+        "Запасной: user@sub.example.co.uk; (backup@domain.io)!"
+    )
+    masked = redact_pii(sample)
+    assert "respondent@example.com" not in masked
+    assert "user@sub.example.co.uk" not in masked
+    assert "backup@domain.io" not in masked
+    assert "+7 (999) 123-45-67" not in masked
+    assert "[REDACTED_EMAIL]." in masked
+    assert "[REDACTED_EMAIL];" in masked
+    assert "([REDACTED_EMAIL])!" in masked
+    assert "[REDACTED_PHONE]" in masked

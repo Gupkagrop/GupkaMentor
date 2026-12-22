@@ -29,6 +29,7 @@ import type {
   DialogOut,
   DraftOut,
   MaterialCreate,
+  MaterialImportOut,
   MaterialOut,
   MaterialUpdate,
   ProjectMemberOut,
@@ -42,8 +43,8 @@ import type {
   TrainerStyle,
 } from '../api/types'
 import { registerPopstateFlush } from '../router'
-import type { Ikr as IkrValue, ResearchPlan, SmarterDraft } from '../api/artifacts'
-import type { Dialog, DraftOperation } from '../api/trainer'
+import type { Ikr as IkrValue, MaterialImportOptions, ResearchPlan, SmarterDraft } from '../api/artifacts'
+import type { Dialog, DraftOperation, TrainerStreamStep } from '../api/trainer'
 import type { ResearchSubtab } from './Research'
 import type { MaterialEditorDispatch, MaterialEditorState } from './ResearchMaterials'
 import type { SprintsSubtab } from './Sprints'
@@ -62,6 +63,7 @@ export interface WorkspaceProps {
   profile: Profile
   project: Project
   onProjects?: () => void
+  onOpenChat?: () => void
   onLogout?: () => void
   onUnauthorized?: () => void
   onProfileChange?: (next: AuthTokenResponse) => void
@@ -95,9 +97,11 @@ export interface WorkspaceState {
   visiblePanels: Panel[]
   renderedPanels: Panel[]
   isMobile: boolean
+  isTablet: boolean
+  trainerInDrawer: boolean
+  tabletTrainerOpen: boolean
   isCompactViewport: boolean
   mobileNavOpen: boolean
-  stacked: boolean
   collapsed: boolean
   split: number
   menu: PanelId | null
@@ -158,6 +162,7 @@ export interface WorkspaceState {
   sendError?: string
   canRetrySend: boolean
   chatStatusNotice: string
+  liveSteps: TrainerStreamStep[]
 }
 
 export interface WorkspaceActions {
@@ -166,6 +171,7 @@ export interface WorkspaceActions {
   setTrainerStyle: (style: TrainerStyle) => void
   assembleCanvasWithAi: () => Promise<void>
   onProjects?: () => void
+  onOpenChat?: () => void
   onLogout?: () => void
   onProfileChange?: (next: AuthTokenResponse) => void
   onAccountDeleted?: () => void
@@ -175,6 +181,8 @@ export interface WorkspaceActions {
   setCollapsed: (updater: (current: boolean) => boolean) => void
   setMobileNavOpen: (open: boolean) => void
   closeMobileNav: (restoreFocus?: boolean) => void
+  setTabletTrainerOpen: (open: boolean) => void
+  closeTabletTrainer: (restoreFocus?: boolean) => void
   setSplit: (updater: number | ((value: number) => number)) => void
   clampSplit: (value: number) => number
   setMenu: (panel: PanelId | null) => void
@@ -202,6 +210,7 @@ export interface WorkspaceActions {
   confirmArtifactReviewed: (module: ArtifactModule) => Promise<void>
   setMaterialEditor: MaterialEditorDispatch
   saveMaterial: (id: string | null, payload: MaterialCreate & MaterialUpdate) => Promise<MaterialOut | undefined>
+  importMaterialFile: (file: File, options?: MaterialImportOptions) => Promise<MaterialImportOut>
   setBacklogFilters: (next: BacklogFilters) => void
   createBacklogItem: (data: BacklogItemCreate) => Promise<BacklogItemOut>
   updateBacklogItem: (id: string, data: BacklogItemUpdate) => Promise<BacklogItemOut>
@@ -229,6 +238,7 @@ export interface WorkspaceActions {
     override?: SendOverride,
   ) => Promise<void> | void
   retryLastSend: () => Promise<void>
+  stopGeneration: () => void
   applyDraft: (dialogId: string, draft: DraftOut, rationale?: string) => Promise<void>
   dismissDraft: (dialogId: string, draft: DraftOut) => Promise<void>
   rebuildDraft: (draft: DraftOut) => Promise<void>
@@ -244,6 +254,8 @@ export interface WorkspaceMeta {
   historyClose: RefObject<HTMLButtonElement | null>
   mobileNavTriggerRef: RefObject<HTMLButtonElement | null>
   mobileNavCloseRef: RefObject<HTMLButtonElement | null>
+  tabletTrainerTriggerRef: RefObject<HTMLButtonElement | null>
+  tabletTrainerCloseRef: RefObject<HTMLButtonElement | null>
   menuRef: RefObject<HTMLDivElement | null>
 }
 
@@ -312,6 +324,7 @@ export function WorkspaceProvider({
     profile,
     project: initialProject,
     onProjects,
+    onOpenChat,
     onLogout,
     onUnauthorized,
     onProfileChange,
@@ -763,6 +776,9 @@ export function WorkspaceProvider({
         return
       }
       layoutState.dispatch({ type: 'open-trainer-beside', stage: 'canvas' })
+      if (layoutState.isTablet) {
+        layoutState.setTabletTrainerOpen(true)
+      }
       setSelectedField(null)
       try {
         await trainer.send(CANVAS_FULL_ASSEMBLE_PROMPT, undefined, undefined, false, {
@@ -780,7 +796,7 @@ export function WorkspaceProvider({
       assemblingCanvasRef.current = false
       setAssemblingCanvas(false)
     }
-  }, [artifacts.flushArtifact, layoutState.dispatch, trainer.pendingDialog, trainer.send, trainerStyle])
+  }, [artifacts.flushArtifact, layoutState.dispatch, layoutState.isTablet, layoutState.setTabletTrainerOpen, trainer.pendingDialog, trainer.send, trainerStyle])
 
   const value = useMemo<WorkspaceContextValue>(
     () => ({
@@ -793,9 +809,11 @@ export function WorkspaceProvider({
         visiblePanels: layoutState.visiblePanels,
         renderedPanels: layoutState.renderedPanels,
         isMobile: layoutState.isMobile,
+        isTablet: layoutState.isTablet,
+        trainerInDrawer: layoutState.trainerInDrawer,
+        tabletTrainerOpen: layoutState.tabletTrainerOpen,
         isCompactViewport: layoutState.isCompactViewport,
         mobileNavOpen: layoutState.mobileNavOpen,
-        stacked: layoutState.stacked,
         collapsed: layoutState.collapsed,
         split: layoutState.split,
         menu: layoutState.menu,
@@ -856,6 +874,7 @@ export function WorkspaceProvider({
         sendError: trainer.sendError,
         canRetrySend: trainer.canRetrySend,
         chatStatusNotice: trainer.chatStatusNotice,
+        liveSteps: trainer.liveSteps,
       },
       actions: {
         setActiveField,
@@ -863,6 +882,7 @@ export function WorkspaceProvider({
         setTrainerStyle,
         assembleCanvasWithAi,
         onProjects: guardNavigation(onProjects),
+        onOpenChat: guardNavigation(onOpenChat),
         onLogout: guardNavigation(onLogout, true),
         onProfileChange,
         onAccountDeleted,
@@ -872,6 +892,8 @@ export function WorkspaceProvider({
         setCollapsed: layoutState.setCollapsed,
         setMobileNavOpen: layoutState.setMobileNavOpen,
         closeMobileNav: layoutState.closeMobileNav,
+        setTabletTrainerOpen: layoutState.setTabletTrainerOpen,
+        closeTabletTrainer: layoutState.closeTabletTrainer,
         setSplit: layoutState.setSplit,
         clampSplit: layoutState.clampSplit,
         setMenu: layoutState.setMenu,
@@ -906,6 +928,7 @@ export function WorkspaceProvider({
         confirmArtifactReviewed,
         setMaterialEditor,
         saveMaterial: artifacts.saveMaterial,
+        importMaterialFile: artifacts.importMaterialFile,
         setBacklogFilters: planning.setBacklogFilters,
         createBacklogItem,
         updateBacklogItem,
@@ -927,6 +950,7 @@ export function WorkspaceProvider({
         setMaterialIds: trainer.setMaterialIds,
         send: trainer.send,
         retryLastSend: trainer.retryLastSend,
+        stopGeneration: trainer.stopGeneration,
         applyDraft: trainer.applyDraft,
         dismissDraft: trainer.dismissDraft,
         rebuildDraft: trainer.rebuildDraft,
@@ -941,6 +965,8 @@ export function WorkspaceProvider({
         historyClose: layoutState.historyClose,
         mobileNavTriggerRef: layoutState.mobileNavTriggerRef,
         mobileNavCloseRef: layoutState.mobileNavCloseRef,
+        tabletTrainerTriggerRef: layoutState.tabletTrainerTriggerRef,
+        tabletTrainerCloseRef: layoutState.tabletTrainerCloseRef,
         menuRef: layoutState.menuRef,
       },
     }),
@@ -972,6 +998,7 @@ export function WorkspaceProvider({
       artifacts.researchTab,
       artifacts.reloadArtifact,
       artifacts.saveMaterial,
+      artifacts.importMaterialFile,
       artifacts.setResearchTab,
       artifacts.smarterEditor,
       artifacts.storyMapEditor,
@@ -983,6 +1010,7 @@ export function WorkspaceProvider({
       onLogout,
       onProfileChange,
       onProjects,
+      onOpenChat,
       onSelectProject,
       openArtifactHistory,
       overview,

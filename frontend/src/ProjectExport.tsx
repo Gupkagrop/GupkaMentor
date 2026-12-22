@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { getArtifact, materialsApi } from './api/artifacts'
 import { BACKLOG_STATUS_LABELS, backlogApi, safeExternalHttpUrl } from './api/backlog'
 import { errorMessage } from './api/client'
-import { projectApi } from './api/projects'
+import { projectApi, triggerBlobDownload, type ProjectExportFormat } from './api/projects'
 import { sprintsApi } from './api/sprints'
 import { teamReviewsApi } from './api/teamReviews'
 import type {
@@ -199,24 +199,68 @@ export function ProjectExportView({
   exportData: ExportData | null
   error?: string
 }) {
+  const [downloading, setDownloading] = useState<ProjectExportFormat | null>(null)
+  const [downloadError, setDownloadError] = useState('')
+
+  async function handleDownload(format: ProjectExportFormat) {
+    if (downloading) return
+    setDownloading(format)
+    setDownloadError('')
+    try {
+      const { blob, filename } = await projectApi.downloadExport(project.id, format)
+      triggerBlobDownload(blob, filename)
+    } catch (err) {
+      setDownloadError(errorMessage(err, 'Не удалось скачать файл экспорта.'))
+    } finally {
+      setDownloading(null)
+    }
+  }
+
   return (
     <SupportPageLayout {...headerProps} mainClassName="project-export">
       <div className="export-layout">
         <nav className="project-action-row export-actions" aria-label="Действия с экспортом">
           <BackLink href={`/projects/${encodeURIComponent(project.id)}`} label="К проекту" />
-          <button
-            type="button"
-            className="primary-button export-print-button"
-            disabled={!exportData}
-            onClick={() => window.print()}
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M4.5 5.5V2.75h7V5.5M4.5 11.5H3a1.25 1.25 0 0 1-1.25-1.25V7A1.25 1.25 0 0 1 3 5.75h10A1.25 1.25 0 0 1 14.25 7v3.25A1.25 1.25 0 0 1 13 11.5h-1.5m-7-2h7v4.25h-7V9.5Z"
-                stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <span>Печать или сохранение в PDF</span>
-          </button>
+          <div className="export-actions-group">
+            <button
+              type="button"
+              className="export-format-button"
+              disabled={Boolean(downloading)}
+              onClick={() => void handleDownload('markdown')}
+            >
+              {downloading === 'markdown' ? 'Загрузка…' : 'Markdown (.md)'}
+            </button>
+            <button
+              type="button"
+              className="export-format-button"
+              disabled={Boolean(downloading)}
+              onClick={() => void handleDownload('zip')}
+            >
+              {downloading === 'zip' ? 'Загрузка…' : 'ZIP-архив (.zip)'}
+            </button>
+            <button
+              type="button"
+              className="export-format-button"
+              disabled={Boolean(downloading)}
+              onClick={() => void handleDownload('json')}
+            >
+              {downloading === 'json' ? 'Загрузка…' : 'JSON-снимок (.json)'}
+            </button>
+            <button
+              type="button"
+              className="primary-button export-print-button"
+              disabled={!exportData}
+              onClick={() => window.print()}
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4.5 5.5V2.75h7V5.5M4.5 11.5H3a1.25 1.25 0 0 1-1.25-1.25V7A1.25 1.25 0 0 1 3 5.75h10A1.25 1.25 0 0 1 14.25 7v3.25A1.25 1.25 0 0 1 13 11.5h-1.5m-7-2h7v4.25h-7V9.5Z"
+                  stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>Печать или сохранение в PDF</span>
+            </button>
+          </div>
         </nav>
+        {downloadError && <p className="support-alert" role="alert">{downloadError}</p>}
         <article className="project-card export-sheet">
           <h1>{project.title ?? ''}</h1>
           {project.description?.trim() && <p className="support-lead">{project.description}</p>}

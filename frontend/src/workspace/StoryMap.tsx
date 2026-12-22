@@ -91,8 +91,11 @@ export function StoryMap({
   const [confirming, setConfirming] = useState(false)
   const [confirmError, setConfirmError] = useState('')
   const [focusTarget, setFocusTarget] = useState<'role' | 'task' | null>(null)
+  const [inspectorSheetOpen, setInspectorSheetOpen] = useState(false)
   const roleInputRef = useRef<HTMLInputElement | null>(null)
   const taskTitleRef = useRef<HTMLInputElement | null>(null)
+  const inspectorCloseRef = useRef<HTMLButtonElement | null>(null)
+  const taskCardRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const reviewBanner = getStoryMapReviewBanner(needsReview, reviewTrigger)
 
   const totalNodes = countStoryMapNodes(value)
@@ -102,6 +105,65 @@ export function StoryMap({
   const activeRole = value.roles.find((role) => role.id === selectedRoleId) ?? value.roles[0] ?? null
   const activeEntry = findTaskInRole(activeRole, selectedTaskId)
   const activeTask = activeEntry?.task ?? null
+  const activeTaskIndex = activeEntry && activeTask
+    ? activeEntry.goal.tasks.findIndex((task) => task.id === activeTask.id)
+    : -1
+
+  function closeInspectorSheet() {
+    const returnTarget = activeTask ? taskCardRefs.current[activeTask.id] : null
+    setInspectorSheetOpen(false)
+    if (returnTarget) {
+      requestAnimationFrame(() => returnTarget.focus())
+    }
+  }
+
+  function selectTask(taskId: string) {
+    setSelectedTaskId(taskId)
+    setInspectorSheetOpen(true)
+    if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches) {
+      requestAnimationFrame(() => inspectorCloseRef.current?.focus())
+    }
+  }
+
+  function handleMoveSelectedTask(direction: -1 | 1) {
+    if (!activeRole || !activeEntry || !activeTask) return
+    const currentIndex = activeEntry.goal.tasks.findIndex((task) => task.id === activeTask.id)
+    const nextIndex = currentIndex + direction
+    if (currentIndex < 0 || nextIndex < 0 || nextIndex >= activeEntry.goal.tasks.length) return
+    updateRole(activeRole.id, (role) => ({
+      ...role,
+      goals: role.goals.map((goal) => {
+        if (goal.id !== activeEntry.goal.id) return goal
+        const tasks = [...goal.tasks]
+        const [moved] = tasks.splice(currentIndex, 1)
+        tasks.splice(nextIndex, 0, moved)
+        return { ...goal, tasks }
+      }),
+    }))
+  }
+
+  function handleTransferSelectedTaskGoal(targetGoalId: string) {
+    if (!activeRole || !activeEntry || !activeTask || targetGoalId === activeEntry.goal.id) return
+    const targetGoal = activeRole.goals.find((goal) => goal.id === targetGoalId)
+    if (!targetGoal || targetGoal.tasks.length >= MAX_USM_TASKS_PER_GOAL) {
+      setLimitError(`В одной цели может быть не более ${MAX_USM_TASKS_PER_GOAL} задач.`)
+      return
+    }
+    const movedTask = activeTask
+    const sourceGoalId = activeEntry.goal.id
+    updateRole(activeRole.id, (role) => ({
+      ...role,
+      goals: role.goals.map((goal) => {
+        if (goal.id === sourceGoalId) {
+          return { ...goal, tasks: goal.tasks.filter((task) => task.id !== movedTask.id) }
+        }
+        if (goal.id === targetGoalId) {
+          return { ...goal, tasks: [...goal.tasks, movedTask] }
+        }
+        return goal
+      }),
+    }))
+  }
 
   useEffect(() => {
     if (focusTarget === 'role' && roleInputRef.current) {
@@ -256,6 +318,7 @@ export function StoryMap({
       )),
     }))) {
       setSelectedTaskId(newTask.id)
+      setInspectorSheetOpen(true)
       setFocusTarget('task')
     }
   }
@@ -281,6 +344,7 @@ export function StoryMap({
         tasks: goal.tasks.filter((task) => task.id !== targetId),
       })),
     }))) {
+      setInspectorSheetOpen(false)
       setSelectedTaskId('')
     }
   }
@@ -420,10 +484,13 @@ export function StoryMap({
                       return (
                         <button
                           key={task.id}
+                          ref={(node) => {
+                            taskCardRefs.current[task.id] = node
+                          }}
                           type="button"
                           className={`story-map-task${isSelected ? ' story-map-task--active' : ''}`}
                           aria-pressed={isSelected}
-                          onClick={() => setSelectedTaskId(task.id)}
+                          onClick={() => selectTask(task.id)}
                         >
                           <span className="story-map-task-top">
                             <span className="story-map-level-tag story-map-level-tag--task">Задача</span>
@@ -462,20 +529,51 @@ export function StoryMap({
               </div>
             </div>
 
-          <aside className="story-map-inspector" aria-label="Выбранная задача">
+          <div
+            className={
+              inspectorSheetOpen && activeTask
+                ? 'story-map-inspector-backdrop story-map-inspector-backdrop--open'
+                : 'story-map-inspector-backdrop'
+            }
+            aria-hidden="true"
+            onClick={closeInspectorSheet}
+          />
+          <aside
+            className="story-map-inspector"
+            aria-label="Выбранная задача"
+            data-sheet-open={inspectorSheetOpen && Boolean(activeTask) ? 'true' : undefined}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && inspectorSheetOpen) {
+                event.preventDefault()
+                event.stopPropagation()
+                closeInspectorSheet()
+              }
+            }}
+          >
             <div className="story-map-inspector-header">
               <h2>Выбранная задача</h2>
-              {activeTask && (
+              <div className="story-map-inspector-header-actions">
+                {activeTask && (
+                  <button
+                    type="button"
+                    className="story-map-delete-task"
+                    onClick={handleDeleteSelectedTask}
+                    aria-label="Удалить выбранную задачу"
+                  >
+                    <Icon name="ikr-delete" />
+                    <span>Удалить</span>
+                  </button>
+                )}
                 <button
+                  ref={inspectorCloseRef}
                   type="button"
-                  className="story-map-delete-task"
-                  onClick={handleDeleteSelectedTask}
-                  aria-label="Удалить выбранную задачу"
+                  className="story-map-close-inspector"
+                  aria-label="Закрыть инспектор задачи"
+                  onClick={closeInspectorSheet}
                 >
-                  <Icon name="ikr-delete" />
-                  <span>Удалить</span>
+                  ✕
                 </button>
-              )}
+              </div>
             </div>
             {activeEntry && activeRole && (
               <div className="story-map-inspector-context">
@@ -501,6 +599,49 @@ export function StoryMap({
 
             {activeTask ? (
               <div className="story-map-inspector-fields">
+                {activeEntry && activeRole && (activeEntry.goal.tasks.length > 1 || activeRole.goals.length > 1) && (
+                  <div className="story-map-transfer-bar">
+                    {activeEntry.goal.tasks.length > 1 && (
+                      <div className="story-map-move-group" role="group" aria-label="Порядок задачи в цели">
+                        <button
+                          type="button"
+                          className="story-map-move-btn"
+                          aria-label="Поднять задачу выше в цели"
+                          disabled={activeTaskIndex <= 0}
+                          onClick={() => handleMoveSelectedTask(-1)}
+                        >
+                          ↑ Выше
+                        </button>
+                        <button
+                          type="button"
+                          className="story-map-move-btn"
+                          aria-label="Опустить задачу ниже в цели"
+                          disabled={activeTaskIndex < 0 || activeTaskIndex >= activeEntry.goal.tasks.length - 1}
+                          onClick={() => handleMoveSelectedTask(1)}
+                        >
+                          ↓ Ниже
+                        </button>
+                      </div>
+                    )}
+                    {activeRole.goals.length > 1 && (
+                      <label className="story-map-field story-map-transfer-field">
+                        <span>Цель задачи</span>
+                        <select
+                          className="story-map-field-input"
+                          aria-label="Перенести задачу в цель"
+                          value={activeEntry.goal.id}
+                          onChange={(event) => handleTransferSelectedTaskGoal(event.target.value)}
+                        >
+                          {activeRole.goals.map((goal, goalIdx) => (
+                            <option key={goal.id} value={goal.id}>
+                              {goal.title.trim() || `Цель ${goalIdx + 1}`}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                )}
                 <label className="story-map-field">
                   <span>Название</span>
                   <input

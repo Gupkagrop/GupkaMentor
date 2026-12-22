@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AppHeader, SkipLink } from '../ui'
 import { ArtifactHistory } from './ArtifactHistory'
 import { TeamMembersModal } from './TeamMembersModal'
+import { TrainerPanel } from './TrainerPanel'
 import { WorkspaceSearch } from './WorkspaceSearch'
 import { WorkspaceProvider, useWorkspaceContext, type WorkspaceProps } from './WorkspaceContext'
 import { WorkspacePanel } from './WorkspacePanel'
@@ -84,6 +85,20 @@ function WorkspaceErrorView({
 export const MIN_SPLIT_PANE_PX = 340
 export const WORKSPACE_SEARCH_HIGHLIGHT_MS = 2600
 
+export type TrainerEventIndicator = 'draft' | 'reply' | null
+
+/** Определяет индикатор события на кнопке «ИИ-тренер», когда панель или drawer скрыты. */
+export function resolveTrainerEventIndicator(params: {
+  isTrainerHidden: boolean
+  hasPendingDraft: boolean
+  hasUnreadReply: boolean
+}): TrainerEventIndicator {
+  if (!params.isTrainerHidden) return null
+  if (params.hasPendingDraft) return 'draft'
+  if (params.hasUnreadReply) return 'reply'
+  return null
+}
+
 export function shouldCollapseSplitPanels(panelWidth: number, split: number): boolean {
   if (panelWidth <= 0) return false
   const narrowRatio = Math.min(split, 100 - split)
@@ -98,11 +113,71 @@ function WorkspaceShell() {
   const openedSearchResult = useRef(false)
   const [narrowPanels, setNarrowPanels] = useState(false)
   const [panelWidth, setPanelWidth] = useState(0)
+  const [hasUnreadReply, setHasUnreadReply] = useState(false)
+  const seenTrainerTurnRef = useRef<{ dialogId: string | null; msgId: string | null; initialized: boolean }>({
+    dialogId: null,
+    msgId: null,
+    initialized: false,
+  })
   const narrowActiveButton = useRef<HTMLButtonElement>(null)
   const dividerRef = useRef<HTMLDivElement>(null)
   const pendingNarrowFocus = useRef<'collapse' | 'expand' | null>(null)
   const highlightedElRef = useRef<HTMLElement | null>(null)
   const highlightTimerRef = useRef<number | null>(null)
+
+  const isTrainerVisible =
+    state.isTablet && state.trainerInDrawer
+      ? state.tabletTrainerOpen
+      : state.renderedPanels.some(
+          panel => panel.active === 'trainer' && (!narrowPanels || panel.id === state.layout.focused),
+        )
+  const isTrainerHidden = !isTrainerVisible
+  const hasPendingDraft = Boolean(
+    state.trainerDialog?.messages.some(
+      msg => msg.role === 'trainer' && msg.draft?.status === 'pending' && !state.draftOperations.has(msg.draft.id),
+    ),
+  )
+  const currentDialogId = state.trainerDialog?.id ?? null
+  const lastTrainerMsgId = state.trainerDialog?.messages.filter(msg => msg.role === 'trainer').at(-1)?.id ?? null
+
+  useEffect(() => {
+    const prev = seenTrainerTurnRef.current
+    if (!prev.initialized || prev.dialogId !== currentDialogId) {
+      seenTrainerTurnRef.current = { dialogId: currentDialogId, msgId: lastTrainerMsgId, initialized: true }
+      return
+    }
+    if (lastTrainerMsgId && lastTrainerMsgId !== prev.msgId) {
+      seenTrainerTurnRef.current = { dialogId: currentDialogId, msgId: lastTrainerMsgId, initialized: true }
+      if (isTrainerHidden) {
+        setHasUnreadReply(true)
+      }
+    }
+  }, [currentDialogId, isTrainerHidden, lastTrainerMsgId])
+
+  useEffect(() => {
+    if (!isTrainerHidden && hasUnreadReply) {
+      setHasUnreadReply(false)
+    }
+  }, [hasUnreadReply, isTrainerHidden])
+
+  const trainerIndicator = resolveTrainerEventIndicator({
+    isTrainerHidden,
+    hasPendingDraft,
+    hasUnreadReply,
+  })
+
+  function renderTrainerBadge() {
+    if (trainerIndicator === 'draft') {
+      return <span className="workspace-trainer-event-badge">Черновик готов</span>
+    }
+    if (trainerIndicator === 'reply') {
+      return <span className="workspace-trainer-unread-dot" aria-label="Новый ответ тренера" />
+    }
+    if (state.pendingDialog && isTrainerHidden) {
+      return <span className="workspace-trainer-unread-dot workspace-trainer-unread-dot--busy" aria-label="ИИ-тренер формирует ответ" />
+    }
+    return null
+  }
 
   useEffect(() => {
     const area = meta.panelArea.current
@@ -113,7 +188,7 @@ function WorkspaceShell() {
   }, [meta.panelArea])
 
   useEffect(() => {
-    if (state.isMobile || state.stacked || state.visiblePanels.length < 2) {
+    if (state.isMobile || (state.isTablet && state.trainerInDrawer) || state.visiblePanels.length < 2) {
       setNarrowPanels(false)
       return
     }
@@ -129,7 +204,7 @@ function WorkspaceShell() {
       setNarrowPanels(true)
       actions.setSplit(50)
     }
-  }, [state.isMobile, state.stacked, state.visiblePanels.length, state.renderedPanels, state.layout.focused, state.split, panelWidth, narrowPanels, actions.setSplit, meta.panelArea, meta.slotRefs])
+  }, [state.isMobile, state.isTablet, state.trainerInDrawer, state.visiblePanels.length, state.renderedPanels, state.layout.focused, state.split, panelWidth, narrowPanels, actions.setSplit, meta.panelArea, meta.slotRefs])
 
   useLayoutEffect(() => {
     const target = pendingNarrowFocus.current
@@ -292,6 +367,20 @@ function WorkspaceShell() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [state.mobileNavOpen, closeMobileNav])
 
+  useEffect(() => {
+    if (!state.isTablet || !state.trainerInDrawer || !state.tabletTrainerOpen) return
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (state.historyOpen || document.querySelector('dialog[open]')) return
+      event.preventDefault()
+      actions.closeTabletTrainer(true)
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [actions.closeTabletTrainer, state.historyOpen, state.isTablet, state.tabletTrainerOpen, state.trainerInDrawer])
+
   return (
     <div className={['workspace', desktopCollapsed ? 'workspace--collapsed' : '', state.mobileNavOpen ? 'workspace--mobile-nav-open' : ''].filter(Boolean).join(' ')}>
       <SkipLink />
@@ -322,6 +411,30 @@ function WorkspaceShell() {
               <span className="workspace-mobile-project-title" title={state.project.title}>
                 {state.project.title}
               </span>
+              {state.isTablet && state.trainerInDrawer && (
+                <button
+                  ref={meta.tabletTrainerTriggerRef}
+                  type="button"
+                  className={
+                    state.tabletTrainerOpen
+                      ? 'workspace-tablet-trainer-trigger workspace-tablet-trainer-trigger--active'
+                      : 'workspace-tablet-trainer-trigger'
+                  }
+                  aria-expanded={state.tabletTrainerOpen}
+                  aria-controls="workspace-trainer-drawer"
+                  onClick={() => {
+                    if (state.tabletTrainerOpen) {
+                      actions.closeTabletTrainer(true)
+                    } else {
+                      actions.setTabletTrainerOpen(true)
+                      requestAnimationFrame(() => meta.tabletTrainerCloseRef.current?.focus())
+                    }
+                  }}
+                >
+                  <span>ИИ-тренер</span>
+                  {renderTrainerBadge()}
+                </button>
+              )}
             </div>
           )}
           onProjects={actions.onProjects}
@@ -330,10 +443,32 @@ function WorkspaceShell() {
           onAccountDeleted={actions.onAccountDeleted}
         />
         {state.workspaceError && <p className="workspace-error-banner" role="alert">{state.workspaceError}</p>}
+        {state.isMobile && state.visiblePanels.length === 1 && state.visiblePanels[0].active !== 'trainer' && (
+          <div className="workspace-mobile-panels workspace-narrow-panels" role="group" aria-label="Переключение панелей">
+            <button
+              type="button"
+              className="workspace-mobile-panel-btn workspace-mobile-panel-btn--active"
+              aria-pressed="true"
+              onClick={() => actions.dispatchLayout({ type: 'focus', panel: state.visiblePanels[0].id })}
+            >
+              {state.visiblePanels[0].active ? meta.tabLabel(state.visiblePanels[0].active) : 'Инструмент'}
+            </button>
+            <button
+              type="button"
+              className="workspace-mobile-panel-btn"
+              aria-pressed="false"
+              onClick={() => actions.openTool('trainer')}
+            >
+              <span>ИИ-тренер</span>
+              {renderTrainerBadge()}
+            </button>
+          </div>
+        )}
         {(state.isMobile || narrowPanels) && state.visiblePanels.length === 2 && (
           <div className="workspace-mobile-panels workspace-narrow-panels" role="group" aria-label="Переключение панелей">
             {state.visiblePanels.map((panel, index) => {
               const active = panel.id === state.layout.focused
+              const isTrainerTab = panel.active === 'trainer'
               return (
                 <button
                   key={panel.id}
@@ -344,7 +479,8 @@ function WorkspaceShell() {
                   aria-pressed={active}
                   onClick={() => actions.dispatchLayout({ type: 'focus', panel: panel.id })}
                 >
-                  {panel.active ? meta.tabLabel(panel.active) : index === 0 ? 'Панель 1' : 'Панель 2'}
+                  <span>{panel.active ? meta.tabLabel(panel.active) : index === 0 ? 'Панель 1' : 'Панель 2'}</span>
+                  {isTrainerTab && renderTrainerBadge()}
                 </button>
               )
             })}
@@ -362,57 +498,104 @@ function WorkspaceShell() {
             )}
           </div>
         )}
-        <div className="workspace-panels" ref={meta.panelArea}>
-          {state.renderedPanels.map((panel, index) => {
-            const other = state.layout.panels.find(candidate => candidate.id !== panel.id)
-            return (
+        <div className="workspace-body">
+          <div
+            className="workspace-panels"
+            ref={meta.panelArea}
+            inert={state.isTablet && state.trainerInDrawer && state.tabletTrainerOpen ? true : undefined}
+          >
+            {state.renderedPanels.map((panel, index) => {
+              const other = state.renderedPanels.length === 2
+                ? state.renderedPanels.find(candidate => candidate.id !== panel.id)
+                : state.isTablet && state.trainerInDrawer
+                  ? undefined
+                  : state.layout.panels.find(candidate => candidate.id !== panel.id)
+              return (
+                <div
+                  className="workspace-panel-slot"
+                  hidden={narrowPanels && panel.id !== state.layout.focused}
+                  key={panel.id}
+                  ref={node => {
+                    meta.slotRefs.current[index] = node
+                  }}
+                  style={
+                    state.renderedPanels.length === 2
+                      ? { flex: index === 0 ? state.split : 100 - state.split }
+                      : undefined
+                  }
+                >
+                  {index === 1 && !narrowPanels && (
+                    <div
+                      ref={dividerRef}
+                      className="workspace-divider"
+                      role="separator"
+                      tabIndex={0}
+                      aria-label="Размер панелей"
+                      aria-orientation="vertical"
+                      aria-valuemin={25}
+                      aria-valuemax={75}
+                      aria-valuenow={Math.round(state.split)}
+                      onPointerDown={event => {
+                        if (event.button !== 0) return
+                        event.preventDefault()
+                        meta.panelArea.current?.setAttribute('data-resizing', 'true')
+                        event.currentTarget.setPointerCapture(event.pointerId)
+                      }}
+                      onPointerMove={actions.resizePanels}
+                      onPointerUp={actions.finishResize}
+                      onPointerCancel={actions.finishResize}
+                      onLostPointerCapture={actions.finishResize}
+                      onKeyDown={event => {
+                        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+                        event.preventDefault()
+                        actions.setSplit(value => actions.clampSplit(value + (event.key === 'ArrowLeft' ? -5 : 5)))
+                      }}
+                    />
+                  )}
+                  <WorkspacePanel panel={panel} other={other} />
+                </div>
+              )
+            })}
+          </div>
+          {state.isTablet && state.trainerInDrawer && (
+            <>
               <div
-                className="workspace-panel-slot"
-                hidden={narrowPanels && panel.id !== state.layout.focused}
-                key={panel.id}
-                ref={node => {
-                  meta.slotRefs.current[index] = node
-                }}
-                style={
-                  state.renderedPanels.length === 2
-                    ? { flex: index === 0 ? state.split : 100 - state.split }
-                    : undefined
+                className={
+                  state.tabletTrainerOpen
+                    ? 'workspace-trainer-drawer-backdrop workspace-trainer-drawer-backdrop--open'
+                    : 'workspace-trainer-drawer-backdrop'
                 }
+                aria-hidden="true"
+                onClick={() => actions.closeTabletTrainer(true)}
+              />
+              <aside
+                id="workspace-trainer-drawer"
+                className={
+                  state.tabletTrainerOpen
+                    ? 'workspace-trainer-drawer workspace-trainer-drawer--open'
+                    : 'workspace-trainer-drawer'
+                }
+                role="dialog"
+                aria-modal={state.tabletTrainerOpen || undefined}
+                aria-label="ИИ-тренер"
+                inert={!state.tabletTrainerOpen}
               >
-                {index === 1 && !narrowPanels && (
-                  <div
-                    ref={dividerRef}
-                    className="workspace-divider"
-                    role="separator"
-                    tabIndex={0}
-                    aria-label="Размер панелей"
-                    aria-orientation={state.stacked ? 'horizontal' : 'vertical'}
-                    aria-valuemin={25}
-                    aria-valuemax={75}
-                    aria-valuenow={Math.round(state.split)}
-                    onPointerDown={event => {
-                      if (event.button !== 0) return
-                      event.preventDefault()
-                      meta.panelArea.current?.setAttribute('data-resizing', 'true')
-                      event.currentTarget.setPointerCapture(event.pointerId)
-                    }}
-                    onPointerMove={actions.resizePanels}
-                    onPointerUp={actions.finishResize}
-                    onPointerCancel={actions.finishResize}
-                    onLostPointerCapture={actions.finishResize}
-                    onKeyDown={event => {
-                      const previous = state.stacked ? 'ArrowUp' : 'ArrowLeft'
-                      const next = state.stacked ? 'ArrowDown' : 'ArrowRight'
-                      if (event.key !== previous && event.key !== next) return
-                      event.preventDefault()
-                      actions.setSplit(value => actions.clampSplit(value + (event.key === previous ? -5 : 5)))
-                    }}
-                  />
-                )}
-                <WorkspacePanel panel={panel} other={other} />
-              </div>
-            )
-          })}
+                <div className="workspace-trainer-drawer-header">
+                  <strong>ИИ-тренер</strong>
+                  <button
+                    ref={meta.tabletTrainerCloseRef}
+                    type="button"
+                    className="workspace-trainer-drawer-close"
+                    aria-label="Закрыть ИИ-тренер"
+                    onClick={() => actions.closeTabletTrainer(true)}
+                  >
+                    ✕
+                  </button>
+                </div>
+                <TrainerPanel />
+              </aside>
+            </>
+          )}
         </div>
         {state.tabLimitNotice && state.tabsAtLimit && (
           <p className="workspace-tab-limit" role="status">

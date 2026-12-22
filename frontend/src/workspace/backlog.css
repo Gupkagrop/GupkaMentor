@@ -19,7 +19,7 @@
 
 .backlog-cycle-time {
   margin: 0;
-  color: #475569;
+  color: var(--gm-faint);
   font-size: 12.5px;
   line-height: 17px;
   font-variant-numeric: tabular-nums;
@@ -72,7 +72,7 @@
   padding: 0 10px;
   border: 0;
   border-radius: 6px;
-  background: #eef2ff;
+  background: var(--gm-accent-soft);
   color: var(--accent);
   font-size: 12.5px;
   line-height: 16px;
@@ -136,7 +136,7 @@
   padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: #f8fafc;
+  background: var(--gm-panel);
   color: var(--workspace-text);
   font-size: 12px;
 }
@@ -151,7 +151,7 @@
   padding: 0 8px 0 10px;
   border: 0;
   border-radius: 6px;
-  background: #eef2ff;
+  background: var(--gm-accent-soft);
   color: var(--accent);
   font: inherit;
   font-size: 12.5px;
@@ -168,6 +168,7 @@
   border-radius: 7px;
   background: var(--surface);
   overflow: visible;
+  container-type: inline-size;
 }
 
 .backlog-table-scroll {
@@ -226,7 +227,7 @@
 .backlog-table th {
   height: 36px;
   padding: 0 8px;
-  background: #f8fafc;
+  background: var(--gm-panel);
   color: var(--workspace-muted);
   font-size: 12px;
   font-weight: 500;
@@ -245,11 +246,11 @@
 }
 
 .backlog-row:hover {
-  background: #f8fafc;
+  background: var(--gm-panel);
 }
 
 .backlog-row--selected {
-  background: #eef2ff;
+  background: var(--gm-accent-soft);
 }
 
 .backlog-row--dragged {
@@ -354,38 +355,38 @@
 }
 
 .backlog-pill--priority-low {
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--gm-subsurface-hover);
+  color: var(--gm-faint);
 }
 
 .backlog-pill--priority-medium {
-  background: #eef2ff;
-  color: #4f46e5;
+  background: var(--gm-accent-soft);
+  color: var(--gm-accent-blue);
 }
 
 .backlog-pill--priority-high {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--gm-warn-bg);
+  color: var(--gm-warn-fg);
 }
 
 .backlog-pill--priority-critical {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: var(--gm-danger-bg);
+  color: var(--gm-danger);
 }
 
 .backlog-pill--status-todo {
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--gm-subsurface-hover);
+  color: var(--gm-faint);
 }
 
 .backlog-pill--status-in_progress {
-  background: #e0e7ff;
-  color: #4338ca;
+  background: var(--gm-accent-soft);
+  color: var(--gm-accent-blue-hover);
 }
 
 .backlog-pill--status-done {
-  background: #dcfce7;
-  color: #15803d;
+  background: var(--gm-ok-bg);
+  color: var(--gm-ok-fg);
 }
 
 .backlog-assignee-cell {
@@ -412,12 +413,12 @@
 }
 
 .backlog-executor-badge--agent {
-  background: #eef2ff;
+  background: var(--gm-accent-soft);
   color: var(--accent);
 }
 
 .backlog-executor-badge--human {
-  background: #f1f5f9;
+  background: var(--gm-subsurface-hover);
   color: var(--workspace-muted);
 }
 
@@ -458,8 +459,8 @@
 }
 
 .backlog-action-btn--brief {
-  border-color: #c7d2fe;
-  background: #eef2ff;
+  border-color: var(--gm-accent-border);
+  background: var(--gm-accent-soft);
   color: var(--accent);
 }
 
@@ -468,8 +469,8 @@
 }
 
 .backlog-action-btn--danger:hover:enabled {
-  border-color: #fecaca;
-  background: #fef2f2;
+  border-color: var(--gm-danger-border);
+  background: var(--gm-danger-bg);
   color: var(--danger);
 }
 
@@ -480,7 +481,7 @@
   align-items: center;
   height: 36px;
   padding: 0 13px;
-  background: #f8fafc;
+  background: var(--gm-panel);
   border-bottom: 1px solid var(--border);
   color: var(--workspace-muted);
   font-size: 12px;
@@ -504,7 +505,7 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: #eef2ff;
+  background: var(--gm-accent-soft);
 }
 
 .backlog-empty-circle img {
@@ -535,7 +536,7 @@ dialog.backlog-dialog {
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
-  box-shadow: 0 18px 42px rgb(15 23 42 / 18%);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.24);
   overflow: hidden;
   transform-origin: center;
   opacity: 0;
@@ -565,7 +566,7 @@ dialog.backlog-dialog[open] {
 }
 
 dialog.backlog-dialog::backdrop {
-  background: rgb(15 23 42 / 42%);
+  background: var(--gm-backdrop);
   opacity: 0;
   transition-property: opacity, display, overlay;
   transition-duration: var(--dur-fast);
@@ -692,7 +693,7 @@ dialog.backlog-dialog[open]::backdrop {
   padding: 7px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: #f8fafc;
+  background: var(--gm-panel);
   color: var(--workspace-text);
   font: inherit;
   font-size: 12.5px;
@@ -772,7 +773,7 @@ dialog.backlog-dialog--brief {
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--gm-panel);
 }
 
 .backlog-brief-external-note {
@@ -805,16 +806,16 @@ dialog.backlog-dialog--brief {
 }
 
 .backlog-brief-step[data-step-state='active'] {
-  border-color: #c7d2fe;
-  background: #eef2ff;
+  border-color: var(--gm-accent-border);
+  background: var(--gm-accent-soft);
   color: var(--workspace-text);
   font-weight: 500;
 }
 
 .backlog-brief-step[data-step-state='done'] {
-  border-color: #bbf7d0;
-  background: #f0fdf4;
-  color: #166534;
+  border-color: var(--gm-ok-border);
+  background: var(--gm-ok-bg);
+  color: var(--gm-ok-fg);
 }
 
 .backlog-brief-step-num {
@@ -824,7 +825,7 @@ dialog.backlog-dialog--brief {
   width: 20px;
   height: 20px;
   border-radius: 9999px;
-  background: #f1f5f9;
+  background: var(--gm-subsurface-hover);
   color: var(--workspace-text);
   font-size: 11px;
   font-weight: 600;
@@ -837,7 +838,7 @@ dialog.backlog-dialog--brief {
 }
 
 .backlog-brief-step[data-step-state='done'] .backlog-brief-step-num {
-  background: #15803d;
+  background: var(--gm-ok-fg);
   color: var(--surface);
 }
 
@@ -880,7 +881,7 @@ dialog.backlog-dialog--brief {
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--gm-panel);
 }
 
 .backlog-brief-acceptance-hint {
@@ -893,10 +894,10 @@ dialog.backlog-dialog--brief {
 .backlog-brief-notice {
   margin: 0;
   padding: 8px 10px;
-  border: 1px solid #bbf7d0;
+  border: 1px solid var(--gm-ok-border);
   border-radius: 6px;
-  background: #f0fdf4;
-  color: #166534;
+  background: var(--gm-ok-bg);
+  color: var(--gm-ok-fg);
   font-size: 12.5px;
   line-height: 18px;
 }
@@ -974,13 +975,61 @@ dialog.backlog-dialog--brief {
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: #f8fafc;
+  background: var(--gm-panel);
   color: var(--workspace-text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--gm-font-mono);
   font-size: 12px;
   line-height: 17px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.backlog-row-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.backlog-card-reorder {
+  display: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.backlog-reorder-btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--workspace-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.backlog-reorder-btn:hover:enabled {
+  border-color: var(--gm-accent-border);
+  background: var(--gm-accent-soft);
+  color: var(--accent);
+}
+
+.backlog-reorder-btn:active:enabled {
+  transform: scale(0.96);
+}
+
+.backlog-reorder-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.backlog-reorder-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .backlog-action-menu {
@@ -1019,8 +1068,8 @@ dialog.backlog-dialog--brief {
 }
 
 .backlog-action-menu[open] summary {
-  border-color: #c7d2fe;
-  background: #eef2ff;
+  border-color: var(--gm-accent-border);
+  background: var(--gm-accent-soft);
   color: var(--accent);
 }
 
@@ -1047,7 +1096,7 @@ dialog.backlog-dialog--brief {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
-  box-shadow: 0 10px 28px rgb(15 23 42 / 14%);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
   transform-origin: top right;
   opacity: 1;
   transform: translateY(0) scale(1);
@@ -1074,7 +1123,7 @@ dialog.backlog-dialog--brief {
 }
 
 .backlog-action-menu .backlog-action-btn--brief {
-  background: #eef2ff;
+  background: var(--gm-accent-soft);
   color: var(--accent);
 }
 
@@ -1159,7 +1208,7 @@ dialog.backlog-dialog--brief {
   }
 
   .backlog-table tr.backlog-row--selected {
-    background: #eef2ff;
+    background: var(--gm-accent-soft);
   }
 
   .backlog-table td {
@@ -1189,11 +1238,20 @@ dialog.backlog-dialog--brief {
     border-top: 1px solid var(--border);
   }
 
+  .backlog-row-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .backlog-card-reorder {
+    display: inline-flex;
+  }
+
   .backlog-action-menu .backlog-actions {
-    left: 0;
-    right: auto;
+    left: auto;
+    right: 0;
     max-width: min(220px, calc(100cqi - 24px));
-    transform-origin: top left;
+    transform-origin: top right;
   }
 }
 
@@ -1219,6 +1277,9 @@ dialog.backlog-dialog--brief {
 }
 
 @media (pointer: coarse) {
+  .backlog-drag-handle { display: none; }
+  .backlog-card-reorder { display: inline-flex; }
+  .backlog-reorder-btn { min-width: 44px; min-height: 44px; }
   .backlog-primary-btn,
   .backlog-secondary-btn,
   .backlog-ghost-btn,
@@ -1259,6 +1320,7 @@ dialog.backlog-dialog--brief {
   .backlog-secondary-btn,
   .backlog-ghost-btn,
   .backlog-action-btn,
+  .backlog-reorder-btn,
   .backlog-action-menu .backlog-actions,
   .backlog-action-menu summary,
   .backlog-menu-chevron {

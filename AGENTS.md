@@ -23,12 +23,14 @@
 
 ## 3. Architecture Boundaries & Docs Map
 - **Contract-first flow:** `frontend/src/api/` -> `contracts/openapi.json` -> `backend/app/api/v1/` -> `backend/app/services/` -> `backend/app/storage/`
-- **Single-Process Serving:** `backend/app/core/security_headers.py` (CSP, HSTS, `no-store`, `X-Robots-Tag`) + `backend/app/core/frontend_serving.py` (`frontend/dist`, SPA/SEO)
+- **Platform & Modules:** `frontend/src/platform/` (`AppShell`, `appModules.ts`, `ByokSettingsModal`), `frontend/src/workspace/toolRegistry.ts` (`'integrations'` slot), `frontend/src/chat/` + `backend/app/api/v1/chat.py` (`/chat`)
+- **Single-Process Serving:** `backend/app/core/security_headers.py` (CSP, HSTS, `no-store`, `X-Robots-Tag`) + `backend/app/core/frontend_serving.py` (`frontend/dist`, `_PRIVATE_APP_PREFIXES`, SPA/SEO)
 - **AI Layer:** `backend/app/agent/` (`runner.py`, `tools.py`, `0 PII` read-tools) + `backend/app/llm/` (`gateway.py`, `mock.py`, `openai_compat.py`, `registry.py`) + `backend/data/prompts/`
 - **Local Skills:** `.agents/skills/` (см. `.agents/skills/SOURCES.md`)
 - **Deep Specs (load on demand):**
-  - `TASK.md` — живое состояние проекта и 5-этапная дорожная карта
+  - `TASK.md` — живое состояние проекта и дорожная карта
   - `DESIGN.md` — обязательные правила интерфейса и дизайн-токены
+  - `docs/extending-gupkamentor.md` — инструкция добавления новых разделов и вкладок за 3 шага
   - `contracts/openapi.json`, `contracts/backend-ai.md` — HTTP DTO и контракт ИИ-агента
   - `deploy/README.md`, `deploy/Caddyfile` — нативный VPS-деплой (`systemd` + Caddy/Nginx)
 

@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
+import { MAX_IMPORT_FILE_BYTES, type MaterialImportOptions } from '../api/artifacts'
 import { BACKLOG_TYPE_LABELS } from '../api/backlog'
+import { errorMessage } from '../api/client'
 import { TEAM_REVIEW_KIND_LABELS } from '../api/teamReviews'
 import {
   TRAINER_MODE_LABELS,
@@ -8,12 +10,14 @@ import {
   type Dialog,
   type DraftOperation,
   type Message,
+  type TrainerStreamStep,
 } from '../api/trainer'
 import type {
   BacklogDraftPatch,
   DraftArtifactType,
   DraftOut,
   DraftTargetKind,
+  MaterialImportOut,
   SprintDraftPatch,
   TeamReviewDraftPatch,
   TeamReviewOut,
@@ -263,6 +267,9 @@ type TrainerProps = {
   draftOperations: ReadonlyMap<string, DraftOperation>
   busy: boolean
   statusNotice?: string
+  liveSteps?: TrainerStreamStep[]
+  memoryCount?: number
+  hasActiveByok?: boolean
   mode: TrainerMode
   style?: TrainerStyle
   activeField?: string | null
@@ -270,6 +277,10 @@ type TrainerProps = {
   reviews?: TeamReviewOut[]
   needsIdeaHelp?: boolean
   onOpenOverview?: () => void
+  onOpenMemory?: () => void
+  onOpenByok?: () => void
+  onStop?: () => void
+  onImportMaterial?: (file: File, options?: MaterialImportOptions) => Promise<MaterialImportOut>
   onClearField?: () => void
   onStyleChange?: (next: TrainerStyle) => void
   onSwitchMode?: (targetMode: TrainerMode) => void
@@ -746,6 +757,9 @@ export function Trainer({
   draftOperations,
   busy,
   statusNotice,
+  liveSteps = [],
+  memoryCount = 0,
+  hasActiveByok = false,
   mode,
   style = 'coach',
   activeField,
@@ -753,6 +767,10 @@ export function Trainer({
   reviews = [],
   needsIdeaHelp = false,
   onOpenOverview,
+  onOpenMemory,
+  onOpenByok,
+  onStop,
+  onImportMaterial,
   onClearField,
   onStyleChange,
   onSwitchMode,
@@ -779,6 +797,10 @@ export function Trainer({
   const activeStyle = TRAINER_STYLES.find(item => item.id === style) ?? TRAINER_STYLES[1]
   const styleRefs = useRef<Array<HTMLButtonElement | null>>([])
   const end = useRef<HTMLDivElement>(null)
+  const quickImportRef = useRef<HTMLInputElement>(null)
+  const [quickImporting, setQuickImporting] = useState(false)
+  const [quickImportNotice, setQuickImportNotice] = useState('')
+  const [quickImportError, setQuickImportError] = useState('')
   const suppressNextLineBreakRef = useRef(false)
   const suppressTimerRef = useRef<number | undefined>(undefined)
   const orderedPrompts = needsIdeaHelp
@@ -853,23 +875,80 @@ export function Trainer({
     }
   }, [])
 
+  async function handleQuickImport(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !onImportMaterial || quickImporting) return
+    setQuickImportError('')
+    setQuickImportNotice('')
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      setQuickImportError('Файл превышает лимит 1,5 МБ.')
+      return
+    }
+    setQuickImporting(true)
+    try {
+      const imported = await onImportMaterial(file, {
+        kind: 'note',
+        status: 'conducted',
+        redactPii: true,
+      })
+      const code = imported.material.code
+      if (materialIds.length < 20 && !materialIds.includes(code)) {
+        onMaterialIds([...materialIds, code])
+      }
+      setQuickImportNotice(
+        imported.pii_redacted
+          ? `Импортирован ${code} (ПДн замаскированы).`
+          : `Импортирован и прикреплён ${code}.`,
+      )
+    } catch (error) {
+      setQuickImportError(errorMessage(error, 'Не удалось импортировать файл.'))
+    } finally {
+      setQuickImporting(false)
+    }
+  }
+
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'nearest' })
-  }, [dialog, busy])
+  }, [dialog, busy, liveSteps.length])
 
   return (
     <div className={mode !== 'general' ? 'trainer trainer--context' : 'trainer'}>
       <div className="trainer-conversation-bar" role="status">
-        {dialog?.messages.length ? (
-          <span className="trainer-conversation-active">
-            <span className="trainer-conversation-dot" aria-hidden="true" />
-            <span>Диалог: {dialog.title}</span>
-          </span>
-        ) : (
-          <>
-            <span className="trainer-new-dialog-pill">Новый диалог</span>
-            <span className="trainer-conversation-hint">Сохранится после отправки</span>
-          </>
+        <div className="trainer-bar-title">
+          {dialog?.messages.length ? (
+            <span className="trainer-conversation-active">
+              <span className="trainer-conversation-dot" aria-hidden="true" />
+              <span>Диалог: {dialog.title}</span>
+            </span>
+          ) : (
+            <>
+              <span className="trainer-new-dialog-pill">Новый диалог</span>
+              <span className="trainer-conversation-hint">Сохранится после отправки</span>
+            </>
+          )}
+        </div>
+        {(onOpenMemory || onOpenByok) && (
+          <div className="trainer-bar-actions">
+            {onOpenMemory && (
+              <button
+                type="button"
+                className="trainer-bar-btn"
+                onClick={onOpenMemory}
+              >
+                Память ИИ ({memoryCount})
+              </button>
+            )}
+            {onOpenByok && (
+              <button
+                type="button"
+                className={hasActiveByok ? 'trainer-bar-btn trainer-bar-btn--active' : 'trainer-bar-btn'}
+                onClick={onOpenByok}
+              >
+                {hasActiveByok ? 'Модель ИИ · BYOK' : 'Модель ИИ'}
+              </button>
+            )}
+          </div>
         )}
       </div>
       <div className="trainer-style-bar">
@@ -1049,9 +1128,28 @@ export function Trainer({
             </div>
           ))}
           {busy && (
-            <p className="trainer-thinking" role="status" aria-live="polite">
-              {statusNotice || 'ИИ-тренер готовит ответ…'}
-            </p>
+            <div className="trainer-live-card" role="status" aria-live="polite">
+              <div className="trainer-live-status">
+                <span className="trainer-live-dot" aria-hidden="true" />
+                <span>{statusNotice || 'Обдумывает запрос…'}</span>
+              </div>
+              {liveSteps.length > 0 && (
+                <ul className="trainer-live-steps">
+                  {liveSteps.map(step => (
+                    <li key={step.id} className="trainer-live-step">
+                      <span>{step.label_ru ?? step.tool_name ?? step.type}</span>
+                      {step.tool_name && <code className="trainer-step-tool">{step.tool_name}</code>}
+                      {step.source_codes?.map(code => (
+                        <span key={code} className="trainer-source-pill">{code}</span>
+                      ))}
+                      {typeof step.duration_ms === 'number' && (
+                        <span className="trainer-step-duration">{step.duration_ms} мс</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
           <div ref={end} />
         </div>
@@ -1181,6 +1279,8 @@ export function Trainer({
             )}
           </div>
         )}
+        {quickImportNotice && <p className="trainer-import-notice" role="status">{quickImportNotice}</p>}
+        {quickImportError && <p className="field-error" role="alert">{quickImportError}</p>}
         <div className="trainer-composer">
           {availableMaterials.length > 0 && materialIds.length < 20 && (
             <select className="trainer-material-select" aria-label="Прикрепить материал проекта" value=""
@@ -1194,6 +1294,27 @@ export function Trainer({
                 </option>
               ))}
             </select>
+          )}
+          {onImportMaterial && materialIds.length < 20 && (
+            <>
+              <input
+                ref={quickImportRef}
+                type="file"
+                accept=".md,.txt,.pdf,.docx"
+                hidden
+                onChange={handleQuickImport}
+              />
+              <button
+                type="button"
+                className="trainer-import-trigger"
+                disabled={quickImporting}
+                title="Импортировать файл (.md, .txt, .pdf, .docx) в материалы"
+                aria-label="Импортировать файл в материалы"
+                onClick={() => quickImportRef.current?.click()}
+              >
+                {quickImporting ? '…' : '+ Файл'}
+              </button>
+            </>
           )}
           <textarea
             className="trainer-input"
@@ -1217,14 +1338,24 @@ export function Trainer({
             }}
             onKeyDown={handleComposerKeyDown}
           />
-          <IconButton
-            icon="send"
-            label="Отправить сообщение"
-            title="Отправить сообщение (Enter)"
-            aria-keyshortcuts="Enter"
-            type="submit"
-            disabled={!canSend}
-          />
+          {busy && onStop ? (
+            <button
+              type="button"
+              className="trainer-stop-btn"
+              onClick={onStop}
+            >
+              Остановить
+            </button>
+          ) : (
+            <IconButton
+              icon="send"
+              label="Отправить сообщение"
+              title="Отправить сообщение (Enter)"
+              aria-keyshortcuts="Enter"
+              type="submit"
+              disabled={!canSend}
+            />
+          )}
         </div>
         {draft.length >= 3600 && <small id="trainer-character-count" className="trainer-character-count">{draft.length} / 4000</small>}
       </form>

@@ -18,7 +18,7 @@
 }
 .russian-date-button:hover:enabled {
   background: var(--workspace-strip);
-  border-color: #cbd5e1;
+  border-color: var(--gm-frame-edge);
   color: var(--workspace-text);
 }
 .russian-date-button:active:enabled {

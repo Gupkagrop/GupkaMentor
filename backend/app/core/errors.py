@@ -238,7 +238,7 @@ class _PayloadTooLargeError(StarletteHTTPException):
         )
 
 
-_IMPORT_PATH_RE = re.compile(r"^/api/v1/projects/[^/]+/materials/import$")
+_IMPORT_PATH_RE = re.compile(r"^(?:/api/v1/projects/[^/]+/materials/import|/api/v1/chat/extract)$")
 
 
 class BodySizeLimitMiddleware:

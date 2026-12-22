@@ -13,6 +13,7 @@ import type {
   HypothesisVerdict,
   IkrData,
   MaterialCreate,
+  MaterialImportOut,
   MaterialKind,
   MaterialOut,
   MaterialStatus,
@@ -438,6 +439,23 @@ export interface MaterialsListOptions {
   signal?: AbortSignal
 }
 
+export const MAX_IMPORT_FILE_BYTES = 1_572_864
+export const ALLOWED_IMPORT_EXTENSIONS = ['.md', '.txt', '.pdf', '.docx'] as const
+
+export interface MaterialImportOptions {
+  title?: string
+  kind?: MaterialKind
+  status?: MaterialStatus
+  planActionRef?: string | null
+  redactPii?: boolean
+  signal?: AbortSignal
+}
+
+function hasAllowedImportExtension(filename: string): boolean {
+  const lower = filename.trim().toLowerCase()
+  return ALLOWED_IMPORT_EXTENSIONS.some(ext => lower.endsWith(ext))
+}
+
 /** HTTP-клиент материалов исследования (заметки, интервью, опросы). */
 export const materialsApi = {
   /** Возвращает список материалов проекта. */
@@ -450,6 +468,36 @@ export const materialsApi = {
       qs ? `/projects/${projectId}/materials?${qs}` : `/projects/${projectId}/materials`,
       { signal: options?.signal },
     )
+  },
+
+  /** Импортирует материал из файла (.md/.txt/.pdf/.docx) с клиентской проверкой размера и опцией PII. */
+  importFile(
+    projectId: string,
+    file: File,
+    options?: MaterialImportOptions,
+  ): Promise<MaterialImportOut> {
+    if (!hasAllowedImportExtension(file.name)) {
+      return Promise.reject(
+        new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Поддерживаются только файлы .md, .txt, .pdf и .docx.'),
+      )
+    }
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      return Promise.reject(
+        new ApiError(413, 'PAYLOAD_TOO_LARGE', 'Размер файла превышает допустимый лимит 1,5 МБ.'),
+      )
+    }
+    const form = new FormData()
+    form.append('file', file)
+    if (options?.title?.trim()) form.append('title', options.title.trim())
+    form.append('kind', options?.kind ?? 'note')
+    form.append('status', options?.status ?? 'conducted')
+    if (options?.planActionRef?.trim()) form.append('plan_action_ref', options.planActionRef.trim())
+    form.append('redact_pii', String(options?.redactPii ?? true))
+    return apiRequest<MaterialImportOut>(`/projects/${projectId}/materials/import`, {
+      method: 'POST',
+      body: form,
+      signal: options?.signal,
+    })
   },
 
   /** Создаёт новый материал исследования. */

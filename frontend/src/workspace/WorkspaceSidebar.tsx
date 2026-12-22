@@ -1,9 +1,9 @@
 import { MAX_PROJECT_MEMBERS } from '../api/members'
 import { projectApi } from '../api/projects'
 import { Icon } from './Icon'
-import { isTheoryTab } from './panels'
+import { isTheoryTab, type ToolId } from './panels'
 import { ProjectSwitcher } from './ProjectSwitcher'
-import { groups, tools } from './tools'
+import { getSidebarGroups, getWorkspaceTool } from './toolRegistry'
 import { useWorkspaceContext } from './WorkspaceContext'
 
 /** Левая навигационная панель (320:3) с переключателем проекта, командой и инструментами. */
@@ -15,9 +15,12 @@ export function WorkspaceSidebar() {
     if (isCompactViewport) actions.closeMobileNav(false)
   }
 
-  function navigationButton(tool: keyof typeof tools) {
+  const sidebarGroups = getSidebarGroups()
+
+  function navigationButton(tool: ToolId) {
+    const descriptor = getWorkspaceTool(tool)
     const theory = isTheoryTab(tool)
-    const label = theory ? 'Теория' : tools[tool].label
+    const label = theory ? 'Теория' : descriptor.label
     const selected = theory ? Boolean(selectedTool && isTheoryTab(selectedTool)) : selectedTool === tool
     return (
       <button
@@ -39,7 +42,7 @@ export function WorkspaceSidebar() {
           closeCompactNav()
         }}
       >
-        <Icon name={tool === 'trainer' ? 'trainer-nav' : tools[tool].icon} />
+        <Icon name={descriptor.navIcon ?? descriptor.icon} />
         <span>{label}</span>
       </button>
     )
@@ -53,7 +56,8 @@ export function WorkspaceSidebar() {
       inert={isCompactViewport && !mobileNavOpen}
     >
       <div className="workspace-brand">
-        <strong>AI PDLC-тренер</strong>
+        <strong className="workspace-brand-wordmark">GupkaMentor</strong>
+        <span className="workspace-brand-monogram" aria-hidden="true">G</span>
         {isCompactViewport && (
           <button
             ref={meta.mobileNavCloseRef}
@@ -106,10 +110,40 @@ export function WorkspaceSidebar() {
           <span>{members.length}/{MAX_PROJECT_MEMBERS}</span>
         </button>
       </div>
+      {isCompactViewport && (
+        <nav className="workspace-mobile-quick-links" aria-label="Разделы платформы">
+          <a
+            href="/projects"
+            className="workspace-quick-link"
+            onClick={event => {
+              if (actions.onProjects && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                event.preventDefault()
+                closeCompactNav()
+                actions.onProjects()
+              }
+            }}
+          >
+            ← Все проекты
+          </a>
+          <a
+            href="/chat"
+            className="workspace-quick-link"
+            onClick={event => {
+              if (actions.onOpenChat && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                event.preventDefault()
+                closeCompactNav()
+                actions.onOpenChat()
+              }
+            }}
+          >
+            Свободный чат
+          </a>
+        </nav>
+      )}
       <nav className="workspace-nav" id="workspace-project-navigation" aria-label="Инструменты проекта">
         {navigationButton('overview')}
-        {groups.map(group => (
-          <section key={group.label} aria-label={group.label}>
+        {sidebarGroups.map(group => (
+          <section key={group.id} aria-label={group.label}>
             <h2>{group.label}</h2>
             {group.items.map(navigationButton)}
           </section>

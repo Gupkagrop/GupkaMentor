@@ -1,5 +1,6 @@
 import type { StageId } from '../workspace/panels'
-import { ApiError, apiRequest } from './client'
+import { ApiError, apiRequest, apiStreamSse, type SseEventFrame } from './client'
+import { getLlmRequestHeaders } from './llmSession'
 import type {
   AgentStepOut,
   DialogDetailOut,
@@ -247,20 +248,76 @@ function toSendMessagePayload(payload: SendMessageRequest | FirstMessageRequest)
   }
 }
 
+export interface TrainerStreamStep {
+  id: string
+  type: string
+  tool_name?: string
+  label_ru?: string
+  source_codes?: string[]
+  duration_ms?: number
+  status?: string
+}
+
+export const TRAINER_STREAM_STATUS_LABELS: Record<string, string> = {
+  thinking: 'Обдумывает запрос…',
+  tool_call: 'Читает источники…',
+  synthesizing: 'Формирует ответ и черновик…',
+  repairing: 'Проверяет формат…',
+}
+
+function formatStreamStepLabel(toolName?: string, rawLabel?: string): string {
+  if (toolName === 'search_materials') return 'Ищет в материалах (FTS5)'
+  if (rawLabel?.trim()) return rawLabel.trim()
+  if (toolName?.trim()) return toolName.trim()
+  return 'Читает данные проекта'
+}
+
+function parseSseStepFrame(frame: SseEventFrame): TrainerStreamStep | null {
+  if (!frame.data || typeof frame.data !== 'object' || Array.isArray(frame.data)) return null
+  const rec = frame.data as Record<string, unknown>
+  const type = typeof rec.type === 'string' && rec.type.trim() ? rec.type.trim() : frame.event
+  const toolName = typeof rec.tool_name === 'string' && rec.tool_name.trim() ? rec.tool_name.trim() : undefined
+  const rawLabel = typeof rec.label_ru === 'string' && rec.label_ru.trim() ? rec.label_ru.trim() : undefined
+  const sourceCodes = Array.isArray(rec.source_codes)
+    ? rec.source_codes.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()))
+    : undefined
+  const durationMs = typeof rec.duration_ms === 'number' && Number.isFinite(rec.duration_ms)
+    ? rec.duration_ms
+    : undefined
+  const status = typeof rec.status === 'string' && rec.status.trim() ? rec.status.trim() : undefined
+  const id = toolName || `${type}-${rawLabel ?? 'step'}`
+  return {
+    id,
+    type,
+    tool_name: toolName,
+    label_ru: formatStreamStepLabel(toolName, rawLabel),
+    source_codes: sourceCodes,
+    duration_ms: durationMs,
+    status,
+  }
+}
+
 export interface SendTurnWithRecoveryParams {
   projectId: string
   dialogId: string
   isFirst: boolean
   payload: SendMessageRequest | FirstMessageRequest
   signal?: AbortSignal
+  useStream?: boolean
   onStatus?: (message: string) => void
+  onStreamStatus?: (status: string, label: string) => void
+  onStreamStep?: (step: TrainerStreamStep) => void
   onAccepted?: () => void
   pollIntervalMs?: number
   pollTimeoutMs?: number
   retryDelayMsOverride?: number
 }
 
-/** Отправляет ход в ИИ-тренер с повтором при 429 и polling-восстановлением при 409. */
+function shouldFallbackFromSse(error: ApiError): boolean {
+  return error.status === 0 || error.status === 404 || error.status === 405 || error.status === 501
+}
+
+/** Отправляет ход в ИИ-тренер (SSE с fallback на JSON), повтором при 429 и polling-восстановлением при 409. */
 export async function sendTurnWithRecovery(
   params: SendTurnWithRecoveryParams,
 ): Promise<DialogDetailOut> {
@@ -270,7 +327,10 @@ export async function sendTurnWithRecovery(
     isFirst,
     payload,
     signal,
+    useStream = false,
     onStatus,
+    onStreamStatus,
+    onStreamStep,
     onAccepted,
     pollIntervalMs,
     pollTimeoutMs,
@@ -279,8 +339,61 @@ export async function sendTurnWithRecovery(
 
   const maxRetries = 3
   let activeIsFirst = isFirst
+  let allowStream = useStream
   for (let attempt = 0; ; attempt += 1) {
+    let receivedAnyEvent = false
+    const handleStreamFrame = (frame: SseEventFrame): void => {
+      receivedAnyEvent = true
+      if (frame.event === 'status') {
+        const rawStatus =
+          frame.data && typeof frame.data === 'object' && !Array.isArray(frame.data)
+            ? String((frame.data as Record<string, unknown>).status ?? '')
+            : ''
+        const label = TRAINER_STREAM_STATUS_LABELS[rawStatus] ?? 'ИИ-тренер готовит ответ…'
+        onStreamStatus?.(rawStatus || 'thinking', label)
+        onStatus?.(label)
+        return
+      }
+      if (frame.event === 'step') {
+        const step = parseSseStepFrame(frame)
+        if (step) onStreamStep?.(step)
+      }
+    }
+
     try {
+      if (allowStream) {
+        try {
+          if (activeIsFirst) {
+            await trainerApi.streamFirstMessage(projectId, payload as FirstMessageRequest, {
+              signal,
+              onEvent: handleStreamFrame,
+            })
+          } else {
+            await trainerApi.streamMessage(projectId, dialogId, toSendMessagePayload(payload), {
+              signal,
+              onEvent: handleStreamFrame,
+            })
+          }
+          break
+        } catch (streamError) {
+          if (
+            streamError instanceof ApiError &&
+            !receivedAnyEvent &&
+            !signal?.aborted &&
+            shouldFallbackFromSse(streamError)
+          ) {
+            allowStream = false
+            if (activeIsFirst) {
+              await trainerApi.sendFirstMessage(projectId, payload as FirstMessageRequest, signal)
+            } else {
+              await trainerApi.sendMessage(projectId, dialogId, toSendMessagePayload(payload), signal)
+            }
+            break
+          }
+          throw streamError
+        }
+      }
+
       if (activeIsFirst) {
         await trainerApi.sendFirstMessage(projectId, payload as FirstMessageRequest, signal)
       } else {
@@ -371,6 +484,22 @@ export const trainerApi = {
       method: 'POST',
       body: payload,
       signal,
+      extraHeaders: getLlmRequestHeaders(),
+    })
+  },
+
+  /** Атомарно создаёт диалог и стримит безопасные шаги первого хода ИИ-тренера (SSE). */
+  streamFirstMessage(
+    projectId: string,
+    payload: FirstMessageRequest,
+    options?: { signal?: AbortSignal; onEvent?: (frame: SseEventFrame) => void },
+  ): Promise<SendMessageResponse> {
+    return apiStreamSse<SendMessageResponse>(`/projects/${projectId}/dialogs/first-message/stream`, {
+      method: 'POST',
+      body: payload,
+      signal: options?.signal,
+      extraHeaders: getLlmRequestHeaders(),
+      onEvent: options?.onEvent,
     })
   },
 
@@ -385,6 +514,23 @@ export const trainerApi = {
       method: 'POST',
       body: payload,
       signal,
+      extraHeaders: getLlmRequestHeaders(),
+    })
+  },
+
+  /** Отправляет сообщение в существующий диалог и стримит шаги и итог хода (SSE). */
+  streamMessage(
+    projectId: string,
+    dialogId: string,
+    payload: SendMessageRequest,
+    options?: { signal?: AbortSignal; onEvent?: (frame: SseEventFrame) => void },
+  ): Promise<SendMessageResponse> {
+    return apiStreamSse<SendMessageResponse>(`/projects/${projectId}/dialogs/${dialogId}/messages/stream`, {
+      method: 'POST',
+      body: payload,
+      signal: options?.signal,
+      extraHeaders: getLlmRequestHeaders(),
+      onEvent: options?.onEvent,
     })
   },
 

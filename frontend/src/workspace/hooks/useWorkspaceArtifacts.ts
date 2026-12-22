@@ -14,6 +14,7 @@ import {
   smarterApi,
   storyMapApi,
   type Ikr as IkrValue,
+  type MaterialImportOptions,
   type NormalizedArtifactOut,
   type ResearchPlan,
   type SmarterDraft,
@@ -247,6 +248,19 @@ export function useWorkspaceArtifacts(params: {
     [enqueue, onSaved, projectId],
   )
 
+  const importMaterialFile = useCallback(
+    async (file: File, options?: MaterialImportOptions) => {
+      return enqueue('materials', async () => {
+        const imported = await materialsApi.importFile(projectId, file, options)
+        if (!materialsMountedRef.current) return imported
+        setMaterials(current => [...current, imported.material])
+        onSaved()
+        return imported
+      })
+    },
+    [enqueue, onSaved, projectId],
+  )
+
   const editors = [ikrEditor, smarterEditor, researchEditor, analysisEditor, canvasEditor, storyMapEditor]
   async function flushArtifacts() {
     const results = await Promise.allSettled(editors.map(editor => editor.flush()))
@@ -317,6 +331,7 @@ export function useWorkspaceArtifacts(params: {
     storyMapEditor,
     materials,
     saveMaterial,
+    importMaterialFile,
     researchTab,
     setResearchTab,
     flushArtifact,
