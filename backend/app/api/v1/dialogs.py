@@ -2,7 +2,6 @@
 
 import asyncio
 import contextlib
-import inspect
 from collections.abc import AsyncIterable, Callable, Coroutine
 from typing import Annotated, Any
 
@@ -17,6 +16,11 @@ from app.api.deps import (
     RateLimiterDep,
     SessionFactoryDep,
     SettingsDep,
+)
+from app.api.disconnect import (
+    DISCONNECT_POLL_INTERVAL_S,
+    is_client_disconnected,
+    run_with_disconnect_cancel,
 )
 from app.core.errors import COMMON_ERROR_RESPONSES, AppError
 from app.core.logging import SecretRedactingFilter
@@ -37,7 +41,9 @@ from app.services import trainer as trainer_service
 
 router = APIRouter(prefix="/api/v1", tags=["dialogs"], responses=COMMON_ERROR_RESPONSES)
 
-_DISCONNECT_POLL_INTERVAL_S = 0.25
+_DISCONNECT_POLL_INTERVAL_S = DISCONNECT_POLL_INTERVAL_S
+_is_client_disconnected = is_client_disconnected
+_run_with_disconnect_cancel = run_with_disconnect_cancel
 _SSE_QUEUE_MAXSIZE = 64
 _SSE_SENTINEL = object()
 _SAFE_SSE_STATUS_CODES = frozenset(
@@ -90,46 +96,6 @@ def _enforce_trainer_rate_limit(
 _TrainerRateLimitDep = Depends(_enforce_trainer_rate_limit)
 
 
-async def _is_client_disconnected(request: Request) -> bool:
-    checker = getattr(request, "is_disconnected", None)
-    if not callable(checker):
-        return False
-    res = checker()
-    if inspect.isawaitable(res):
-        return bool(await res)
-    return bool(res)
-
-
-async def _run_with_disconnect_cancel[T](
-    request: Request,
-    coro: Coroutine[Any, Any, T],
-) -> T:
-    """Выполняет корутину хода тренера и отменяет задачу при отключении клиента."""
-    task = asyncio.create_task(coro)
-    try:
-        while not task.done():
-            done, _ = await asyncio.wait({task}, timeout=_DISCONNECT_POLL_INTERVAL_S)
-            if done:
-                break
-            if await _is_client_disconnected(request):
-                task.cancel()
-                try:
-                    return await task
-                except asyncio.CancelledError:
-                    raise AppError(
-                        code="LLM_CANCELLED",
-                        message="Запрос отменён клиентом",
-                        status_code=499,
-                    ) from None
-        return await task
-    except asyncio.CancelledError:
-        if not task.done():
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
-        raise
-
-
 def _make_safe_error_event(exc: BaseException) -> ServerSentEvent:
     """Преобразует исключение хода в безопасное SSE error-событие без утечки секретов."""
     if isinstance(exc, AppError):
@@ -164,12 +130,17 @@ def _stream_turn_sse(
         [Callable[[dict[str, Any]], asyncio.Future[None] | Coroutine[Any, Any, None]]],
         Coroutine[Any, Any, SendMessageResponse],
     ],
+    request: Request | None = None,
 ) -> AsyncIterable[ServerSentEvent]:
     """Стримит безопасные status/step события и терминальный done/error через SSE."""
 
     async def _generator() -> AsyncIterable[ServerSentEvent]:
+        if request is not None and await is_client_disconnected(request):
+            return
+
         queue: asyncio.Queue[ServerSentEvent | object] = asyncio.Queue(maxsize=_SSE_QUEUE_MAXSIZE)
         terminal_event: ServerSentEvent | None = None
+        disconnected = False
 
         async def _on_event(evt: dict[str, Any]) -> None:
             evt_type = str(evt.get("type") or "")
@@ -204,14 +175,21 @@ def _stream_turn_sse(
         try:
             yield ServerSentEvent(event="status", data={"type": "status", "status": "thinking"})
             while True:
-                item = await queue.get()
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=DISCONNECT_POLL_INTERVAL_S)
+                except TimeoutError:
+                    if request is not None and await is_client_disconnected(request):
+                        disconnected = True
+                        break
+                    continue
                 if item is _SSE_SENTINEL:
                     break
                 if isinstance(item, ServerSentEvent):
                     yield item
-            await task
-            if terminal_event is not None:
-                yield terminal_event
+            if not disconnected:
+                await task
+                if terminal_event is not None:
+                    yield terminal_event
         finally:
             if not task.done():
                 task.cancel()
@@ -340,6 +318,7 @@ async def send_first_dialog_message(
 )
 async def stream_first_dialog_message(
     project_id: str,
+    request: Request,
     payload: FirstMessageRequest,
     user: CurrentUserDep,
     session_factory: SessionFactoryDep,
@@ -365,7 +344,7 @@ async def stream_first_dialog_message(
                 on_event=on_event,
             )
 
-    async for event in _stream_turn_sse(run_coro_factory=_run):
+    async for event in _stream_turn_sse(run_coro_factory=_run, request=request):
         yield event
 
 
@@ -411,6 +390,7 @@ async def send_dialog_message(
 async def stream_dialog_message(
     project_id: str,
     dialog_id: str,
+    request: Request,
     payload: SendMessageRequest,
     user: CurrentUserDep,
     session_factory: SessionFactoryDep,
@@ -437,5 +417,5 @@ async def stream_dialog_message(
                 on_event=on_event,
             )
 
-    async for event in _stream_turn_sse(run_coro_factory=_run):
+    async for event in _stream_turn_sse(run_coro_factory=_run, request=request):
         yield event

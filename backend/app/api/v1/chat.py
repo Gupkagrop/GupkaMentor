@@ -16,6 +16,11 @@ from app.api.deps import (
     SessionFactoryDep,
     SettingsDep,
 )
+from app.api.disconnect import (
+    DISCONNECT_POLL_INTERVAL_S,
+    is_client_disconnected,
+    run_with_disconnect_cancel,
+)
 from app.core.errors import COMMON_ERROR_RESPONSES, AppError
 from app.core.logging import SecretRedactingFilter
 from app.core.rate_limit import extract_client_ip
@@ -108,12 +113,17 @@ def _stream_chat_sse(
         [Callable[[dict[str, Any]], Coroutine[Any, Any, None]]],
         Coroutine[Any, Any, ChatSendResponse],
     ],
+    request: Request | None = None,
 ) -> AsyncIterable[ServerSentEvent]:
     """Стримит события status и терминальное done/error для хода свободного чата."""
 
     async def _generator() -> AsyncIterable[ServerSentEvent]:
+        if request is not None and await is_client_disconnected(request):
+            return
+
         queue: asyncio.Queue[ServerSentEvent | object] = asyncio.Queue(maxsize=_SSE_QUEUE_MAXSIZE)
         terminal_event: ServerSentEvent | None = None
+        disconnected = False
 
         async def _on_event(evt: dict[str, Any]) -> None:
             with contextlib.suppress(asyncio.QueueFull):
@@ -144,14 +154,21 @@ def _stream_chat_sse(
         try:
             yield ServerSentEvent(event="status", data={"type": "status", "status": "thinking"})
             while True:
-                item = await queue.get()
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=DISCONNECT_POLL_INTERVAL_S)
+                except TimeoutError:
+                    if request is not None and await is_client_disconnected(request):
+                        disconnected = True
+                        break
+                    continue
                 if item is _SSE_SENTINEL:
                     break
                 if isinstance(item, ServerSentEvent):
                     yield item
-            await task
-            if terminal_event is not None:
-                yield terminal_event
+            if not disconnected:
+                await task
+                if terminal_event is not None:
+                    yield terminal_event
         finally:
             if not task.done():
                 task.cancel()
@@ -184,6 +201,7 @@ async def create_chat_thread(
 
 @router.post("/threads/first-message", dependencies=[_ChatRateLimitDep])
 async def send_first_chat_message(
+    request: Request,
     payload: ChatFirstMessageRequest,
     user: CurrentUserDep,
     session_factory: SessionFactoryDep,
@@ -193,15 +211,19 @@ async def send_first_chat_message(
     byok: BYOKOverrideDep,
 ) -> ChatSendResponse:
     """Атомарно создаёт тред и отправляет первое сообщение."""
-    async with resolve_turn_transport(llm_provider, byok, settings) as transport:
-        return await chat_service.create_thread_and_send_first_message(
-            session_factory=session_factory,
-            locks=locks,
-            settings=settings,
-            transport=transport,
-            user_id=user.id,
-            payload=payload,
-        )
+
+    async def _execute() -> ChatSendResponse:
+        async with resolve_turn_transport(llm_provider, byok, settings) as transport:
+            return await chat_service.create_thread_and_send_first_message(
+                session_factory=session_factory,
+                locks=locks,
+                settings=settings,
+                transport=transport,
+                user_id=user.id,
+                payload=payload,
+            )
+
+    return await run_with_disconnect_cancel(request, _execute())
 
 
 @router.post(
@@ -210,6 +232,7 @@ async def send_first_chat_message(
     dependencies=[_ChatRateLimitDep],
 )
 async def stream_first_chat_message(
+    request: Request,
     payload: ChatFirstMessageRequest,
     user: CurrentUserDep,
     session_factory: SessionFactoryDep,
@@ -234,7 +257,7 @@ async def stream_first_chat_message(
                 on_event=on_event,
             )
 
-    async for event in _stream_chat_sse(run_coro_factory=_run):
+    async for event in _stream_chat_sse(run_coro_factory=_run, request=request):
         yield event
 
 
@@ -307,6 +330,7 @@ async def extract_chat_file(
 @router.post("/threads/{thread_id}/messages", dependencies=[_ChatRateLimitDep])
 async def send_chat_thread_message(
     thread_id: str,
+    request: Request,
     payload: ChatSendRequest,
     user: CurrentUserDep,
     session_factory: SessionFactoryDep,
@@ -316,16 +340,20 @@ async def send_chat_thread_message(
     byok: BYOKOverrideDep,
 ) -> ChatSendResponse:
     """Отправляет сообщение в существующий тред свободного чата."""
-    async with resolve_turn_transport(llm_provider, byok, settings) as transport:
-        return await chat_service.send_chat_message(
-            session_factory=session_factory,
-            locks=locks,
-            settings=settings,
-            transport=transport,
-            user_id=user.id,
-            thread_id=thread_id,
-            payload=payload,
-        )
+
+    async def _execute() -> ChatSendResponse:
+        async with resolve_turn_transport(llm_provider, byok, settings) as transport:
+            return await chat_service.send_chat_message(
+                session_factory=session_factory,
+                locks=locks,
+                settings=settings,
+                transport=transport,
+                user_id=user.id,
+                thread_id=thread_id,
+                payload=payload,
+            )
+
+    return await run_with_disconnect_cancel(request, _execute())
 
 
 @router.post(
@@ -335,6 +363,7 @@ async def send_chat_thread_message(
 )
 async def stream_chat_thread_message(
     thread_id: str,
+    request: Request,
     payload: ChatSendRequest,
     user: CurrentUserDep,
     session_factory: SessionFactoryDep,
@@ -360,5 +389,5 @@ async def stream_chat_thread_message(
                 on_event=on_event,
             )
 
-    async for event in _stream_chat_sse(run_coro_factory=_run):
+    async for event in _stream_chat_sse(run_coro_factory=_run, request=request):
         yield event
