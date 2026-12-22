@@ -49,6 +49,7 @@ from app.services.backlog import (
 from app.services.membership import ensure_project_not_archived, get_accessible_project
 from app.services.notifications import emit_project_notification
 from app.services.team_review import to_team_review_out
+from app.services.timeline import record_project_event
 from app.storage.database import begin_immediate
 from app.storage.models import (
     AiDraft,
@@ -1170,6 +1171,18 @@ async def apply_draft(
 
         draft.status = "applied"
         draft.applied_ref_json = response.model_dump(mode="json")
+        record_project_event(
+            session,
+            project_id=project_id,
+            event_type="draft_applied",
+            actor_user_id=owner_id,
+            entity_type="draft",
+            entity_id=draft.id,
+            meta={
+                "artifact_type": draft.artifact_type,
+                "target_kind": target_kind,
+            },
+        )
         await emit_project_notification(
             session,
             project_id=project_id,

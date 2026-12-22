@@ -1,5 +1,6 @@
 """Pydantic-схемы серверного рабочего пространства 320:3 и глобальных предпочтений."""
 
+import re
 from datetime import datetime
 from typing import Annotated, Literal, Self
 
@@ -11,6 +12,35 @@ WorkspaceTabKind = Literal["overview", "tool", "theory", "trainer", "materials"]
 
 _MAX_WORKSPACE_TABS_TOTAL = 10
 MAX_SEEN_TOOLS = 32
+MAX_NAV_FAVORITES = 50
+MAX_NAV_QUICK = 20
+MAX_NAV_COLLAPSED = 32
+
+_FAVORITE_KEY_RE = re.compile(
+    r"^(?:module:[a-z0-9_-]{1,64}|project:[A-Za-z0-9_-]{1,64}"
+    r"|tool:[A-Za-z0-9_-]{1,64}:[a-z0-9_-]{1,64}|chat:[A-Za-z0-9_-]{1,64})$"
+)
+_QUICK_KEY_RE = re.compile(r"^module:[a-z0-9_-]{1,64}$")
+_COLLAPSED_KEY_RE = re.compile(r"^[a-z0-9_-]{1,64}$")
+
+
+def _validate_unique_pattern_list(
+    values: list[str],
+    pattern: re.Pattern[str],
+    *,
+    field_label: str,
+) -> list[str]:
+    """Проверяет формат ключей навигации и удаляет дубли с сохранением порядка."""
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw in values:
+        item = raw.strip()
+        if not pattern.fullmatch(item):
+            raise ValueError(f"Некорректный ключ в {field_label}: {item}")
+        if item not in seen:
+            seen.add(item)
+            cleaned.append(item)
+    return cleaned
 
 
 class WorkspaceTab(BaseModel):
@@ -156,18 +186,73 @@ class WorkspaceOut(BaseModel):
     updated_at: datetime | None = None
 
 
-class UserPreferencesPutRequest(BaseModel):
-    """Запрос на обновление глобальных пользовательских предпочтений."""
+class NavigationSurfaceLayout(BaseModel):
+    """Локальная раскладка быстрых кнопок и свёрнутых групп для одного типа экрана."""
 
     model_config = ConfigDict(extra="forbid")
 
-    theory_seen_tools: list[Annotated[str, Field(min_length=1, max_length=64)]] = Field(
-        default_factory=list, max_length=MAX_SEEN_TOOLS
+    quick: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(
+        default_factory=list, max_length=MAX_NAV_QUICK
     )
+    collapsed: list[Annotated[str, Field(min_length=1, max_length=64)]] = Field(
+        default_factory=list, max_length=MAX_NAV_COLLAPSED
+    )
+
+    @field_validator("quick")
+    @classmethod
+    def check_quick(cls, value: list[str]) -> list[str]:
+        return _validate_unique_pattern_list(value, _QUICK_KEY_RE, field_label="quick")
+
+    @field_validator("collapsed")
+    @classmethod
+    def check_collapsed(cls, value: list[str]) -> list[str]:
+        return _validate_unique_pattern_list(value, _COLLAPSED_KEY_RE, field_label="collapsed")
+
+
+class NavigationPreferences(BaseModel):
+    """Синхронизируемые настройки меню и избранного аккаунта (без координат Canvas)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    favorites: list[Annotated[str, Field(min_length=1, max_length=160)]] = Field(
+        default_factory=list, max_length=MAX_NAV_FAVORITES
+    )
+    desktop: NavigationSurfaceLayout = Field(default_factory=NavigationSurfaceLayout)
+    mobile: NavigationSurfaceLayout = Field(default_factory=NavigationSurfaceLayout)
+
+    @field_validator("favorites")
+    @classmethod
+    def check_favorites(cls, value: list[str]) -> list[str]:
+        return _validate_unique_pattern_list(value, _FAVORITE_KEY_RE, field_label="favorites")
+
+
+class UserPreferencesPutRequest(BaseModel):
+    """Запрос на независимое обновление theory_seen_tools и навигации пользователя."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    theory_seen_tools: list[Annotated[str, Field(min_length=1, max_length=64)]] | None = Field(
+        default=None, max_length=MAX_SEEN_TOOLS
+    )
+    navigation: NavigationPreferences | None = None
+    expected_navigation_revision: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def validate_navigation_revision_pair(self) -> Self:
+        """Требует expected_navigation_revision ровно тогда, когда передан navigation."""
+        if self.navigation is not None and self.expected_navigation_revision is None:
+            raise ValueError(
+                "При обновлении navigation обязательно передать expected_navigation_revision"
+            )
+        if self.navigation is None and self.expected_navigation_revision is not None:
+            raise ValueError("Поле expected_navigation_revision нельзя передавать без navigation")
+        return self
 
 
 class UserPreferencesOut(BaseModel):
     """Ответ API с глобальными предпочтениями пользователя."""
 
     theory_seen_tools: list[str] = Field(default_factory=list)
+    navigation: NavigationPreferences = Field(default_factory=NavigationPreferences)
+    navigation_revision: int = 0
     updated_at: datetime | None = None

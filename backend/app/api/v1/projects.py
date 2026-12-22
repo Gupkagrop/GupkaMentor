@@ -50,6 +50,11 @@ from app.services.project_export import (
     render_project_markdown,
 )
 from app.services.project_templates import list_project_templates
+from app.services.timeline import (
+    ProjectEventType,
+    ProjectTimelineOut,
+    list_project_timeline,
+)
 
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"], responses=COMMON_ERROR_RESPONSES)
 
@@ -264,6 +269,26 @@ async def get_pulse(
         session=session,
         project_id=project_id,
         user_id=current_user.id,
+    )
+
+
+@router.get("/{project_id}/timeline")
+async def get_timeline(
+    project_id: str,
+    current_user: CurrentUserDep,
+    session: DbSessionDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: Annotated[str | None, Query(max_length=256)] = None,
+    event_type: ProjectEventType | None = None,
+) -> ProjectTimelineOut:
+    """Возвращает подтверждённые вехи проекта с курсорной пагинацией (0 PII)."""
+    return await list_project_timeline(
+        session=session,
+        project_id=project_id,
+        user_id=current_user.id,
+        limit=limit,
+        cursor=cursor,
+        event_type=event_type,
     )
 
 

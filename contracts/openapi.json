@@ -4770,6 +4770,58 @@
         "title": "MaterialUpdate",
         "type": "object"
       },
+      "NavigationPreferences": {
+        "additionalProperties": false,
+        "description": "Синхронизируемые настройки меню и избранного аккаунта (без координат Canvas).",
+        "properties": {
+          "desktop": {
+            "$ref": "#/components/schemas/NavigationSurfaceLayout"
+          },
+          "favorites": {
+            "items": {
+              "maxLength": 160,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Favorites",
+            "type": "array"
+          },
+          "mobile": {
+            "$ref": "#/components/schemas/NavigationSurfaceLayout"
+          }
+        },
+        "title": "NavigationPreferences",
+        "type": "object"
+      },
+      "NavigationSurfaceLayout": {
+        "additionalProperties": false,
+        "description": "Локальная раскладка быстрых кнопок и свёрнутых групп для одного типа экрана.",
+        "properties": {
+          "collapsed": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Collapsed",
+            "type": "array"
+          },
+          "quick": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Quick",
+            "type": "array"
+          }
+        },
+        "title": "NavigationSurfaceLayout",
+        "type": "object"
+      },
       "NotificationFeedItemOut": {
         "description": "Элемент объединённой ленты уведомлений (событие или объявление).",
         "properties": {
@@ -6103,6 +6155,127 @@
         "title": "ProjectTemplateOut",
         "type": "object"
       },
+      "ProjectTimelineEventOut": {
+        "description": "Публичная запись подтверждённого события истории проекта (0 PII).",
+        "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "actor_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor User Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "entity_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Type"
+          },
+          "event_type": {
+            "enum": [
+              "artifact_version_saved",
+              "draft_applied",
+              "backlog_item_created",
+              "backlog_status_changed",
+              "sprint_started",
+              "sprint_completed",
+              "team_review_created",
+              "member_joined",
+              "project_archived",
+              "project_unarchived"
+            ],
+            "title": "Event Type",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "title": "Meta",
+            "type": "object"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "event_type",
+          "created_at"
+        ],
+        "title": "ProjectTimelineEventOut",
+        "type": "object"
+      },
+      "ProjectTimelineOut": {
+        "description": "Страница событий истории проекта с курсорной пагинацией.",
+        "properties": {
+          "has_more": {
+            "default": false,
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectTimelineEventOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "title": "ProjectTimelineOut",
+        "type": "object"
+      },
       "ProjectUpdate": {
         "additionalProperties": false,
         "description": "Частичное обновление названия и описания проекта без затирания отсутствующих полей.",
@@ -7154,6 +7327,18 @@
             "title": "Capacity Unit",
             "type": "string"
           },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -7214,6 +7399,18 @@
               }
             ],
             "title": "Start Date"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
           },
           "status": {
             "enum": [
@@ -7304,6 +7501,18 @@
             "title": "Capacity Unit",
             "type": "string"
           },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -7357,6 +7566,18 @@
               }
             ],
             "title": "Start Date"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
           },
           "status": {
             "enum": [
@@ -8156,6 +8377,14 @@
       "UserPreferencesOut": {
         "description": "Ответ API с глобальными предпочтениями пользователя.",
         "properties": {
+          "navigation": {
+            "$ref": "#/components/schemas/NavigationPreferences"
+          },
+          "navigation_revision": {
+            "default": 0,
+            "title": "Navigation Revision",
+            "type": "integer"
+          },
           "theory_seen_tools": {
             "items": {
               "type": "string"
@@ -8181,17 +8410,46 @@
       },
       "UserPreferencesPutRequest": {
         "additionalProperties": false,
-        "description": "Запрос на обновление глобальных пользовательских предпочтений.",
+        "description": "Запрос на независимое обновление theory_seen_tools и навигации пользователя.",
         "properties": {
+          "expected_navigation_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Navigation Revision"
+          },
+          "navigation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NavigationPreferences"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "theory_seen_tools": {
-            "items": {
-              "maxLength": 64,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 32,
-            "title": "Theory Seen Tools",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 32,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theory Seen Tools"
           }
         },
         "title": "UserPreferencesPutRequest",
@@ -29945,6 +30203,229 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/timeline": {
+      "get": {
+        "description": "Возвращает подтверждённые вехи проекта с курсорной пагинацией (0 PII).",
+        "operationId": "projects_get_timeline",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "artifact_version_saved",
+                    "draft_applied",
+                    "backlog_item_created",
+                    "backlog_status_changed",
+                    "sprint_started",
+                    "sprint_completed",
+                    "team_review_created",
+                    "member_joined",
+                    "project_archived",
+                    "project_unarchived"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Type"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTimelineOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Некорректный запрос"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Ошибка аутентификации"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Доступ запрещён"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Ресурс не найден"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Метод не разрешён"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Конфликт состояния или версии"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Превышен размер тела запроса"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Ошибка валидации входных данных"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Сервис перегружен, повторите позже",
+            "headers": {
+              "Retry-After": {
+                "description": "Рекомендуемая задержка перед повтором запроса в секундах",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка сервера"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Ошибка внешнего провайдера LLM"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Превышен таймаут ответа LLM"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Timeline",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/unarchive": {
       "post": {
         "description": "Восстанавливает проект из архива (только владелец, с проверкой квоты активных).",
@@ -30802,7 +31283,7 @@
     },
     "/api/v1/users/me/preferences": {
       "get": {
-        "description": "Возвращает глобальные флаги показа теории пользователя.",
+        "description": "Возвращает глобальные флаги показа теории и синхронизируемую навигацию.",
         "operationId": "preferences_get_me_preferences",
         "responses": {
           "200": {
@@ -30955,7 +31436,7 @@
         ]
       },
       "put": {
-        "description": "Обновляет глобальные флаги показа теории с серверным монотонным объединением.",
+        "description": "Независимо обновляет флаги теории и синхронизируемую навигацию с ревизией.",
         "operationId": "preferences_put_me_preferences",
         "requestBody": {
           "content": {

@@ -36,6 +36,7 @@ from app.services.membership import (
     require_active_project,
 )
 from app.services.notifications import emit_project_notification
+from app.services.timeline import record_project_event
 from app.storage.database import begin_immediate
 from app.storage.models import (
     Artifact,
@@ -435,6 +436,21 @@ async def create_backlog_item(
         project.updated_at = now
         await session.flush()
 
+        record_project_event(
+            session,
+            project_id=project_id,
+            event_type="backlog_item_created",
+            actor_user_id=user_id,
+            entity_type="backlog_item",
+            entity_id=item.id,
+            meta={
+                "title": item.title,
+                "item_type": item.item_type,
+                "priority": item.priority,
+                "status": item.status,
+            },
+            created_at=now,
+        )
         if item.assignee_user_id is not None:
             await emit_project_notification(
                 session,
@@ -476,6 +492,7 @@ async def update_backlog_item(
 
         fields = payload.model_fields_set - {"expected_version"}
         prev_assignee = item.assignee_user_id
+        old_status = item.status
         if "assignee_user_id" in fields:
             await _ensure_assignee_member(session, project_id, payload.assignee_user_id)
             item.assignee_user_id = payload.assignee_user_id
@@ -518,6 +535,21 @@ async def update_backlog_item(
         project.updated_at = now
         await session.flush()
 
+        if item.status != old_status:
+            record_project_event(
+                session,
+                project_id=project_id,
+                event_type="backlog_status_changed",
+                actor_user_id=user_id,
+                entity_type="backlog_item",
+                entity_id=item.id,
+                meta={
+                    "title": item.title,
+                    "from_status": old_status,
+                    "to_status": item.status,
+                },
+                created_at=now,
+            )
         if (
             "assignee_user_id" in fields
             and item.assignee_user_id is not None

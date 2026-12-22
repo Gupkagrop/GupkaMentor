@@ -58,6 +58,7 @@ from app.services.membership import (
 )
 from app.services.project_templates import get_project_template
 from app.services.team_review import to_team_review_out
+from app.services.timeline import record_project_event
 from app.storage.database import begin_immediate
 from app.storage.models import (
     AiDraft,
@@ -537,6 +538,15 @@ async def archive_project(
             now = utc_now()
             project.archived_at = now
             project.updated_at = now
+            record_project_event(
+                session,
+                project_id=project_id,
+                event_type="project_archived",
+                actor_user_id=user_id,
+                entity_type="project",
+                entity_id=project_id,
+                created_at=now,
+            )
             await session.flush()
         return (await _enrich_projects(session, [(project, member)]))[0]
 
@@ -559,8 +569,18 @@ async def unarchive_project(
                     status_code=409,
                     details={"resource": "projects", "limit": settings.max_projects_per_user},
                 )
+            now = utc_now()
             project.archived_at = None
-            project.updated_at = utc_now()
+            project.updated_at = now
+            record_project_event(
+                session,
+                project_id=project_id,
+                event_type="project_unarchived",
+                actor_user_id=user_id,
+                entity_type="project",
+                entity_id=project_id,
+                created_at=now,
+            )
             await session.flush()
         return (await _enrich_projects(session, [(project, member)]))[0]
 
@@ -1074,6 +1094,15 @@ async def get_projects_hub(session: AsyncSession, user_id: str) -> ProjectsHubOu
     tab_kind, module_key, tab_id, active_dialog_id = _extract_workspace_resume_fields(
         ws_row.state_json if ws_row is not None else None
     )
+    if active_dialog_id is not None:
+        dialog_exists = await session.scalar(
+            select(Dialog.id).where(
+                Dialog.id == active_dialog_id,
+                Dialog.project_id == target_project.id,
+            )
+        )
+        if dialog_exists is None:
+            active_dialog_id = None
     resume_target = HubResumeTargetOut(
         project_id=target_project.id,
         project_title=target_project.title,

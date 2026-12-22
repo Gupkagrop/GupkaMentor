@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.errors import AppError
 from app.schemas.membership import ProjectMemberAddRequest, ProjectMemberOut
 from app.services.notifications import emit_project_notification
+from app.services.timeline import record_project_event
 from app.storage.database import begin_immediate
 from app.storage.models import (
     BacklogItem,
@@ -213,6 +214,15 @@ async def join_project(
     )
     session.add(member)
     await session.flush()
+    record_project_event(
+        session,
+        project_id=project_id,
+        event_type="member_joined",
+        actor_user_id=target_user.id,
+        entity_type="member",
+        entity_id=target_user.id,
+        meta={"role": "member"},
+    )
     await emit_project_notification(
         session,
         project_id=project_id,

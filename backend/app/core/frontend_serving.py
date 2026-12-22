@@ -61,7 +61,14 @@ _ROOT_STATIC_FILES: dict[str, tuple[str, str, dict[str, str]]] = {
     ),
 }
 
-_PRIVATE_APP_PREFIXES: tuple[str, ...] = ("chat", "search", "notifications", "admin", "invite")
+_PRIVATE_APP_PREFIXES: tuple[str, ...] = (
+    "dashboard",
+    "chat",
+    "search",
+    "notifications",
+    "admin",
+    "invite",
+)
 PUBLIC_SPA_RE = re.compile(r"^/(login|register|faq|terms|privacy|consent|cookies)?/?$")
 SHARE_SPA_RE = re.compile(r"^/share/[^/]+/?$")
 PRIVATE_SPA_RE = re.compile(

@@ -23,6 +23,7 @@ from app.services.membership import (
     require_active_project,
 )
 from app.services.notifications import emit_project_notification
+from app.services.timeline import record_project_event
 from app.storage.database import begin_immediate
 from app.storage.models import AiDraft, Artifact, ArtifactVersion, Message, User, utc_now
 
@@ -157,6 +158,19 @@ async def persist_artifact_version(
         created_by=created_by,
     )
     session.add(version_row)
+    record_project_event(
+        session,
+        project_id=project_id,
+        event_type="artifact_version_saved",
+        actor_user_id=created_by,
+        entity_type="artifact",
+        entity_id=artifact.id,
+        meta={
+            "module_type": module,
+            "version_number": new_version,
+            "source": source,
+        },
+    )
     return artifact, validated_data
 
 

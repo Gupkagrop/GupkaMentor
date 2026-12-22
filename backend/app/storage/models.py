@@ -249,7 +249,7 @@ class ProjectInvite(Base):
 
 
 class UserPreference(Base):
-    """Глобальные пользовательские настройки (автопоказ теории 1 раз на аккаунт)."""
+    """Глобальные пользовательские настройки (теория и синхронизируемая навигация)."""
 
     __tablename__ = "user_preferences"
 
@@ -257,6 +257,10 @@ class UserPreference(Base):
         String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     theory_seen_tools_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    navigation_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    navigation_revision: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
     updated_at: Mapped[datetime] = mapped_column(
         UTCDateTime(), default=utc_now, onupdate=utc_now, nullable=False
     )
@@ -558,6 +562,8 @@ class Sprint(Base):
     goal: Mapped[str] = mapped_column(Text, default="", nullable=False)
     start_date: Mapped[str | None] = mapped_column(String(32), nullable=True)
     end_date: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     team_availability_json: Mapped[dict[str, Any]] = mapped_column(
         JSON, default=dict, nullable=False
     )
@@ -876,3 +882,25 @@ class AppRuntimeSetting(Base):
         String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
+
+
+class ProjectEvent(Base):
+    """Подтверждённая веха истории проекта для Canvas-таймлайна (0 PII)."""
+
+    __tablename__ = "project_events"
+    __table_args__ = (
+        Index("ix_project_events_project_created_id", "project_id", "created_at", "id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    project_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    event_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    actor_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    entity_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    entity_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    meta_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)

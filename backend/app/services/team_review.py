@@ -19,6 +19,7 @@ from app.services.membership import (
     get_accessible_project,
     require_active_project,
 )
+from app.services.timeline import record_project_event
 from app.storage.database import begin_immediate
 from app.storage.models import ProjectMember, Sprint, TeamReview, utc_now
 
@@ -213,6 +214,19 @@ async def create_team_review(
         )
         session.add(review)
         await session.flush()
+        record_project_event(
+            session,
+            project_id=project_id,
+            event_type="team_review_created",
+            actor_user_id=user_id,
+            entity_type="team_review",
+            entity_id=review.id,
+            meta={
+                "kind": review.kind,
+                "sprint_id": review.sprint_id,
+                "review_date": review.review_date,
+            },
+        )
 
     return to_team_review_out(review)
 

@@ -378,6 +378,8 @@ class SprintOut(BaseModel):
     goal: str
     start_date: str | None = None
     end_date: str | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
     team_availability: TeamAvailability
     capacity_unit: CapacityUnit
     capacity_limit: float
@@ -392,6 +394,11 @@ class SprintOut(BaseModel):
     @classmethod
     def normalize_utc_timestamps(cls, value: datetime) -> datetime:
         return _normalize_utc(value)
+
+    @field_validator("started_at", "completed_at")
+    @classmethod
+    def normalize_optional_utc_timestamps(cls, value: datetime | None) -> datetime | None:
+        return _normalize_utc(value) if value is not None else None
 
 
 class SprintDetailOut(SprintOut):
