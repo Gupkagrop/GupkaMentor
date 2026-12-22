@@ -28,9 +28,14 @@
 - **Local Skills:** `.agents/skills/` (см. `.agents/skills/SOURCES.md`)
 - **Deep Specs (load on demand):**
   - `TASK.md` — живое состояние проекта и 5-этапная дорожная карта
-  - `DESIGN.md` — визуальная система и дизайн-токены
+  - `DESIGN.md` — обязательные правила интерфейса и дизайн-токены
   - `contracts/openapi.json`, `contracts/backend-ai.md` — HTTP DTO и контракт ИИ-агента
   - `deploy/README.md`, `deploy/Caddyfile` — нативный VPS-деплой (`systemd` + Caddy/Nginx)
+
+### UI source of truth
+- The GupkaMentor landing page (`/`, `frontend/src/landing/`) is the mandatory visual baseline for every new or redesigned screen and component. Read `DESIGN.md`, `landing.css` and `interactive.css` before UI changes.
+- Follow the landing page when legacy screens, external references or documentation differ. Keep documentation in sync. A change of visual direction requires explicit user approval.
+- Reuse the landing tokens, typography, controls and interaction states. Keep promotional scenery on marketing pages. Verify both themes, desktop and mobile layouts, keyboard focus and reduced motion.
 
 ## 4. Session Orientation
 1. Run `git status` and `git log -n 5 --oneline`.

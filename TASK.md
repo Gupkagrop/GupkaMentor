@@ -5,7 +5,7 @@
 > Обновляется агентом в конце каждого выполненного этапа или задачи (Stage 4 SOP).
 
 ## 1. Project Health & Stage
-- **Current Phase:** Этап 4 завершён и слит в `main` (выбран стиль `redesign/cofounder`: лендинг `/` по мотивам `cofounder.co`, `DESIGN.md` light+dark, per-route SEO-оболочки) — готов к Этапу 5
+- **Current Phase:** Базовый лендинг Этапа 4 слит в `main`. Доработки опубликованы в `codex/landing-polish`. Эталон для Этапа 5 — текущий лендинг GupkaMentor `/` в обеих темах.
 - **Status:** Этап 4 проверен на локальной сборке с LLM_PROVIDER=mock.
 - **Last Updated:** 2026-12-22
 - **Active Branch:** `codex/landing-polish` от `main` (`524d661`)
@@ -31,7 +31,7 @@
 - [x] **Этап 2 (`AgentRunner v2`):** модульная декомпозиция `runner.py` (`83 KB → 31 KB`: `policies.py`, `guardrails.py`, `repair.py`, `memory.py`, `events.py`, `tools.py`), миграция `0011_fts5_and_project_memory` (standalone `SQLite FTS5` с нормализацией `ё→е` и таблица `project_memory`), read-tool `search_materials` (`0 PII`, без авто-выдачи права цитирования), компакция истории с редактированием PII до обрезки, нативные FastAPI SSE-эндпоинты (`POST .../messages/stream`, `POST .../first-message/stream`), гибридный BYOK (`GET /api/v1/llm/config`, `BYOK_ENABLED=false` по умолчанию, allowlist, IP pinning с сохранением TLS SNI/Host, изолированный `ProviderChainTransport`) и eval-кейс `E13`.
 - [x] **Этап 3 (Импорт/Экспорт файлов):** безопасный импорт материалов `.md/.txt/.pdf/.docx` (`POST /api/v1/projects/{id}/materials/import`, magic bytes, zip-bomb/XXE-защита, `utf-8-sig`/`cp1251`, `redact_pii`, FTS5-индексация) и серверный экспорт проекта (`GET /api/v1/projects/{id}/export?format=markdown|json|zip`, 0 пользовательских секретов).
 - [x] **Этап 4 (Дизайн-система и лендинг, `redesign/cofounder`):** обновлён `DESIGN.md` (Light `#f5f5f2` + Dark `#151513`), собран публичный лендинг `/` (lazy `motion` + `lucide-react` + локальные `@fontsource` шрифты, 7 живописных сцен GupkaMentor и отдельная мобильная обложка + расширенные scroll/spring-анимации, `HeroMosaicDissolve`, `InteractiveWorkspaceDemo`, `StoryAccordion`, `BentoSection`, `DiscoveryWordGrid` 18×7, FAQ `<details>`, `FooterGrassFringe`), генерация per-route SEO HTML-оболочек в Vite (`apply: 'build'`) и раздача через `frontend_serving.py`.
-- [ ] **Этап 5 (Редизайн UI и продуктовые фичи):** редизайн рабочего пространства и новые продуктовые возможности по выбранной дизайн-системе.
+- [ ] **Этап 5 (Редизайн UI и продуктовые фичи):** перенести общие токены лендинга в слой темы, оформить вход, проекты и рабочее пространство по [DESIGN.md](DESIGN.md). Принимать каждый экран после сравнения с лендингом на десктопе и телефоне в обеих темах.
 
 ## 5. Architectural Decisions & Blockers
 - **Decisions Log:**
@@ -44,5 +44,6 @@
   - `2026-12-22`: Для `.docx` выбран stdlib `zipfile` + `ElementTree` с лимитом 10 MiB распакованного XML и отказом на `<!DOCTYPE`/`<!ENTITY`; для `.pdf` добавлен pure-Python `pypdf==7.4.2`, для multipart — `python-multipart==0.0.37`; `MAX_IMPORT_FILE_BYTES=1572864` (1.5 MiB) вписывается в `max_size 2MB` Caddy.
   - `2026-12-22`: В `AGENTS.md` для команды `Alembic Check` добавлена очистка `Env:ALEMBIC_DATABASE_URL`, чтобы переменная не протекала в `pytest` в рамках одной PowerShell-сессии.
   - `2026-12-22`: После сравнения вариантов лендинга выбран дизайн `redesign/cofounder` и слит в `main`; экспериментальные worktree/ветки `hellosol` удалены.
+  - `2026-12-22` По решению владельца продукта лендинг GupkaMentor стал обязательным визуальным эталоном всех новых и перерабатываемых экранов. При расхождениях он имеет приоритет над прежним кабинетом и внешними референсами. Правило закреплено в `AGENTS.md`, `DESIGN.md` и `README.md`.
 - **Known Blockers / Warnings:**
   - Нет.
