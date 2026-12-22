@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
+import { motion, useReducedMotion, useTransform, type MotionValue } from 'motion/react'
 import {
   DISCOVERY_CAPSULES,
   DISCOVERY_GRID_COLS,
@@ -7,82 +8,146 @@ import {
   type DiscoveryCapsule,
 } from './landingData'
 
-/**
- * Чёткий ступенчатый пиксельный переход нижнего края Hero в фон var(--gm-canvas).
- * Без сглаживания волнами и без blur — чистая квадратная сетка crispEdges.
- */
-export function HeroMosaicDissolve() {
-  // Детерминированные ступенчатые блоки (x, y, w, h, opacity) в сетке 1440x76
-  const cell = 12
-  const cols = 120
-  const blocks: Array<{ x: number; y: number; w: number; h: number; o: number }> = []
+type MosaicBlock = {
+  x: number
+  y: number
+  w: number
+  h: number
+  o: number
+  band: 0 | 1 | 2 | 3
+}
 
-  // Сплошная нижняя полоса, исключающая щель между Hero и следующей секцией
-  blocks.push({ x: 0, y: 60, w: 1440, h: 16, o: 1 })
+const MOSAIC_CELL = 20
+const MOSAIC_COLS = 72
+const MOSAIC_BASE_Y = 120
+const MOSAIC_HEIGHT = 136
+const MOSAIC_STEPS = [
+  1, 2, 1, 0, 2, 3, 2, 1, 0, 1, 2, 3, 1, 0, 2, 4, 2, 1,
+  0, 1, 2, 1, 0, 2, 3, 1, 1, 0, 3, 2, 1, 0, 2, 3, 1, 0,
+]
 
-  // Повторяемый несимметричный силуэт ступеней без случайности при SSR/гидрации
-  const stepHeights = [
-    1, 2, 1, 0, 1, 3, 2, 1, 0, 0, 2, 1, 2, 3, 1, 0, 1, 2, 1, 0,
-    2, 3, 2, 1, 0, 1, 1, 2, 0, 1, 3, 2, 1, 0, 2, 1, 0, 1, 2, 3,
-  ]
-
-  for (let i = 0; i < cols; i += 1) {
-    const hSteps = stepHeights[i % stepHeights.length]
-    const waveOffset = Math.floor((Math.sin(i * 0.27) + 1) * 0.8)
-    const total = Math.min(4, hSteps + (i % 7 === 0 ? 1 : 0))
+const HERO_MOSAIC_BLOCKS: readonly MosaicBlock[] = (() => {
+  const blocks: MosaicBlock[] = []
+  for (let i = 0; i < MOSAIC_COLS; i += 1) {
+    const hSteps = MOSAIC_STEPS[i % MOSAIC_STEPS.length]
+    const total = Math.min(4, hSteps + (i % 9 === 0 ? 1 : 0))
     if (total > 0) {
+      const band = (i % 3) as 0 | 1 | 2
       blocks.push({
-        x: i * cell,
-        y: 60 - total * cell,
-        w: cell,
-        h: total * cell,
+        x: i * MOSAIC_CELL,
+        y: MOSAIC_BASE_Y - total * MOSAIC_CELL,
+        w: MOSAIC_CELL,
+        h: total * MOSAIC_CELL,
         o: 1,
+        band,
       })
     }
-    // Отдельные парящие пиксели чуть выше линии эрозии
-    const hash = (i * 37 + 13) % 19
-    if (hash === 0 || hash === 5) {
-      const floatY = Math.max(0, 60 - (total + 1 + waveOffset) * cell)
+    const hash = (i * 37 + 13) % 17
+    if (hash === 0 || hash === 4) {
+      const floatY = Math.max(0, MOSAIC_BASE_Y - (total + 1) * MOSAIC_CELL)
       blocks.push({
-        x: i * cell,
+        x: i * MOSAIC_CELL,
         y: floatY,
-        w: cell,
-        h: cell,
-        o: hash === 0 ? 0.92 : 0.48,
+        w: MOSAIC_CELL,
+        h: MOSAIC_CELL,
+        o: hash === 0 ? 0.94 : 0.62,
+        band: 2,
       })
     }
-    if (hash === 11) {
+    if (hash === 9 || hash === 13) {
+      const floatY = Math.max(0, MOSAIC_BASE_Y - (total + 2) * MOSAIC_CELL)
       blocks.push({
-        x: i * cell,
-        y: Math.max(0, 60 - (total + 2) * cell),
-        w: cell,
-        h: cell,
-        o: 0.72,
+        x: i * MOSAIC_CELL,
+        y: floatY,
+        w: MOSAIC_CELL,
+        h: MOSAIC_CELL,
+        o: hash === 9 ? 0.85 : 0.45,
+        band: 3,
       })
     }
   }
+  return blocks
+})()
+
+export type HeroMosaicDissolveProps = {
+  scrollYProgress?: MotionValue<number>
+}
+
+/**
+ * Крупный ступенчатый пиксельный переход нижнего края Hero в var(--gm-canvas).
+ * При прокрутке 4 независимых слоя пикселей плавно поднимаются, усиливая растворение сцены.
+ */
+export function HeroMosaicDissolve({ scrollYProgress }: HeroMosaicDissolveProps = {}) {
+  const renderRects = (band: 0 | 1 | 2 | 3) =>
+    HERO_MOSAIC_BLOCKS.filter(block => block.band === band).map((block, index) => (
+      <rect
+        key={`${band}-${index}`}
+        x={block.x}
+        y={block.y}
+        width={block.w}
+        height={block.h}
+        fill="var(--gm-canvas)"
+        fillOpacity={block.o}
+      />
+    ))
 
   return (
     <div className="gm-hero-dissolve" aria-hidden="true">
       <svg
         className="gm-hero-dissolve-svg"
-        viewBox="0 0 1440 76"
+        viewBox={`0 0 1440 ${MOSAIC_HEIGHT}`}
         preserveAspectRatio="xMidYMax slice"
         shapeRendering="crispEdges"
       >
-        {blocks.map((block, index) => (
-          <rect
-            key={index}
-            x={block.x}
-            y={block.y}
-            width={block.w}
-            height={block.h}
-            fill="var(--gm-canvas)"
-            fillOpacity={block.o}
-          />
-        ))}
+        <rect x={0} y={MOSAIC_BASE_Y} width={1440} height={MOSAIC_HEIGHT - MOSAIC_BASE_Y} fill="var(--gm-canvas)" />
+        {scrollYProgress ? (
+          <AnimatedMosaicBands scrollYProgress={scrollYProgress} renderRects={renderRects} />
+        ) : (
+          <>
+            {renderRects(0)}
+            {renderRects(1)}
+            {renderRects(2)}
+            {renderRects(3)}
+          </>
+        )}
       </svg>
     </div>
+  )
+}
+
+function AnimatedMosaicBands({
+  scrollYProgress,
+  renderRects,
+}: {
+  scrollYProgress: MotionValue<number>
+  renderRects: (band: 0 | 1 | 2 | 3) => ReactNode
+}) {
+  const shouldReduceMotion = useReducedMotion()
+  const yBand0 = useTransform(scrollYProgress, [0, 0.55], [0, -6])
+  const yBand1 = useTransform(scrollYProgress, [0, 0.55], [14, -10])
+  const yBand2 = useTransform(scrollYProgress, [0, 0.55], [24, -18])
+  const oBand2 = useTransform(scrollYProgress, [0, 0.25, 0.55], [0.55, 0.95, 1])
+  const yBand3 = useTransform(scrollYProgress, [0, 0.55], [34, -26])
+  const oBand3 = useTransform(scrollYProgress, [0, 0.28, 0.55], [0.25, 0.8, 1])
+
+  if (shouldReduceMotion) {
+    return (
+      <>
+        {renderRects(0)}
+        {renderRects(1)}
+        {renderRects(2)}
+        {renderRects(3)}
+      </>
+    )
+  }
+
+  return (
+    <>
+      <motion.g style={{ y: yBand0 }}>{renderRects(0)}</motion.g>
+      <motion.g style={{ y: yBand1 }}>{renderRects(1)}</motion.g>
+      <motion.g style={{ y: yBand2, opacity: oBand2 }}>{renderRects(2)}</motion.g>
+      <motion.g style={{ y: yBand3, opacity: oBand3 }}>{renderRects(3)}</motion.g>
+    </>
   )
 }
 
@@ -90,6 +155,7 @@ export function HeroMosaicDissolve() {
  * Завершающая зелёная пиксельная травяная кромка (~76px) с тихой надписью GupkaMentor.
  */
 export function FooterGrassFringe() {
+  const shouldReduceMotion = useReducedMotion()
   const cell = 12
   const cols = 120
   const crownHeights = [
@@ -120,7 +186,6 @@ export function FooterGrassFringe() {
       })
     }
 
-    // Второй ряд светлой пиксельной фактуры внутри полосы травы
     if ((i * 7) % 3 === 0) {
       tufts.push({
         x: i * cell,
@@ -139,7 +204,6 @@ export function FooterGrassFringe() {
         fill: 'var(--gm-grass-deep)',
       })
     }
-    // Редкие высокие пиксели-травинки и цветочные искорки
     if (i % 17 === 4) {
       tufts.push({
         x: i * cell,
@@ -161,7 +225,14 @@ export function FooterGrassFringe() {
   }
 
   return (
-    <div className="gm-footer-fringe" aria-hidden="true">
+    <motion.div
+      className="gm-footer-fringe"
+      aria-hidden="true"
+      initial={shouldReduceMotion ? false : { opacity: 0.72, y: 12 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.1 }}
+      transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.55, ease: [0.23, 1, 0.32, 1] }}
+    >
       <svg
         className="gm-footer-fringe-svg"
         viewBox="0 0 1440 76"
@@ -193,7 +264,7 @@ export function FooterGrassFringe() {
           GupkaMentor
         </text>
       </svg>
-    </div>
+    </motion.div>
   )
 }
 
@@ -206,7 +277,6 @@ function buildSteppedCapsulePath(capsule: DiscoveryCapsule, cellW: number, cellH
   const y2 = Math.round((capsule.row + 1) * cellH - padY)
   const step = 4
 
-  // Ступенчатый пиксельный контур-капсула (без сглаженных кривых Безье)
   return [
     `M ${x1 + step * 2} ${y1}`,
     `H ${x2 - step * 2}`,
@@ -243,8 +313,10 @@ function isInsideCapsule(row: number, col: number): string | null {
 
 /**
  * Фирменная матрица находок GupkaMentor (~864x434px на десктопе, компактные пилюли ниже 920px).
+ * При попадании в кадр ступенчатые капсулы последовательно «прорисовываются» вокруг терминов.
  */
 export function DiscoveryWordGrid() {
+  const shouldReduceMotion = useReducedMotion()
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [pinnedId, setPinnedId] = useState<string | null>(null)
 
@@ -260,7 +332,6 @@ export function DiscoveryWordGrid() {
 
   return (
     <div className="gm-discovery is-revealed">
-      {/* Десктопная пиксельная матрица (>= 920px) */}
       <div className="gm-discovery-desktop">
         <svg
           className="gm-discovery-svg"
@@ -270,7 +341,6 @@ export function DiscoveryWordGrid() {
           role="group"
           aria-label="Ключевые методы PDLC в GupkaMentor: ИКР, Интервью, SMARTER, FTS5, Canvas, Бэклог, Story Map, Спринт, BYOK"
         >
-          {/* Подсветка букв матрицы */}
           {DISCOVERY_GRID_LINES.map((line, row) =>
             Array.from(line).map((char, col) => {
               if (char === ' ') return null
@@ -291,15 +361,25 @@ export function DiscoveryWordGrid() {
             }),
           )}
 
-          {/* Ступенчатые пиксельные капсулы поверх слов */}
-          {DISCOVERY_CAPSULES.map(cap => {
+          {DISCOVERY_CAPSULES.map((cap, idx) => {
             const isPinned = pinnedId === cap.id
             const isSelected = activeId === cap.id
             return (
-              <path
+              <motion.path
                 key={cap.id}
                 d={buildSteppedCapsulePath(cap, cellW, cellH)}
                 className={`gm-discovery-capsule${isSelected ? ' is-active' : ''}`}
+                initial={shouldReduceMotion ? false : { pathLength: 0, opacity: 0.2 }}
+                whileInView={{ pathLength: 1, opacity: 1 }}
+                viewport={{ once: true, amount: 0.25 }}
+                transition={
+                  shouldReduceMotion
+                    ? { duration: 0 }
+                    : {
+                        pathLength: { duration: 0.62, delay: idx * 0.08, ease: [0.23, 1, 0.32, 1] },
+                        opacity: { duration: 0.28, delay: idx * 0.08 },
+                      }
+                }
                 tabIndex={0}
                 role="button"
                 aria-pressed={isPinned}
@@ -327,7 +407,6 @@ export function DiscoveryWordGrid() {
         </p>
       </div>
 
-      {/* Компактная сетка для экранов уже 920px */}
       <ul className="gm-discovery-compact" aria-label="Ключевые методы PDLC в GupkaMentor">
         {DISCOVERY_CAPSULES.map(cap => (
           <li key={cap.id} className="gm-discovery-pill">
@@ -339,3 +418,4 @@ export function DiscoveryWordGrid() {
     </div>
   )
 }
+

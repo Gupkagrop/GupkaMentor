@@ -1,4 +1,4 @@
-import { type JSX, type KeyboardEvent, useEffect, useState } from 'react'
+import { type JSX, type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   ArrowUpRight,
@@ -415,7 +415,12 @@ function renderArtifactBody(stageId: StageId, isApplied: boolean): JSX.Element {
               <span className="gm-demo-capacity-num">36 / 40 ч</span>
             </div>
             <div className="gm-demo-capacity-bar" role="progressbar" aria-valuenow={36} aria-valuemin={0} aria-valuemax={40} aria-label="Заполненность спринта">
-              <div className="gm-demo-capacity-fill" style={{ width: '90%' }} />
+              <motion.div
+                className="gm-demo-capacity-fill"
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: 0.9 }}
+                transition={{ duration: 0.6, ease: [0.23, 1, 0.32, 1] }}
+              />
             </div>
           </div>
           <ul className="gm-demo-list">
@@ -469,6 +474,26 @@ export function InteractiveWorkspaceDemo({
   })
   const [selectedPromptByStage, setSelectedPromptByStage] = useState<Partial<Record<StageId, string>>>({})
   const [isNarrow, setIsNarrow] = useState(false)
+  const [isThinking, setIsThinking] = useState(false)
+  const thinkingTimerRef = useRef<number | null>(null)
+
+  const triggerThinking = () => {
+    if (prefersReducedMotion || typeof window === 'undefined') return
+    if (thinkingTimerRef.current !== null) window.clearTimeout(thinkingTimerRef.current)
+    setIsThinking(true)
+    thinkingTimerRef.current = window.setTimeout(() => {
+      thinkingTimerRef.current = null
+      setIsThinking(false)
+    }, 320)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (thinkingTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(thinkingTimerRef.current)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
@@ -588,7 +613,10 @@ export function InteractiveWorkspaceDemo({
                   aria-controls="gm-demo-tabpanel"
                   tabIndex={isSelected ? 0 : -1}
                   className="gm-demo-tab"
-                  onClick={() => setActiveId(stage.id)}
+                  onClick={() => {
+                    if (stage.id !== activeId) triggerThinking()
+                    setActiveId(stage.id)
+                  }}
                   onKeyDown={(event) => handleTabKeyDown(event, index)}
                 >
                   {isSelected ? (
@@ -631,17 +659,46 @@ export function InteractiveWorkspaceDemo({
               </div>
 
               <div className="gm-demo-tools" aria-label="Использованные инструменты чтения">
-                {activeStage.tools.map((tool) => (
-                  <span key={tool} className="gm-demo-tool-pill">
+                {activeStage.tools.map((tool, toolIdx) => (
+                  <motion.span
+                    key={`${activeStage.id}-${tool}`}
+                    className="gm-demo-tool-pill"
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={
+                      prefersReducedMotion
+                        ? { duration: 0 }
+                        : { duration: 0.24, delay: toolIdx * 0.06, ease: [0.23, 1, 0.32, 1] }
+                    }
+                  >
                     <Wrench size={10} aria-hidden="true" />
                     {tool}
-                  </span>
+                  </motion.span>
                 ))}
               </div>
 
               <div className="gm-demo-bubbles">
                 <div className="gm-demo-bubble gm-demo-bubble-user">{activeStage.userPrompt}</div>
-                <div className="gm-demo-bubble gm-demo-bubble-agent">{activeStage.agentMessage}</div>
+                {isThinking ? (
+                  <div className="gm-demo-bubble gm-demo-bubble-thinking" role="status" aria-live="polite">
+                    <span className="gm-thinking-dots" aria-hidden="true">
+                      <span className="gm-thinking-dot" />
+                      <span className="gm-thinking-dot" />
+                      <span className="gm-thinking-dot" />
+                    </span>
+                    <span>Наставник сверяет материалы…</span>
+                  </div>
+                ) : (
+                  <motion.div
+                    key={`agent-${activeStage.id}`}
+                    className="gm-demo-bubble gm-demo-bubble-agent"
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 5 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.22 }}
+                  >
+                    {activeStage.agentMessage}
+                  </motion.div>
+                )}
                 <AnimatePresence mode="wait">
                   {activeReply ? (
                     <motion.div
@@ -739,16 +796,20 @@ export function InteractiveWorkspaceDemo({
                     <p className="gm-demo-artifact-kicker">{activeStage.kicker}</p>
                     <h3 className="gm-demo-artifact-title">{activeStage.title}</h3>
                   </div>
-                  <span
+                  <motion.span
+                    key={`${activeStage.id}-${isCurrentApplied ? 'a' : 'd'}`}
                     className="gm-demo-stage-badge"
                     data-status={isCurrentApplied ? 'applied' : 'draft'}
+                    initial={prefersReducedMotion ? false : { scale: 0.92, opacity: 0.85 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 24 }}
                   >
                     {isCurrentApplied
                       ? activeStage.id === 'sprint'
                         ? 'Применено · Активный'
                         : 'Применено'
                       : 'Черновик ожидает подтверждения'}
-                  </span>
+                  </motion.span>
                 </div>
 
                 {renderArtifactBody(activeStage.id, isCurrentApplied)}

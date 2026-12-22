@@ -1,9 +1,9 @@
 import { type JSX, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { ArrowDownRight, CheckCircle2, Sparkles } from 'lucide-react'
-import storyParkImg from './assets/story-park.jpg'
-import storyWorkshopImg from './assets/story-workshop.jpg'
-import storySunsetImg from './assets/story-sunset.jpg'
+import { ArrowDownRight, CheckCircle2, Loader2, Sparkles } from 'lucide-react'
+import stageDiscoveryImg from './assets/stage-discovery.png'
+import stageDesignImg from './assets/stage-design.png'
+import stageDeliveryImg from './assets/stage-delivery.png'
 import './interactive.css'
 
 export type StoryAccordionProps = {
@@ -28,10 +28,10 @@ const STORY_PANELS: StoryPanelData[] = [
     id: 'research',
     badge: '1 Исследование',
     heading: 'Проверьте гипотезу',
-    image: storyParkImg,
-    width: 1152,
-    height: 864,
-    alt: 'Светлый парк для спокойного разбора гипотез и заметок интервью',
+    image: stageDiscoveryImg,
+    width: 1280,
+    height: 800,
+    alt: 'Пиксельный прибрежный сосновый дворик с открытым полевым блокнотом, компасом и чашкой кофе',
     checklist: [
       'Анализ интервью · 12 записей (пример)',
       'Поиск по FTS5 · M01–M04',
@@ -46,10 +46,10 @@ const STORY_PANELS: StoryPanelData[] = [
     id: 'smarter',
     badge: '2 Проектирование',
     heading: 'Определите, что войдёт в продукт',
-    image: storyWorkshopImg,
-    width: 864,
-    height: 1152,
-    alt: 'Светлая мастерская с арочными окнами, символизирующая проектирование продукта',
+    image: stageDesignImg,
+    width: 1280,
+    height: 800,
+    alt: 'Пиксельная солнечная студия с тремя арочными окнами на море, картой историй и чертежами на столе',
     checklist: [
       'Критерии SMARTER · 7 из 7',
       'Блоки Lean Canvas · заполнены',
@@ -64,10 +64,10 @@ const STORY_PANELS: StoryPanelData[] = [
     id: 'sprint',
     badge: '3 Разработка',
     heading: 'Запустите первый спринт',
-    image: storySunsetImg,
-    width: 672,
-    height: 756,
-    alt: 'Тёплый закат над спокойным горизонтом для этапа запуска первого спринта',
+    image: stageDeliveryImg,
+    width: 1280,
+    height: 800,
+    alt: 'Пиксельный балкон на закате с видом на парусники, сияющий маяк и настольную лампу',
     checklist: [
       'Оценка бэклога · 5 задач',
       'Ёмкость команды · 36 из 40 ч',
@@ -107,7 +107,7 @@ export function StoryAccordion({ onSelectStage }: StoryAccordionProps): JSX.Elem
               width={panel.width}
               height={panel.height}
               loading="lazy"
-              className="gm-story-bg"
+              className="gm-story-bg gm-pixel-art"
             />
             <span className="gm-story-scrim" aria-hidden="true" />
 
@@ -135,16 +135,33 @@ export function StoryAccordion({ onSelectStage }: StoryAccordionProps): JSX.Elem
                     <div className="gm-story-card-title">
                       <span>Контрольный список этапа</span>
                       <span style={{ fontFamily: "var(--gm-font-mono, 'IBM Plex Mono', monospace)", fontSize: 11 }}>
-                        4 / 4
+                        {isReplyOpen ? '4 / 4' : '3 / 4'}
                       </span>
                     </div>
                     <ul className="gm-story-checklist">
-                      {panel.checklist.map((item) => (
-                        <li key={item} className="gm-story-check-item">
-                          <CheckCircle2 size={15} className="gm-story-check-icon" aria-hidden="true" />
-                          <span>{item}</span>
-                        </li>
-                      ))}
+                      {panel.checklist.map((item, itemIdx) => {
+                        const isPendingLast = itemIdx === panel.checklist.length - 1 && !isReplyOpen
+                        return (
+                          <motion.li
+                            key={item}
+                            className={`gm-story-check-item${isPendingLast ? ' is-pending' : ''}`}
+                            initial={prefersReducedMotion ? false : { opacity: 0, x: -6 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={
+                              prefersReducedMotion
+                                ? { duration: 0 }
+                                : { duration: 0.24, delay: itemIdx * 0.055, ease: [0.23, 1, 0.32, 1] }
+                            }
+                          >
+                            {isPendingLast ? (
+                              <Loader2 size={15} className="gm-story-spinner" aria-hidden="true" />
+                            ) : (
+                              <CheckCircle2 size={15} className="gm-story-check-icon" aria-hidden="true" />
+                            )}
+                            <span>{item}</span>
+                          </motion.li>
+                        )
+                      })}
                     </ul>
 
                     <AnimatePresence initial={false}>

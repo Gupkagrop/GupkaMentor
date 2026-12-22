@@ -1,5 +1,5 @@
 import { type JSX, type PointerEvent, useRef, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react'
 import {
   Download,
   FileText,
@@ -9,8 +9,8 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
-import coastalMeadowImg from './assets/coastal-meadow.jpg'
-import storySunsetImg from './assets/story-sunset.jpg'
+import bentoMeadowImg from './assets/bento-meadow.png'
+import bentoHorizonImg from './assets/bento-horizon.png'
 import './interactive.css'
 
 type KnowledgeChipId = 'import' | 'fts5' | 'pii' | 'memory' | 'citations'
@@ -74,7 +74,9 @@ function renderKnowledgePreview(active: KnowledgeChipId): JSX.Element {
             <div className="gm-bento-row">
               <span className="gm-bento-row-main">
                 <Search size={14} aria-hidden="true" />
-                <span className="gm-bento-row-text">Запрос: «отмена подписки»</span>
+                <span className="gm-bento-row-text">
+                  Запрос: «отмена подписки<span className="gm-bento-caret" aria-hidden="true">|</span>»
+                </span>
               </span>
               <span className="gm-bento-ok-pill">2 совпадения</span>
             </div>
@@ -248,6 +250,10 @@ export function BentoSection(): JSX.Element {
   const sheenRef = useRef<HTMLSpanElement | null>(null)
   const rectRef = useRef<DOMRect | null>(null)
   const rafRef = useRef<number | null>(null)
+  const tiltX = useMotionValue(0)
+  const tiltY = useMotionValue(0)
+  const smoothRotateX = useSpring(tiltX, { stiffness: 220, damping: 24 })
+  const smoothRotateY = useSpring(tiltY, { stiffness: 220, damping: 24 })
 
   const handleCardPointerEnter = () => {
     if (cardRef.current) rectRef.current = cardRef.current.getBoundingClientRect()
@@ -255,6 +261,8 @@ export function BentoSection(): JSX.Element {
 
   const handleCardPointerLeave = () => {
     rectRef.current = null
+    tiltX.set(0)
+    tiltY.set(0)
     if (rafRef.current !== null && typeof window !== 'undefined') {
       window.cancelAnimationFrame(rafRef.current)
       rafRef.current = null
@@ -266,8 +274,12 @@ export function BentoSection(): JSX.Element {
     const rect = rectRef.current ?? cardRef.current?.getBoundingClientRect() ?? null
     if (!rect || !rect.width || !rect.height) return
     rectRef.current = rect
-    const x = event.clientX - rect.left - rect.width * 0.5
-    const y = event.clientY - rect.top - rect.height * 0.5
+    const nx = (event.clientX - rect.left) / rect.width - 0.5
+    const ny = (event.clientY - rect.top) / rect.height - 0.5
+    tiltX.set(-ny * 8)
+    tiltY.set(nx * 9)
+    const x = nx * rect.width
+    const y = ny * rect.height
     if (rafRef.current !== null) return
     rafRef.current = window.requestAnimationFrame(() => {
       rafRef.current = null
@@ -322,15 +334,25 @@ export function BentoSection(): JSX.Element {
 
         <div className="gm-bento-stage">
           <img
-            src={coastalMeadowImg}
-            alt="Светлый утренний луг с небом как фон демонстрации базы знаний"
-            width={1152}
-            height={648}
+            src={bentoMeadowImg}
+            alt="Пиксельный солнечный прибрежный луг с ручьём и полевыми цветами за карточкой базы знаний"
+            width={1280}
+            height={800}
             loading="lazy"
-            className="gm-bento-bg gm-bento-bg-meadow"
+            className="gm-bento-bg gm-bento-bg-meadow gm-pixel-art"
           />
           <span className="gm-bento-scrim" aria-hidden="true" />
           <div className="gm-bento-preview">
+            <div className="gm-bento-live-status">
+              <span className="gm-bento-live-dot" aria-hidden="true" />
+              <span>
+                {knowledgeTab === 'fts5'
+                  ? 'Индекс FTS5 активен'
+                  : knowledgeTab === 'pii'
+                    ? 'Маскировка перед отправкой'
+                    : 'Контекст проекта готов'}
+              </span>
+            </div>
             <AnimatePresence mode="wait">
               <motion.div
                 key={knowledgeTab}
@@ -387,46 +409,62 @@ export function BentoSection(): JSX.Element {
 
         <div className="gm-bento-stage gm-bento-stage-right">
           <img
-            src={storySunsetImg}
-            alt="Тёплое закатное небо за карточкой подключения LLM-провайдера"
-            width={672}
-            height={756}
+            src={bentoHorizonImg}
+            alt="Пиксельный бирюзовый морской горизонт с облаками и скалистым мысом за карточкой провайдера"
+            width={960}
+            height={1200}
             loading="lazy"
-            className="gm-bento-bg gm-bento-bg-sunset"
+            className="gm-bento-bg gm-bento-bg-sunset gm-pixel-art"
           />
           <span className="gm-bento-scrim" aria-hidden="true" />
 
-          <div
-            ref={cardRef}
-            className="gm-provider-card"
-            onPointerEnter={handleCardPointerEnter}
-            onPointerLeave={handleCardPointerLeave}
-            onPointerMove={handleCardPointerMove}
-          >
-            <span ref={sheenRef} className="gm-provider-sheen" aria-hidden="true" />
-            <div className="gm-provider-top">
-              <span className="gm-provider-brand">GupkaMentor · OpenAI-compat</span>
-              <span className="gm-provider-stream">SSE · token stream</span>
-            </div>
-            <div className="gm-provider-bottom">
-              <div className="gm-provider-meta">
-                <span className="gm-provider-sub">HTTPS · allowlist</span>
-                <span className="gm-provider-hosts">Cloud.ru / OpenRouter</span>
+          <div className="gm-provider-perspective">
+            <motion.div
+              ref={cardRef}
+              className="gm-provider-card"
+              style={
+                prefersReducedMotion
+                  ? undefined
+                  : { rotateX: smoothRotateX, rotateY: smoothRotateY, transformStyle: 'preserve-3d' }
+              }
+              onPointerEnter={handleCardPointerEnter}
+              onPointerLeave={handleCardPointerLeave}
+              onPointerMove={handleCardPointerMove}
+            >
+              <span ref={sheenRef} className="gm-provider-sheen" aria-hidden="true" />
+              <div className="gm-provider-top">
+                <span className="gm-provider-brand">GupkaMentor API</span>
+                <span className="gm-provider-stream">SSE · stream</span>
               </div>
-              <svg
-                className="gm-provider-chip-svg"
-                viewBox="0 0 36 28"
-                fill="none"
-                aria-hidden="true"
-              >
-                <rect x="1" y="1" width="34" height="26" rx="5" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" fill="rgba(255,255,255,0.08)" />
-                <path d="M12 1V27M24 1V27M1 10H12M24 10H35M1 18H12M24 18H35" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
-                <rect x="13" y="9" width="10" height="10" rx="2" stroke="rgba(255,255,255,0.5)" strokeWidth="1" />
-              </svg>
-            </div>
+              <div className="gm-provider-bottom">
+                <div className="gm-provider-meta">
+                  <span className="gm-provider-sub">OpenAI-compat · HTTPS</span>
+                  <span className="gm-provider-hosts">Cloud.ru / OpenRouter</span>
+                </div>
+                <svg
+                  className="gm-provider-chip-svg"
+                  viewBox="0 0 36 28"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect x="1" y="1" width="34" height="26" rx="5" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" fill="rgba(255,255,255,0.08)" />
+                  <path d="M12 1V27M24 1V27M1 10H12M24 10H35M1 18H12M24 18H35" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
+                  <rect x="13" y="9" width="10" height="10" rx="2" stroke="rgba(255,255,255,0.5)" strokeWidth="1" />
+                </svg>
+              </div>
+            </motion.div>
           </div>
 
           <div className="gm-bento-preview">
+            <div className="gm-bento-progress-track" aria-hidden="true">
+              <motion.div
+                key={`prog-${providerTab}`}
+                className="gm-bento-progress-fill"
+                initial={prefersReducedMotion ? false : { scaleX: 0 }}
+                animate={{ scaleX: providerTab === 'export' ? 1 : 0.72 }}
+                transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.55, ease: [0.23, 1, 0.32, 1] }}
+              />
+            </div>
             <AnimatePresence mode="wait">
               <motion.div
                 key={providerTab}

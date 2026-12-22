@@ -18,8 +18,8 @@ import '@fontsource/ibm-plex-mono/cyrillic-400.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
 import '@fontsource/ibm-plex-mono/cyrillic-500.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
-import heroRooftop from './assets/hero-rooftop.jpg'
-import storyWorkshop from './assets/story-workshop.jpg'
+import heroObservatory from './assets/hero-observatory.png'
+import closingLighthouse from './assets/closing-lighthouse.png'
 import { InteractiveWorkspaceDemo, type StageId } from './InteractiveWorkspaceDemo'
 import { StoryAccordion } from './StoryAccordion'
 import { BentoSection } from './BentoSection'
@@ -82,13 +82,21 @@ export function LandingPage({
   const [isScrolled, setIsScrolled] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const heroRef = useRef<HTMLElement>(null)
+  const closingCardRef = useRef<HTMLDivElement>(null)
   const shouldReduceMotion = useReducedMotion()
 
   const { scrollYProgress } = useScroll({
     target: heroRef,
     offset: ['start start', 'end start'],
   })
-  const parallaxY = useTransform(scrollYProgress, [0, 1], shouldReduceMotion ? [0, 0] : [0, 72])
+  const parallaxY = useTransform(scrollYProgress, [0, 1], shouldReduceMotion ? [0, 0] : [0, 84])
+  const parallaxScale = useTransform(scrollYProgress, [0, 1], shouldReduceMotion ? [1, 1] : [1.0, 1.07])
+
+  const { scrollYProgress: closingProgress } = useScroll({
+    target: closingCardRef,
+    offset: ['start end', 'end start'],
+  })
+  const closingImgY = useTransform(closingProgress, [0, 1], shouldReduceMotion ? [0, 0] : [-18, 18])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -332,17 +340,17 @@ export function LandingPage({
         </header>
 
         <main id="main-content">
-          {/* 1. Hero — солнечная терраса с чистым небом слева и уведомлениями справа */}
+          {/* 1. Hero — солнечная береговая обсерватория с чистым небом слева и рабочим столом справа */}
           <section ref={heroRef} className="gm-hero" aria-label="Вступление">
-            <motion.div className="gm-hero-media" style={{ y: parallaxY }}>
+            <motion.div className="gm-hero-media" style={{ y: parallaxY, scale: parallaxScale }}>
               <img
-                src={heroRooftop}
-                alt="Солнечная терраса-мастерская на крыше города с садом, бассейном и рабочим столом"
-                width={1344}
-                height={756}
+                src={heroObservatory}
+                alt="Пиксельная солнечная терраса береговой обсерватории с видом на море, маяк, ноутбук и рабочий блокнот"
+                width={1280}
+                height={720}
                 fetchPriority="high"
                 decoding="async"
-                className="gm-hero-img"
+                className="gm-hero-img gm-pixel-art"
               />
             </motion.div>
 
@@ -350,9 +358,32 @@ export function LandingPage({
 
             <div className="gm-hero-stage">
               <div className="gm-hero-copy">
-                <h1 className="gm-hero-title">{HERO_COPY.title}</h1>
-                <p className="gm-hero-support">{HERO_COPY.support}</p>
-                <div className="gm-hero-actions">
+                <motion.h1
+                  className="gm-hero-title"
+                  initial={shouldReduceMotion ? false : { opacity: 0.01, y: 18 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.6, ease: [0.23, 1, 0.32, 1] }}
+                >
+                  {HERO_COPY.title}
+                </motion.h1>
+                <motion.p
+                  className="gm-hero-support"
+                  initial={shouldReduceMotion ? false : { opacity: 0.01, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={
+                    shouldReduceMotion ? { duration: 0 } : { duration: 0.6, delay: 0.09, ease: [0.23, 1, 0.32, 1] }
+                  }
+                >
+                  {HERO_COPY.support}
+                </motion.p>
+                <motion.div
+                  className="gm-hero-actions"
+                  initial={shouldReduceMotion ? false : { opacity: 0.01, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={
+                    shouldReduceMotion ? { duration: 0 } : { duration: 0.55, delay: 0.18, ease: [0.23, 1, 0.32, 1] }
+                  }
+                >
                   {authLoading ? (
                     <a href="#demo" className="gm-key-light" onClick={handleAnchorLink('#demo')}>
                       {HERO_COPY.secondaryCta}
@@ -375,23 +406,33 @@ export function LandingPage({
                       </a>
                     </>
                   )}
-                </div>
+                </motion.div>
               </div>
 
-              {/* Стек уведомлений над садом в правом нижнем секторе */}
+              {/* Стек уведомлений над рабочим столом в правом нижнем секторе */}
               <ul className="gm-hero-notices" aria-label="Примеры статусов ИИ-наставника">
                 {HERO_NOTICES.map((notice, index) => (
-                  <li
+                  <motion.li
                     key={notice.id}
                     className="gm-hero-notice"
-                    style={{ animationDelay: `${0.16 + index * 0.13}s` }}
+                    initial={shouldReduceMotion ? false : { opacity: 0, y: 18, scale: 0.92 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0 }
+                        : {
+                            duration: 0.52,
+                            delay: 0.26 + index * 0.14,
+                            ease: [0.34, 1.56, 0.64, 1],
+                          }
+                    }
                   >
                     <span className={`gm-notice-dot is-${notice.tone}`} aria-hidden="true" />
                     <span className="gm-notice-body">
                       <span className="gm-notice-title">{notice.title}</span>
                       <span className="gm-notice-meta">{notice.meta}</span>
                     </span>
-                  </li>
+                  </motion.li>
                 ))}
               </ul>
             </div>
@@ -401,17 +442,24 @@ export function LandingPage({
               className="gm-hero-pill"
               onClick={handleAnchorLink('#demo')}
             >
+              <span className="gm-hero-pill-dot" aria-hidden="true" />
               <span>{HERO_COPY.scrollPill}</span>
               <ArrowDown size={13} aria-hidden="true" />
             </a>
 
-            <HeroMosaicDissolve />
+            <HeroMosaicDissolve scrollYProgress={scrollYProgress} />
           </section>
 
           {/* 2. Обзор рабочего пространства (#demo) */}
           <section id="demo" className="gm-section gm-overview" aria-labelledby="gm-overview-title">
             <div className="gm-marketing-container">
-              <div className="gm-section-header is-centered">
+              <motion.div
+                className="gm-section-header is-centered"
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.55, ease: [0.23, 1, 0.32, 1] }}
+              >
                 <h2 id="gm-overview-title" className="gm-heading-two-tone">
                   Один кабинет для всей разработки.
                   <span className="gm-tone-faint"> ИИ-наставник держит контекст.</span>
@@ -419,9 +467,17 @@ export function LandingPage({
                 <p className="gm-section-lead">
                   Переключайтесь между семью разделами PDLC, проверяйте ссылки на источники и подтверждайте черновики одной кнопкой.
                 </p>
-              </div>
+              </motion.div>
 
-              <div className="gm-overview-demo-wrap">
+              <motion.div
+                className="gm-overview-demo-wrap"
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 22 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.1 }}
+                transition={
+                  shouldReduceMotion ? { duration: 0 } : { duration: 0.62, delay: 0.08, ease: [0.23, 1, 0.32, 1] }
+                }
+              >
                 <InteractiveWorkspaceDemo
                   activeStageId={activeStageId}
                   onActiveStageChange={setActiveStageId}
@@ -429,16 +485,27 @@ export function LandingPage({
                   ctaLabel={demoCtaLabel}
                   onNavigate={handleNavigate}
                 />
-              </div>
+              </motion.div>
 
               <div className="gm-editorial-grid">
-                {EDITORIAL_COLUMNS.map(column => (
-                  <div key={column.id} className="gm-editorial-col">
+                {EDITORIAL_COLUMNS.map((column, index) => (
+                  <motion.div
+                    key={column.id}
+                    className="gm-editorial-col"
+                    initial={shouldReduceMotion ? false : { opacity: 0, y: 16 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.25 }}
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0 }
+                        : { duration: 0.48, delay: index * 0.08, ease: [0.23, 1, 0.32, 1] }
+                    }
+                  >
                     <p className="gm-editorial-text">
                       <strong className="gm-editorial-lead">{column.lead}</strong>{' '}
                       {column.body}
                     </p>
-                  </div>
+                  </motion.div>
                 ))}
               </div>
             </div>
@@ -447,35 +514,59 @@ export function LandingPage({
           {/* 3. Пошаговые этапы (#stages) */}
           <section id="stages" className="gm-section gm-stories" aria-labelledby="gm-stories-title">
             <div className="gm-marketing-container">
-              <div className="gm-section-header is-centered">
+              <motion.div
+                className="gm-section-header is-centered"
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.55, ease: [0.23, 1, 0.32, 1] }}
+              >
                 <h2 id="gm-stories-title" className="gm-heading-two-tone">
                   От сырой идеи до активного спринта.
                   <span className="gm-tone-faint"> Шаг за шагом с проверкой фактов.</span>
                 </h2>
-              </div>
+              </motion.div>
             </div>
 
-            <div className="gm-stories-wrap">
+            <motion.div
+              className="gm-stories-wrap"
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.12 }}
+              transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.6, ease: [0.23, 1, 0.32, 1] }}
+            >
               <StoryAccordion onSelectStage={handleSelectStoryStage} />
-            </div>
+            </motion.div>
           </section>
 
           {/* 4. Асимметричная секция возможностей (#features) */}
           <section id="features" className="gm-section gm-bento" aria-label="Возможности платформы">
-            <div className="gm-marketing-container">
+            <motion.div
+              className="gm-marketing-container"
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.12 }}
+              transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.6, ease: [0.23, 1, 0.32, 1] }}
+            >
               <BentoSection />
-            </div>
+            </motion.div>
           </section>
 
           {/* 5. Матрица находок PDLC */}
           <section className="gm-section gm-discovery-section" aria-labelledby="gm-discovery-title">
             <div className="gm-marketing-container">
-              <div className="gm-section-header is-centered">
+              <motion.div
+                className="gm-section-header is-centered"
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.25 }}
+                transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.55, ease: [0.23, 1, 0.32, 1] }}
+              >
                 <h2 id="gm-discovery-title" className="gm-heading-small-two-tone">
                   От формулировки ИКР до готового спринта.
                   <span className="gm-tone-faint"> Все методы PDLC в одном потоке.</span>
                 </h2>
-              </div>
+              </motion.div>
 
               <DiscoveryWordGrid />
             </div>
@@ -484,12 +575,18 @@ export function LandingPage({
           {/* 6. Компактный FAQ на семантических <details> */}
           <section id="faq" className="gm-section gm-faq-section" aria-labelledby="gm-faq-title">
             <div className="gm-faq-container">
-              <div className="gm-section-header is-centered">
+              <motion.div
+                className="gm-section-header is-centered"
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.25 }}
+                transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.55, ease: [0.23, 1, 0.32, 1] }}
+              >
                 <h2 id="gm-faq-title" className="gm-heading-small-two-tone">
                   Частые вопросы.
                   <span className="gm-tone-faint"> Коротко о данных и работе ИИ.</span>
                 </h2>
-              </div>
+              </motion.div>
 
               <div className="gm-faq-list">
                 {FAQ_ITEMS.map((item, index) => (
@@ -556,16 +653,24 @@ export function LandingPage({
               </div>
             </div>
 
-            <div className="gm-closing-card">
+            <motion.div
+              ref={closingCardRef}
+              className="gm-closing-card"
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 24 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.62, ease: [0.23, 1, 0.32, 1] }}
+            >
               <div className="gm-closing-card-inner">
-                <img
-                  src={storyWorkshop}
-                  alt="Светлая мастерская с арочными окнами, макетами и роборуками за работой"
-                  width={864}
-                  height={1152}
+                <motion.img
+                  src={closingLighthouse}
+                  alt="Пиксельный белый маяк на зелёном мысе у бирюзового моря с облаками"
+                  width={900}
+                  height={1200}
                   loading="lazy"
                   decoding="async"
-                  className="gm-closing-card-img"
+                  style={{ y: closingImgY }}
+                  className="gm-closing-card-img gm-pixel-art"
                 />
                 <div className="gm-closing-card-scrim" aria-hidden="true" />
                 <div className="gm-closing-card-panel">
@@ -584,7 +689,7 @@ export function LandingPage({
                   </a>
                 </div>
               </div>
-            </div>
+            </motion.div>
           </div>
 
           <FooterGrassFringe />

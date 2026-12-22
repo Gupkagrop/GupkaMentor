@@ -452,6 +452,12 @@
   will-change: transform;
 }
 
+.gm-pixel-art {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
 .gm-hero-img {
   width: 100%;
   height: 100%;
@@ -466,8 +472,8 @@
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 64% 58% at 22% 30%, rgba(16, 46, 86, 0.54) 0%, rgba(16, 46, 86, 0.22) 52%, rgba(16, 46, 86, 0) 80%),
-    linear-gradient(180deg, rgba(16, 42, 78, 0.38) 0%, rgba(16, 42, 78, 0.08) 38%, rgba(16, 42, 78, 0.2) 100%);
+    radial-gradient(ellipse 68% 60% at 24% 30%, rgba(14, 42, 82, 0.62) 0%, rgba(14, 42, 82, 0.28) 54%, rgba(14, 42, 82, 0) 82%),
+    linear-gradient(180deg, rgba(16, 42, 78, 0.42) 0%, rgba(16, 42, 78, 0.14) 42%, rgba(16, 42, 78, 0.22) 100%);
 }
 
 .gm-hero-stage {
@@ -486,7 +492,6 @@
 
 .gm-hero-copy {
   max-width: 600px;
-  animation: gm-hero-enter 0.6s cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
 .gm-hero-title {
@@ -547,7 +552,6 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
     0 8px 20px rgba(0, 0, 0, 0.22);
   color: #f8faf8;
-  animation: gm-notice-pop 0.52s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 .gm-hero-notice:nth-child(2) {
@@ -605,16 +609,16 @@
 .gm-hero-pill {
   position: absolute;
   left: 50%;
-  bottom: 88px;
+  bottom: 138px;
   z-index: 3;
   transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(19, 34, 54, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(16, 32, 52, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.34);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   color: #ffffff;
@@ -623,21 +627,29 @@
   letter-spacing: 0.05em;
   text-transform: uppercase;
   white-space: nowrap;
-  transition: background-color 0.16s ease, transform 0.16s ease;
+  transition: background-color 0.16s ease;
+}
+
+.gm-hero-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #6ee787;
+  animation: gm-dot-pulse 2.2s ease-in-out infinite;
 }
 
 .gm-hero-pill:hover {
-  background: rgba(19, 34, 54, 0.72);
+  background: rgba(16, 32, 52, 0.78);
 }
 
-/* Пиксельное растворение нижнего края Hero */
+/* Крупное ступенчатое пиксельное растворение нижнего края Hero */
 .gm-hero-dissolve {
   position: absolute;
   left: 0;
   right: 0;
   bottom: -1px;
   z-index: 4;
-  height: 76px;
+  height: 136px;
   pointer-events: none;
   line-height: 0;
 }
@@ -645,7 +657,7 @@
 .gm-hero-dissolve-svg {
   display: block;
   width: 100%;
-  height: 76px;
+  height: 136px;
 }
 
 /* ==================== Общие контейнеры и типографика ==================== */
@@ -1070,7 +1082,8 @@
 
 .gm-closing-card-img {
   width: 100%;
-  height: 100%;
+  height: calc(100% + 44px);
+  margin-top: -22px;
   object-fit: cover;
   object-position: center 42%;
   display: block;
@@ -1145,6 +1158,17 @@
 
 /* ==================== Анимации ==================== */
 
+@keyframes gm-dot-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.84);
+  }
+}
+
 @keyframes gm-hero-enter {
   from {
     opacity: 0.01;
@@ -1180,7 +1204,7 @@
 
   .gm-hero-stage {
     padding-top: 120px;
-    padding-bottom: 132px;
+    padding-bottom: 196px;
   }
 
   .gm-hero-notices {
@@ -1236,7 +1260,7 @@
 
   .gm-hero-stage {
     min-height: 680px;
-    padding: 108px 16px 132px;
+    padding: 108px 16px 196px;
     gap: 28px;
   }
 
@@ -1279,7 +1303,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .gm-hero-copy,
-  .gm-hero-notice {
+  .gm-hero-notice,
+  .gm-hero-pill-dot {
     animation: none;
   }
 
