@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { apiRequest } from '../api/client'
 import type { BacklogItemOut, MaterialOut, SprintDetailOut, TeamReviewOut } from '../api/types'
+import { useNavigation } from '../platform/NavigationContext'
 import { ExternalLinkIcon } from '../ExternalLinkIcon'
 import { useWorkspaceContext } from './WorkspaceContext'
 import {
@@ -76,6 +77,8 @@ export function WorkspaceSearchBox({
   onSelectTarget,
   fetchHits = defaultFetchHits,
 }: WorkspaceSearchBoxProps) {
+  const nav = useNavigation()
+  const previousFocus = useRef<HTMLElement | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -108,15 +111,27 @@ export function WorkspaceSearchBox({
 
   const activeServerHits = selectCurrentServerHits(serverResult, projectId, trimmedQuery)
 
-  const groups = useMemo(
+  const searchGroups = useMemo(
     () => mergeAndGroupSearchOptions(localOptions, activeServerHits),
     [localOptions, activeServerHits],
   )
 
-  const flatOptions = useMemo(() => groups.flatMap(group => group.items), [groups])
-  const showPopover = open && (trimmedQuery.length > 0 || mobileOpen)
+  const commands = [...(nav?.sections ?? []), ...(nav?.favorites.filter(r => !r.key.startsWith('module:')) ?? [])]
+    .filter(row => row.label.toLowerCase().includes(trimmedQuery.toLowerCase()))
+    .map(row => ({
+      title: row.label, optionId: 'ws-' + row.key, badge: 'Перейти', snippet: null, href: row.href,
+    }))
+  type Option = WorkspaceSearchOption | typeof commands[number]
+  const groups: { key: string; label: string; items: Option[] }[] = [...searchGroups]
+  if (commands.length) groups.push({ key: 'commands', label: 'Быстрые команды', items: commands })
+  const flatOptions = groups.flatMap(group => group.items)
+  const showPopover = open && (trimmedQuery.length > 0 || mobileOpen || commands.length > 0)
   const activeOption =
     activeIndex >= 0 && activeIndex < flatOptions.length ? flatOptions[activeIndex] : null
+
+  useEffect(() => {
+    if (showPopover && activeOption) document.getElementById(activeOption.optionId)?.scrollIntoView({ block: 'nearest' })
+  }, [showPopover, activeOption?.optionId])
 
   useEffect(() => {
     setActiveIndex(flatOptions.length > 0 ? 0 : -1)
@@ -157,9 +172,12 @@ export function WorkspaceSearchBox({
 
   useEffect(() => {
     function onGlobalKeyDown(event: KeyboardEvent) {
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.code === 'KeyK' || event.key.toLowerCase() === 'k')) {
         if (document.querySelector('dialog[open]')) return
         event.preventDefault()
+        if (document.activeElement !== inputRef.current) {
+          previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        }
         setMobileOpen(true)
         setOpen(true)
         requestAnimationFrame(() => {
@@ -189,13 +207,16 @@ export function WorkspaceSearchBox({
     if (mobileOpen) {
       setMobileOpen(false)
       if (restoreMobileTrigger) {
-        requestAnimationFrame(() => triggerRef.current?.focus())
+        const previous = previousFocus.current
+        previousFocus.current = null
+        requestAnimationFrame(() => (previous?.isConnected ? previous : triggerRef.current)?.focus())
       }
     }
   }
 
-  function handleSelect(option: WorkspaceSearchOption) {
-    onSelectTarget(option.target)
+  function handleSelect(option: Option) {
+    if ('href' in option) nav?.go(option.href)
+    else onSelectTarget(option.target)
     setOpen(false)
     setMobileOpen(false)
   }
@@ -264,6 +285,11 @@ export function WorkspaceSearchBox({
               setOpen(true)
             }}
             onKeyDown={event => {
+              if (showPopover && (event.key === 'Home' || event.key === 'End')) {
+                event.preventDefault()
+                setActiveIndex(event.key === 'Home' ? 0 : flatOptions.length - 1)
+                return
+              }
               if (event.key === 'ArrowDown') {
                 event.preventDefault()
                 setOpen(true)
@@ -329,7 +355,7 @@ export function WorkspaceSearchBox({
 
         {showPopover && (
           <div className="workspace-search-popover">
-            {trimmedQuery.length === 0 ? (
+            {trimmedQuery.length === 0 && !commands.length ? (
               <p className="workspace-search-hint" role="status">
                 Начните ввод, чтобы найти окно, артефакт, материал, задачу, спринт или встречу.
               </p>
@@ -398,7 +424,12 @@ export function WorkspaceSearchBox({
               <a
                 className="workspace-search-global-link"
                 href={globalSearchHref}
-                onClick={() => setOpen(false)}
+                onClick={event => {
+                  setOpen(false)
+                  if (!nav || event.metaKey || event.ctrlKey) return
+                  event.preventDefault()
+                  nav.go(globalSearchHref)
+                }}
               >
                 <span>Искать по всем проектам</span>
                 <ExternalLinkIcon />

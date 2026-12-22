@@ -28,13 +28,15 @@
      id: 'github',
      label: 'GitHub',
      href: '/github',
-     icon: 'github', // добавьте иконку в ModuleIcon внутри AppShell.tsx
+     icon: 'github', // добавьте иконку в NavigationFrame.tsx и ModuleIcon в AppShell.tsx
      isActive: route => route.name === 'github',
      showInDesktopNav: true,
      showInMobileBar: true,
    }
    ```
 3. Для приватного SPA-маршрута добавьте `"github"` в `_PRIVATE_APP_PREFIXES` ([frontend_serving.py](../backend/app/core/frontend_serving.py)) и строки `Disallow: /github` / `Disallow: /github/` в обе секции [robots.txt](../frontend/public/robots.txt).
+
+В C2 общая палитра объединяет доступные разделы обеих поверхностей. Флаги `showInDesktopNav` и `showInMobileBar` задают выбор быстрых кнопок для каждой раскладки. Сохраняйте стабильный `id`. Избранное хранит ключ `module:<id>`, а название и адрес берёт из актуального реестра. Для проверки запустите `node --test tests/navigation.test.mjs` в `frontend`.
 
 ## Шаг 3. Опциональная вкладка внутри проекта (`Workspace`)
 

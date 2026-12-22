@@ -15,6 +15,7 @@ import { Smarter } from './Smarter'
 import { Sprints } from './Sprints'
 import { StoryMap } from './StoryMap'
 import { Theory } from './Theory'
+import { Favorite } from '../platform/NavigationContext'
 import { TrainerPanel } from './TrainerPanel'
 import { useWorkspaceContext, type WorkspaceContextValue } from './WorkspaceContext'
 import { isTheoryTab, tabCount, tabLimit, theorySection, theoryTab, type Panel, type TheoryTab, type ToolId } from './panels'
@@ -540,6 +541,7 @@ export function WorkspacePanel({ panel, other }: { panel: Panel; other: Panel | 
           </div>
         </div>
         <div className="workspace-toolbar-actions">
+          {panel.active && <Favorite id={'tool:' + state.project.id + ':' + panel.active} label={meta.tabLabel(panel.active)} />}
           {other ? (
             <>
               {!state.isMobile && (

@@ -1,29 +1,14 @@
 .dc {
-  --rail: 218px;
   --line: 1px solid var(--gm-edge);
-  display: grid;
-  grid-template: 68px 1fr / var(--rail) minmax(0,1fr);
-  min-height: 100dvh;
-  background: var(--gm-canvas);
+  width: min(100%,1040px);
   color: var(--gm-heading);
   font: 14px/1.5 var(--gm-font-sans);
-
 }
-.dc[data-compact=true] { --rail: 72px }
 .dc :is(h1,h2,h3,p,ul) { margin: 0 }
 .dc :where(button,select,a):where(:not(.account-menu *, .gm-theme-btn)) { color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: none; font: inherit }
 .dc :where(button,a) { transition: color .16s,background-color .16s,transform .16s }
 .dc :is(button,select,a):focus-visible { outline: 2px solid var(--gm-accent-blue); outline-offset: 2px }
 .dc .lucide { flex: none; width: 18px; height: 18px; stroke-width: 1.7 }
-.dc > header { grid-column: 1/-1; display: flex; align-items: center; gap: 12px; padding: 0 28px 0 16px; border-bottom: var(--line) }
-.dc .dc-logo { font: 600 26px/1 var(--gm-font-serif); letter-spacing: -.035em; margin-right: auto }
-.dc-fold, .dc-more button { display: grid; place-items: center; width: 38px; height: 40px; border-radius: 9px }
-.dc-rail { background: var(--gm-panel); border-right: var(--line); padding: 26px 14px; overflow: hidden }
-.dc-rail a, .dc-more a { display: flex; gap: 14px; padding: 0 12px; align-items: center; min-height: 44px; margin-bottom: 4px; border-radius: 10px; white-space: nowrap; color: var(--gm-body); font-weight: 500 }
-.dc [aria-current=page] { background: var(--gm-raised); color: var(--gm-heading); box-shadow: var(--gm-shadow-card),0 0 0 1px var(--gm-edge) }
-.dc [aria-current=page] svg { color: var(--gm-accent-blue) }
-.dc[data-compact=true] .dc-rail span, .dc-bottom { display: none }
-.dc main { width: min(100% - 88px,1040px); margin: 0 auto; padding: 44px 0 32px }
 .dc-heading { display: flex; gap: 10px; align-items: center; justify-content: space-between }
 .dc h1 { font-size: 32px; font-weight: 550; letter-spacing: -.04em }
 .dc h2 { font-size: 20px; letter-spacing: -.03em; font-weight: 570 }
@@ -56,8 +41,6 @@
 .dc-recent .dc-heading a { min-height: 32px; gap: 4px; color: var(--gm-body) }
 .dc-recent .dc-add { padding: 0; color: var(--gm-accent-blue); justify-content: flex-start }
 .dc-add svg { margin: 0!important; color: inherit!important }
-.dc-folder { color: var(--gm-accent-blue); display: grid; place-items: center }
-.dc-folder svg { fill: var(--gm-accent-soft) }
 .dc-recent button:nth-of-type(3n+2) .dc-folder { color: var(--gm-warn-fg) }
 .dc-recent button:nth-of-type(3n+2) .dc-folder svg { fill: var(--gm-warn-bg) }
 .dc-recent button:nth-of-type(3n) .dc-folder { color: var(--gm-ok-fg) }
@@ -85,16 +68,13 @@
 .dc-state button { text-decoration: underline }
 .dc footer { margin-top: 30px; font-size: 12px; color: var(--gm-faint) }
 @media (hover:hover) {
-  .dc-fold:hover,.dc-rail a:hover,.dc-chat:hover { background-color: var(--gm-subsurface-hover) }
+  .dc-chat:hover { background-color: var(--gm-subsurface-hover) }
   .dc-key:hover { background: var(--gm-key-dark-hover) }
   .dc-task:hover,.dc-recent button:hover,.dc-tabs button:hover { color: var(--gm-accent-blue) }
 }
 .dc :is(.dc-key,.dc-chat):active { transform: translateY(2px); box-shadow: none }
 
 @media (max-width: 1150px) {
-  .dc { --rail: 72px }
-  .dc-rail span,.dc-fold { display: none }
-  .dc main { width: calc(100% - 56px) }
   .dc-grid { gap: 30px 26px; grid-template-columns: minmax(0,1.8fr) minmax(214px,1fr) }
   .dc-resume { padding: 22px }
   .dc-row { grid-template-columns: 1fr 100px 138px }
@@ -107,13 +87,6 @@
   .dc-resume { padding: 28px }
 }
 @media (max-width: 767px) {
-  .dc { display: block }
-  .dc > header { height: 60px; padding: 0 16px; gap: 8px }
-  .dc .dc-logo { font-size: 23px }
-  .dc .account-menu-name { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
-  .dc .account-menu-chevron,.dc-rail { display: none }
-  .dc .account-menu-trigger,.dc .gm-theme-btn { width: 44px; height: 44px; padding: 0; justify-content: center }
-  .dc main { width: calc(100% - 36px); padding: 24px 0 calc(96px + env(safe-area-inset-bottom)) }
   .dc h1 { font-size: 22px; line-height: 1.2 }
   .dc-title { margin-bottom: 20px }
   .dc-chat { flex: none; font-size: 13px; padding: 0 10px; min-height: 44px; gap: 6px }
@@ -129,12 +102,6 @@
   .dc-filter select { max-width: 122px }
   .dc-row { grid-template-columns: 1fr 136px; gap: 6px; padding: 12px 0 }
   .dc-task { grid-column: 1/-1 }
-  .dc-bottom { display: flex; position: fixed; bottom: 0; inset-inline: 0; border-top: var(--line); background: var(--gm-raised); z-index: 4; padding: 5px 8px calc(5px + env(safe-area-inset-bottom)) }
-  .dc-bottom :is(a,button) { display: flex; flex: 1; align-items: center; flex-direction: column; justify-content: center; gap: 3px; font-size: 11px; height: 52px; border-radius: 10px }
-  .dc-bottom [aria-current] { color: var(--gm-accent-blue); box-shadow: none; background: var(--gm-accent-soft) }
-  .dc-more { margin: auto auto 0; width: 100%; max-width: none; border: 0; background: var(--gm-canvas); color: inherit; border-radius: 20px 20px 0 0; padding: 0 }
-  .dc-more > div { padding: 16px 18px calc(20px + env(safe-area-inset-bottom)) }
-  .dc-more::backdrop { background: var(--gm-backdrop) }
 }
 @media (max-width: 375px) {
   .dc h1 { font-size: 19px }
@@ -145,8 +112,7 @@
   .dc-filter select { max-width: 112px }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .dc-rail span,.dc-art { animation: dc-in .24s ease-out }
-  .dc-more[open] { animation: dc-in .25s cubic-bezier(.2,.8,.2,1) }
+  .dc-art { animation: dc-in .24s ease-out }
   .dc-resume,.dc-tasks ul { animation: dc-in .22s ease-out }
   @keyframes dc-in { from { opacity: 0; transform: translateY(9px) } }
 }

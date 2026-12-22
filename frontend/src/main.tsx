@@ -21,6 +21,7 @@ import { CookieNotice } from './Legal'
 import { AppErrorBoundary } from './ErrorPage'
 import { applyDocumentTheme, readThemeCookie } from './theme'
 import './styles.css'
+import './platform/surfaces.css'
 
 applyDocumentTheme(readThemeCookie())
 

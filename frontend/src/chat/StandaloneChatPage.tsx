@@ -35,6 +35,7 @@ import {
 import { useLlmSession } from '../api/llmSession'
 import { projectApi } from '../api/projects'
 import type { ProjectOut } from '../api/types'
+import { Favorite, useNavigation } from '../platform/NavigationContext'
 import { AppShell } from '../platform/AppShell'
 import { ByokSettingsModal } from '../platform/ByokSettingsModal'
 import { routePath } from '../router'
@@ -66,6 +67,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
   const { onNavigate } = shellProps
   const llmSession = useLlmSession()
 
+  const nav = useNavigation()
   const [threads, setThreads] = useState<ChatThreadOut[]>([])
   const [threadsLoading, setThreadsLoading] = useState(true)
   const [threadsError, setThreadsError] = useState('')
@@ -320,11 +322,12 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
       const updated = await chatApi.updateThread(targetId, { title: cleaned })
       setThreads(prev => sortThreads(prev.map(item => (item.id === updated.id ? updated : item))))
       setActiveThread(prev => (prev?.id === updated.id ? updated : prev))
+      nav?.refresh()
       setEditingId(null)
     } catch (error) {
       setChatError(errorMessage(error, 'Не удалось переименовать чат.'))
     }
-  }, [editingTitle])
+  }, [editingTitle, nav?.refresh])
 
   const handleDeleteThread = useCallback(
     async (targetId: string) => {
@@ -332,6 +335,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
       try {
         await chatApi.deleteThread(targetId)
         setThreads(prev => prev.filter(item => item.id !== targetId))
+        nav?.refresh()
         setConfirmDeleteId(null)
         if (activeThread?.id === targetId || threadId === targetId) {
           openThread(undefined)
@@ -576,6 +580,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
                         <span className="chat-thread-title">{item.title}</span>
                       </button>
                       <div className="chat-thread-actions">
+                        {!item.project_access_lost && <Favorite id={'chat:' + item.id} label={item.title} />}
                         <button
                           type="button"
                           className="chat-icon-btn"
@@ -771,6 +776,10 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
           {chatError && (
             <div className="chat-error" role="alert">
               <span>{chatError}</span>
+              {threadId && !activeThread && nav && <button className="chat-bar-btn" type="button"
+                onClick={() => nav.go(import.meta.env.DEV ? '/dashboard' : '/projects')}>
+                {import.meta.env.DEV ? 'В рабочий центр' : 'К проектам'}
+              </button>}
               <button
                 type="button"
                 className="chat-icon-btn"

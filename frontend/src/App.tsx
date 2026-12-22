@@ -29,6 +29,7 @@ import {
   useRoute,
 } from './router'
 import { applyDocumentSeo, resolveRouteSeo } from './seo'
+import { NavigationProvider } from './platform/NavigationContext'
 import { AppShell } from './platform/AppShell'
 import { AppHeader, BackLink, SkipLink, SupportPageLayout } from './ui'
 import './projectActions.css'
@@ -459,190 +460,200 @@ export function App() {
   }
 
   if (redirect) return null
-  if (route.name === 'legal') return <LegalPage {...headerProps} document={route.document} />
-  if (route.name === 'help') return <Help {...headerProps} />
-  if (route.name === 'unknown') return <ErrorPage code={404} />
-  if (route.name === 'login') return <Login onComplete={completeAuthentication} />
-  if (route.name === 'register') return <Registration profile={sessionUser} onComplete={completeAuthentication} />
-  if (route.name === 'invite' && !authLoading && !authError) {
-    if (!sessionUser && /^[A-Za-z0-9_-]{43}$/.test(route.token)) return <Login onComplete={completeAuthentication} />
-    return <ProjectInvite key={route.token} token={route.token} onJoin={item => go(projectPath(item), { replace: true })} />
+  if (sessionUser && !authError && !authLoading) {
+    return <NavigationProvider profile={sessionUser} route={route} key={sessionUser.id}>
+      {renderPage()}
+    </NavigationProvider>
   }
+  return renderPage()
 
-  if (authLoading) {
-    return (
-      <div className="project-page">
-        <SkipLink />
-        <AppHeader />
-        <main className="project-main" id="main-content" tabIndex={-1}>
-          <section className="project-card" aria-label="Загрузка">
-            <p role="status">Проверка сессии…</p>
-          </section>
-        </main>
-      </div>
-    )
-  }
+  function renderPage() {
+    if (route.name === 'legal') return <LegalPage {...headerProps} document={route.document} />
+    if (route.name === 'help') return <Help {...headerProps} />
+    if (route.name === 'unknown') return <ErrorPage code={404} />
+    if (route.name === 'login') return <Login onComplete={completeAuthentication} />
+    if (route.name === 'register') return <Registration profile={sessionUser} onComplete={completeAuthentication} />
+    if (route.name === 'invite' && !authLoading && !authError) {
+      if (!sessionUser && /^[A-Za-z0-9_-]{43}$/.test(route.token)) return <Login onComplete={completeAuthentication} />
+      return <ProjectInvite key={route.token} token={route.token} onJoin={item => go(projectPath(item), { replace: true })} />
+    }
 
-  if (authError && !sessionUser) {
-    return (
-      <div className="project-page">
-        <SkipLink />
-        <AppHeader />
-        <main className="project-main" id="main-content" tabIndex={-1}>
-          <section className="project-card" aria-labelledby="auth-error-title">
-            <h1 id="auth-error-title">Не удалось загрузить профиль</h1>
-            <p className="field-error" role="alert">{authError}</p>
-            <div className="projects-actions">
-              <button
-                type="button"
-                className="primary-button"
-                onClick={() => {
-                  setAuthLoading(true)
-                  setAuthError('')
-                  setAuthEpoch(epoch => epoch + 1)
-                }}
-              >
-                Повторить
-              </button>
-              <button type="button" className="text-button" onClick={handleLogout}>
-                Выйти
-              </button>
-            </div>
-          </section>
-        </main>
-      </div>
-    )
-  }
-
-  if (!sessionUser) return null
-  if (route.name === 'dashboard' && Dashboard) {
-    return <Suspense fallback={landingFallback}>
-      <Dashboard {...headerProps} key={sessionUser.id} profile={sessionUser} />
-    </Suspense>
-  }
-  if (route.name === 'search') return <Suspense fallback={supportFallback}><Search {...headerProps} /></Suspense>
-  if (route.name === 'chat') {
-    return (
-      <Suspense fallback={supportFallback}>
-        <StandaloneChatPage {...headerProps} threadId={route.threadId} />
-      </Suspense>
-    )
-  }
-  if (route.name === 'notifications') return <Suspense fallback={supportFallback}><Notifications {...headerProps} /></Suspense>
-  if (result?.notFound) return <ErrorPage code={404} />
-  if (result?.status && result.status >= 500) {
-    return <ErrorPage code={result.status === 500 ? 500 : 503} retry={() => window.location.reload()} />
-  }
-  if (route.name === 'admin') {
-    return sessionUser.is_admin
-      ? <Suspense fallback={supportFallback}><Admin {...headerProps} /></Suspense>
-      : (
-        <SupportPageLayout {...headerProps}>
-          <section className="project-card support-card" aria-labelledby="admin-forbidden-title">
-            <BackLink href="/projects" label="К проектам" />
-            <h1 id="admin-forbidden-title">Доступ ограничен</h1>
-            <p className="support-alert" role="alert">Требуются права администратора.</p>
-          </section>
-        </SupportPageLayout>
-      )
-  }
-
-  if (route.name === 'projects' || (projectId && !project)) {
-    return (
-      <AppShell {...headerProps}>
-        <ProjectsListCard
-          isListRoute={route.name === 'projects'}
-          projects={result?.projects}
-          loading={!result}
-          error={result?.error ?? ''}
-          sortBy={projectSort}
-          onSortChange={setProjectSort}
-          demoBusy={demoBusy}
-          demoError={demoError}
-          onOpenDemo={() => void openDemo()}
-          onNavigate={go}
-        />
-      </AppShell>
-    )
-  }
-
-  if (route.name === 'project-new') {
-    return (
-      <ProjectCreation
-        profile={sessionUser}
-        activeRoute={route}
-        onNavigate={go}
-        onProjects={openProjects}
-        onLogout={handleLogout}
-        onProfileChange={handleProfileChange}
-        onAccountDeleted={handleAccountDeleted}
-        onBack={openProjects}
-        onComplete={item => go(projectPath(item))}
-      />
-    )
-  }
-
-  if (route.name === 'onboarding' && project) {
-    return (
-      <Onboarding
-        key={project.id}
-        profile={sessionUser}
-        project={project}
-        onProjects={openProjects}
-        onLogout={handleLogout}
-        onProfileChange={handleProfileChange}
-        onAccountDeleted={handleAccountDeleted}
-        onBack={openProjects}
-        onComplete={updatedProject => {
-          setLoaded({
-            key: JSON.stringify([userId, 'workspace', updatedProject.id]),
-            projects: [updatedProject],
-            error: '',
-          })
-          go(routePath({ name: 'workspace', projectId: updatedProject.id }))
-        }}
-      />
-    )
-  }
-
-  if (route.name === 'export' && project) {
-    return <Suspense fallback={supportFallback}><ProjectExport {...headerProps} key={project.id} project={project} /></Suspense>
-  }
-
-  if (route.name === 'workspace' && project) {
-    return (
-      <Suspense
-        fallback={
-          <AppShell {...headerProps} showMobileBar={false}>
-            <section className="project-card" aria-label="Загрузка рабочего пространства">
-              <p role="status">Загрузка рабочего пространства…</p>
+    if (authLoading) {
+      return (
+        <div className="project-page">
+          <SkipLink />
+          <AppHeader />
+          <main className="project-main" id="main-content" tabIndex={-1}>
+            <section className="project-card" aria-label="Загрузка">
+              <p role="status">Проверка сессии…</p>
             </section>
-          </AppShell>
-        }
-      >
-        <Workspace
-          key={`${sessionUser.id}:${project.id}`}
+          </main>
+        </div>
+      )
+    }
+
+    if (authError && !sessionUser) {
+      return (
+        <div className="project-page">
+          <SkipLink />
+          <AppHeader />
+          <main className="project-main" id="main-content" tabIndex={-1}>
+            <section className="project-card" aria-labelledby="auth-error-title">
+              <h1 id="auth-error-title">Не удалось загрузить профиль</h1>
+              <p className="field-error" role="alert">{authError}</p>
+              <div className="projects-actions">
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={() => {
+                    setAuthLoading(true)
+                    setAuthError('')
+                    setAuthEpoch(epoch => epoch + 1)
+                  }}
+                >
+                  Повторить
+                </button>
+                <button type="button" className="text-button" onClick={handleLogout}>
+                  Выйти
+                </button>
+              </div>
+            </section>
+          </main>
+        </div>
+      )
+    }
+
+    if (!sessionUser) return null
+    if (route.name === 'dashboard' && Dashboard) {
+      return <Suspense fallback={landingFallback}>
+        <Dashboard {...headerProps} key={sessionUser.id} profile={sessionUser} />
+      </Suspense>
+    }
+    if (route.name === 'search') return <Suspense fallback={supportFallback}><Search {...headerProps} /></Suspense>
+    if (route.name === 'chat') {
+      return (
+        <Suspense fallback={supportFallback}>
+          <StandaloneChatPage {...headerProps} threadId={route.threadId} />
+        </Suspense>
+      )
+    }
+    if (route.name === 'notifications') return <Suspense fallback={supportFallback}><Notifications {...headerProps} /></Suspense>
+    if (result?.notFound) return <ErrorPage code={404} />
+    if (result?.status && result.status >= 500) {
+      return <ErrorPage code={result.status === 500 ? 500 : 503} retry={() => window.location.reload()} />
+    }
+    if (route.name === 'admin') {
+      return sessionUser.is_admin
+        ? <Suspense fallback={supportFallback}><Admin {...headerProps} /></Suspense>
+        : (
+          <SupportPageLayout {...headerProps}>
+            <section className="project-card support-card" aria-labelledby="admin-forbidden-title">
+              <BackLink href="/projects" label="К проектам" />
+              <h1 id="admin-forbidden-title">Доступ ограничен</h1>
+              <p className="support-alert" role="alert">Требуются права администратора.</p>
+            </section>
+          </SupportPageLayout>
+        )
+    }
+
+    if (route.name === 'projects' || (projectId && !project)) {
+      return (
+        <AppShell {...headerProps}>
+          <ProjectsListCard
+            isListRoute={route.name === 'projects'}
+            projects={result?.projects}
+            loading={!result}
+            error={result?.error ?? ''}
+            sortBy={projectSort}
+            onSortChange={setProjectSort}
+            demoBusy={demoBusy}
+            demoError={demoError}
+            onOpenDemo={() => void openDemo()}
+            onNavigate={go}
+          />
+        </AppShell>
+      )
+    }
+
+    if (route.name === 'project-new') {
+      return (
+        <ProjectCreation
           profile={sessionUser}
-          project={project}
+          activeRoute={route}
+          onNavigate={go}
           onProjects={openProjects}
-          onDashboard={Dashboard ? () => go('/dashboard') : undefined}
-          onOpenChat={() => go('/chat')}
           onLogout={handleLogout}
           onProfileChange={handleProfileChange}
           onAccountDeleted={handleAccountDeleted}
-          onSelectProject={item => go(projectPath(item))}
-          onCreateProject={() => go('/projects/new')}
-          onProjectUpdated={updated => {
-            setLoaded(current =>
-              current?.key === loadKey
-                ? { ...current, projects: current.projects.map(p => (p.id === updated.id ? updated : p)) }
-                : current,
-            )
+          onBack={openProjects}
+          onComplete={item => go(projectPath(item))}
+        />
+      )
+    }
+
+    if (route.name === 'onboarding' && project) {
+      return (
+        <Onboarding
+          key={project.id}
+          profile={sessionUser}
+          project={project}
+          onProjects={openProjects}
+          onLogout={handleLogout}
+          onProfileChange={handleProfileChange}
+          onAccountDeleted={handleAccountDeleted}
+          onBack={openProjects}
+          onComplete={updatedProject => {
+            setLoaded({
+              key: JSON.stringify([userId, 'workspace', updatedProject.id]),
+              projects: [updatedProject],
+              error: '',
+            })
+            go(routePath({ name: 'workspace', projectId: updatedProject.id }))
           }}
         />
-      </Suspense>
-    )
-  }
+      )
+    }
 
-  return null
+    if (route.name === 'export' && project) {
+      return <Suspense fallback={supportFallback}><ProjectExport {...headerProps} key={project.id} project={project} /></Suspense>
+    }
+
+    if (route.name === 'workspace' && project) {
+      return (
+        <Suspense
+          fallback={
+            <AppShell {...headerProps} showMobileBar={false}>
+              <section className="project-card" aria-label="Загрузка рабочего пространства">
+                <p role="status">Загрузка рабочего пространства…</p>
+              </section>
+            </AppShell>
+          }
+        >
+          <Workspace
+            key={`${sessionUser.id}:${project.id}`}
+            profile={sessionUser}
+            project={project}
+            onProjects={openProjects}
+            onDashboard={Dashboard ? () => go('/dashboard') : undefined}
+            onOpenChat={() => go('/chat')}
+            onNavigate={go}
+            onLogout={handleLogout}
+            onProfileChange={handleProfileChange}
+            onAccountDeleted={handleAccountDeleted}
+            onSelectProject={item => go(projectPath(item))}
+            onCreateProject={() => go('/projects/new')}
+            onProjectUpdated={updated => {
+              setLoaded(current =>
+                current?.key === loadKey
+                  ? { ...current, projects: current.projects.map(p => (p.id === updated.id ? updated : p)) }
+                  : current,
+              )
+            }}
+          />
+        </Suspense>
+      )
+    }
+
+    return null
+  }
 }

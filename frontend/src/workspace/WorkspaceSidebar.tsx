@@ -1,4 +1,5 @@
-import { House } from 'lucide-react'
+import { Favorite, useNavigation } from '../platform/NavigationContext'
+import { House, Menu } from 'lucide-react'
 import { MAX_PROJECT_MEMBERS } from '../api/members'
 import { projectApi } from '../api/projects'
 import { Icon } from './Icon'
@@ -16,6 +17,7 @@ export function WorkspaceSidebar() {
     if (isCompactViewport) actions.closeMobileNav(false)
   }
 
+  const nav = useNavigation()
   const sidebarGroups = getSidebarGroups()
 
   function navigationButton(tool: ToolId) {
@@ -90,6 +92,8 @@ export function WorkspaceSidebar() {
           <House size={17} /><span>Рабочий центр</span>
         </button>
       )}
+      {nav && <button className="workspace-home" aria-label="Все разделы" title="Все разделы"
+        onClick={() => { closeCompactNav(); nav.open() }}><Menu size={17} /><span>Все разделы</span></button>}
       <div className="workspace-project-bar">
         <ProjectSwitcher
           currentProject={project}
@@ -108,6 +112,7 @@ export function WorkspaceSidebar() {
             closeCompactNav()
           }}
         />
+        <Favorite id={'project:' + project.id} label={project.title} />
         <button
           type="button"
           className="workspace-team-button"
@@ -153,8 +158,13 @@ export function WorkspaceSidebar() {
         {navigationButton('overview')}
         {sidebarGroups.map(group => (
           <section key={group.id} aria-label={group.label}>
-            <h2>{group.label}</h2>
-            {group.items.map(navigationButton)}
+            <h2>{nav && (!collapsed || isCompactViewport) ?
+              <button type="button" className="gm-project-group"
+                aria-expanded={!nav.layout.collapsed.includes(group.id)}
+                onClick={() => nav.update({ list: 'collapsed', key: group.id })}>
+                {group.label}<span aria-hidden="true">{nav.layout.collapsed.includes(group.id) ? '+' : '−'}</span>
+              </button> : group.label}</h2>
+            {(!nav?.layout.collapsed.includes(group.id) || collapsed && !isCompactViewport) && group.items.map(navigationButton)}
           </section>
         ))}
       </nav>

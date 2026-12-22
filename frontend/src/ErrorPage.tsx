@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react'
+import { useNavigation } from './platform/NavigationContext'
 import { BackLink, SupportPageLayout } from './ui'
 
 const labels = {
@@ -8,11 +9,13 @@ const labels = {
 } as const
 
 export function ErrorPage({ code, retry }: { code: keyof typeof labels; retry?: () => void }) {
+  const nav = useNavigation()
   const [title, description] = labels[code]
   return (
     <SupportPageLayout>
       <article className="project-card legal-document support-card">
-        <BackLink href="/projects" label="К проектам" />
+        {nav && import.meta.env.DEV ? <BackLink href="/dashboard" label="В рабочий центр" /> :
+          <BackLink href="/projects" label="К проектам" />}
         <h1>{title}</h1>
         <p className="support-lead">{description}</p>
         {retry && (

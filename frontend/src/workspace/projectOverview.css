@@ -465,7 +465,7 @@
 
 .overview-status-badge--not_started {
   background: var(--gm-subsurface-hover);
-  color: var(--workspace-muted);
+  color: var(--gm-body);
 }
 
 .overview-status-badge--in_progress {

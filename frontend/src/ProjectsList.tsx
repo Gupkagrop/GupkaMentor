@@ -1,3 +1,4 @@
+import { Favorite } from './platform/NavigationContext'
 import type { ProjectOut } from './api/types'
 import { routePath } from './router'
 
@@ -149,42 +150,44 @@ export function ProjectsListCard({
               const path = projectPath(item)
               const demo = isDemoProject(item)
               return (
-                <a
-                  key={item.id}
-                  href={path}
-                  className={demo ? 'projects-item projects-item--demo' : 'projects-item'}
-                  onClick={event => handleLinkClick(path, event)}
-                >
-                  <span className="projects-item-copy">
-                    <span className="projects-item-title-row">
-                      <strong>{item.title}</strong>
-                      {demo && (
-                        <span className="projects-kind-badge projects-kind-badge--demo">Демопроект</span>
-                      )}
+                <div key={item.id} className="gm-project-row">
+                  <a
+                    href={path}
+                    className={demo ? 'projects-item projects-item--demo' : 'projects-item'}
+                    onClick={event => handleLinkClick(path, event)}
+                  >
+                    <span className="projects-item-copy">
+                      <span className="projects-item-title-row">
+                        <strong>{item.title}</strong>
+                        {demo && (
+                          <span className="projects-kind-badge projects-kind-badge--demo">Демопроект</span>
+                        )}
+                      </span>
+                      {item.description.trim() && <small>{item.description}</small>}
                     </span>
-                    {item.description.trim() && <small>{item.description}</small>}
-                  </span>
-                  <span className="projects-item-status">
-                    <span
-                      className={
-                        item.onboarding_completed
-                          ? 'projects-status-badge projects-status-badge--active'
-                          : 'projects-status-badge projects-status-badge--onboarding'
-                      }
-                    >
-                      {item.onboarding_completed ? 'Рабочая область' : 'Нужен онбординг'}
+                    <span className="projects-item-status">
+                      <span
+                        className={
+                          item.onboarding_completed
+                            ? 'projects-status-badge projects-status-badge--active'
+                            : 'projects-status-badge projects-status-badge--onboarding'
+                        }
+                      >
+                        {item.onboarding_completed ? 'Рабочая область' : 'Нужен онбординг'}
+                      </span>
+                      <span className="projects-item-updated">
+                        Обновлён{' '}
+                        <time dateTime={item.updated_at}>
+                          {new Date(item.updated_at).toLocaleString('ru-RU', {
+                            dateStyle: 'short',
+                            timeStyle: 'short',
+                          })}
+                        </time>
+                      </span>
                     </span>
-                    <span className="projects-item-updated">
-                      Обновлён{' '}
-                      <time dateTime={item.updated_at}>
-                        {new Date(item.updated_at).toLocaleString('ru-RU', {
-                          dateStyle: 'short',
-                          timeStyle: 'short',
-                        })}
-                      </time>
-                    </span>
-                  </span>
-                </a>
+                  </a>
+                  <Favorite id={'project:' + item.id} label={item.title} />
+                </div>
               )
             })}
             {!sortedProjects.length && (

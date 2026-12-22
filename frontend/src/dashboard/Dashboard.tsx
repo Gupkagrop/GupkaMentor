@@ -1,45 +1,14 @@
-import { useCallback, useRef, useState } from 'react'
-import { ArrowRight, Bell, Boxes, Folder, House, Menu, MessageSquare, PanelLeft, Search, Shield, X } from 'lucide-react'
-import { AccountMenu, type AccountMenuProps } from '../AccountMenu'
+import { useCallback, useState } from 'react'
+import { ArrowRight, Boxes, MessageSquare } from 'lucide-react'
+import type { AccountMenuProps } from '../AccountMenu'
+import { AppShell } from '../platform/AppShell'
 import { projectApi } from '../api/projects'
 import type { ProjectOut } from '../api/types'
-import { dashboardModule, getVisibleAppModules } from '../platform/appModules'
 import { navigate } from '../router'
-import { SkipLink, ThemeToggleButton } from '../ui'
 import { toolIds, tools } from '../workspace/tools'
 import { Block, Projects, Tasks } from './Blocks'
 import { resumeDetails, resumeTarget } from './preview'
 import './dashboard.css'
-
-const icons = { home: House, projects: Folder, chat: MessageSquare, search: Search, bell: Bell, shield: Shield }
-
-function Navigation({ profile }: AccountMenuProps) {
-  const menu = useRef<HTMLDialogElement>(null)
-  const modules = [dashboardModule, ...getVisibleAppModules(profile, 'desktop')]
-  const links = modules.map(mod => {
-    const Icon = icons[mod.icon]
-    return <a key={mod.id} href={mod.href} title={mod.label} aria-label={mod.label}
-      aria-current={mod.id === 'dashboard' ? 'page' : undefined}>
-      <Icon /><span>{mod.label}</span>
-    </a>
-  })
-  return <>
-    <nav className="dc-rail" aria-label="Разделы">{links}</nav>
-    <nav className="dc-bottom" aria-label="Быстрый доступ">
-      {links.slice(0, 3)}
-      <button onClick={() => menu.current?.showModal()}><Menu />Ещё</button>
-    </nav>
-    <dialog aria-label="Все разделы" ref={menu} className="dc-more"
-      onClick={e => { if (e.target === e.currentTarget) menu.current?.close() }}>
-      <div>
-        <div className="dc-heading"><h2>Все разделы</h2>
-          <button onClick={() => menu.current?.close()} aria-label="Закрыть меню"><X /></button>
-        </div>
-        {links}
-      </div>
-    </dialog>
-  </>
-}
 
 function Resume({ projects, userId, retry }: {
   projects: ProjectOut[]; userId: string; retry: () => void
@@ -75,20 +44,11 @@ function Resume({ projects, userId, retry }: {
 }
 
 export default function Dashboard(props: AccountMenuProps) {
-  const [collapsed, setCollapsed] = useState(false)
   const [revision, setRevision] = useState(0)
   const retry = () => setRevision(n => n + 1)
   const userId = props.profile.id
-  return <div className="dc" data-compact={collapsed}>
-    <SkipLink />
-    <header>
-      <button className="dc-fold" aria-expanded={!collapsed} aria-label={collapsed ? 'Развернуть меню' : 'Свернуть меню'}
-        onClick={() => setCollapsed(!collapsed)}><PanelLeft /></button>
-      <a className="dc-logo" href="/">GupkaMentor</a>
-      <ThemeToggleButton /><AccountMenu {...props} />
-    </header>
-    <Navigation profile={props.profile} />
-    <main id="main-content" tabIndex={-1}>
+  return <AppShell {...props} mainClassName="gm-center">
+    <div className="dc">
       <div className="dc-heading dc-title"><h1>Рабочий центр</h1>
         <a href="/chat" className="dc-chat"><MessageSquare /> Новый чат</a>
       </div>
@@ -100,6 +60,6 @@ export default function Dashboard(props: AccountMenuProps) {
         </div>}
       </Block>
       <footer>Демо · Сводка собрана на устройстве. Последний открытый проект запоминается до перезагрузки.</footer>
-    </main>
-  </div>
+    </div>
+  </AppShell>
 }

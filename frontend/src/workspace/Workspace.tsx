@@ -9,7 +9,8 @@ import { WorkspaceProvider, useWorkspaceContext, type WorkspaceProps } from './W
 import { WorkspacePanel } from './WorkspacePanel'
 import { WorkspaceSidebar } from './WorkspaceSidebar'
 import { useWorkspaceInitialData } from './hooks/useWorkspaceData'
-import { stageIds } from './panels'
+import { toolIds } from './tools'
+import { useNavigation } from '../platform/NavigationContext'
 import './workspace.css'
 import './workspaceNarrowPanels.css'
 import './projectView.css'
@@ -110,6 +111,21 @@ export function shouldCollapseSplitPanels(panelWidth: number, split: number): bo
 function WorkspaceShell() {
   const { state, actions, meta } = useWorkspaceContext()
   const { closeMobileNav, openTool, setResearchTab } = actions
+  const nav = useNavigation()
+  const guard = nav?.guard
+  useLayoutEffect(() => {
+    if (!guard) return
+    guard.current = path => {
+      const [base, query] = path.split('?')
+      if (base === '/projects/' + state.project.id) {
+        const tool = toolIds.find(id => id === new URLSearchParams(query).get('tool'))
+        if (tool) openTool(tool)
+        return
+      }
+      actions.onNavigate?.(path)
+    }
+    return () => { guard.current = null }
+  }, [guard, state.project.id, actions.onNavigate, openTool])
   const desktopCollapsed = !state.isCompactViewport && state.collapsed
   const root = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -262,7 +278,7 @@ function WorkspaceShell() {
     if (openedSearchResult.current) return
     openedSearchResult.current = true
     const params = new URLSearchParams(window.location.search)
-    const tool = stageIds.find(stage => stage === params.get('tool'))
+    const tool = toolIds.find(stage => stage === params.get('tool'))
     if (!tool) return
     if (tool === 'backlog' && params.has('item')) {
       actions.dispatchLayout({ type: 'open-trainer-beside', stage: tool })

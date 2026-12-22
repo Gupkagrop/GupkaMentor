@@ -189,6 +189,10 @@
   transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-fast) ease;
 }
 
+:root[data-theme='dark'] .canvas-add-btn {
+  color: color-mix(in srgb, var(--gm-accent-blue) 70%, var(--gm-heading));
+}
+
 .canvas-add-btn:hover {
   background: var(--accent-soft);
 }

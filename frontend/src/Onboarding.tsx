@@ -3,7 +3,8 @@ import type { Profile } from './api/account'
 import { ApiError, errorMessage } from './api/client'
 import { projectApi } from './api/projects'
 import type { AuthTokenResponse, OnboardingOut, ProjectOut } from './api/types'
-import { AppHeader, BackButton, PrimaryButton, SkipLink } from './ui'
+import { AppShell } from './platform/AppShell'
+import { BackButton, PrimaryButton } from './ui'
 import './projectActions.css'
 
 const steps = [
@@ -114,16 +115,13 @@ export function Onboarding({
   }
 
   return (
-    <div className="project-page">
-      <SkipLink />
-      <AppHeader
+    <AppShell mainClassName="onboarding-main"
         profile={profile}
         onProjects={onProjects}
         onLogout={onLogout}
         onProfileChange={onProfileChange}
         onAccountDeleted={onAccountDeleted}
-      />
-      <main className="onboarding-main" id="main-content" tabIndex={-1}>
+    >
         <div className="onboarding-layout">
           <div className="onboarding-progress" aria-label="Прогресс онбординга">
             <p className="onboarding-step-pill" aria-live="polite">Шаг {stepIndex + 1} из {steps.length}</p>
@@ -245,7 +243,6 @@ export function Onboarding({
             )}
           </form>
         </div>
-      </main>
-    </div>
+    </AppShell>
   )
 }

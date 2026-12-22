@@ -1,0 +1,141 @@
+.gm-frame.project-page {
+  --rail: 218px;
+  --line: 1px solid var(--gm-edge);
+  display: grid;
+  grid-template: auto 1fr / var(--rail) minmax(0,1fr);
+  min-height: 100dvh;
+  background: var(--gm-canvas);
+  color: var(--gm-heading);
+}
+.gm-frame[data-compact=true] { --rail: 72px }
+.gm-frame > .project-header {
+  grid-column: 1/-1; display: flex; gap: 12px; align-items: center;
+  min-height: 68px; padding: 8px 26px 8px 16px; background: var(--gm-canvas); border-bottom: var(--line);
+}
+.gm-wordmark { margin-right: auto; font: 600 26px/1 var(--gm-font-serif); color: var(--gm-heading); text-decoration: none; letter-spacing: -.035em }
+.gm-frame .app-shell-nav {
+  grid-area: 2 / 1 / -1 / 2; position: sticky; top: 0; align-self: start;
+  display: flex; flex-direction: column; align-items: stretch; gap: 24px;
+  margin: 0; padding: 24px 14px; height: calc(100dvh - 68px); overflow-y: auto;
+  background: var(--gm-panel); border-right: var(--line);
+}
+.gm-frame > main, .gm-frame > footer { grid-column: 2; min-width: 0 }
+.gm-frame :is(.gm-fold,.gm-link,.gm-command-key,.gm-group-label),.gm-pin,.gm-project-group,.gm-navigation button {
+  display: flex; align-items: center; justify-content: center; flex: none;
+  border: 0; padding: 0; background: transparent; color: var(--gm-body); font: 500 14px/1.4 var(--gm-font-sans);
+  cursor: pointer; border-radius: 9px; transition: background-color .16s, color .16s, transform .15s;
+}
+.gm-frame .gm-fold { width: 40px; height: 44px }
+.gm-frame .gm-command-key { padding: 0 10px; height: 38px; border: var(--line); gap: 10px; font-size: 13px; background: var(--gm-raised) }
+.gm-command-key kbd { font: 11px var(--gm-font-mono); background: var(--gm-panel); border: var(--line); border-radius: 5px; padding: 2px 6px }
+.gm-frame .gm-group-label,.gm-project-group {
+  justify-content: space-between; width: 100%; padding: 0 9px; min-height: 32px; text-align: left;
+  font: 500 11px/1.2 var(--gm-font-mono); text-transform: uppercase; letter-spacing: .04em; color: var(--gm-faint);
+}
+.gm-group-label[aria-expanded=false] svg { transform: rotate(-90deg) }
+.gm-frame .gm-link { min-height: 44px; padding: 0 12px; gap: 12px; text-decoration: none; justify-content: flex-start }
+.gm-frame .gm-link svg,.gm-navigation svg { flex: none; stroke-width: 1.7 }
+.gm-frame .gm-link span,.gm-frame .app-shell-mobile-link span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; max-width: 100% }
+.gm-frame .gm-link[aria-current] { color: var(--gm-heading); background: var(--gm-raised); box-shadow: var(--gm-shadow-card),0 0 0 1px var(--gm-edge) }
+.gm-link[aria-current] svg { color: var(--gm-accent-blue) }
+.gm-frame .app-shell-nav > button { margin-top: auto }
+.gm-frame[data-compact=true] :is(.gm-group-label span,.gm-link span) { display:none }
+.gm-frame[data-compact=true] .gm-group-label { justify-content:center }
+.gm-frame .app-shell-mobile-link { background: transparent; border: 0; min-width: 0 }
+.gm-pin { width: 36px; height: 36px }
+.gm-pin[aria-pressed=true] { color: var(--gm-warn-fg) }
+.gm-project-row { display: flex; align-items: center; gap: 8px; border-bottom: var(--line); padding-block: 4px }
+.gm-frame .projects-item { flex: 1; min-width: 0; border: none; box-shadow: none; background: transparent; padding-inline: 8px }
+.gm-frame .projects-card { width: min(100%,1040px); box-shadow: none; background: transparent; border: 0; padding: 0 }
+.gm-frame .projects-card h1 { font-size: 32px; font-weight: 550; letter-spacing: -.04em }
+.gm-frame .project-main:not(.chat-shell-main) { padding: 44px clamp(24px,4vw,70px) 60px }
+.gm-frame .chat-shell-main { margin: 0 auto; min-width: 0; grid-template-columns: minmax(0,1fr) }
+.gm-frame .chat-layout { width: 100%; box-shadow: var(--gm-shadow-card) }
+.gm-frame .chat-thread-item { min-width: 0 }
+.gm-frame .chat-thread-actions .gm-pin { width: 28px }
+.gm-frame .support-card { max-width: 960px; box-shadow: var(--gm-shadow-card) }
+.gm-frame .support-card h1,.gm-frame .project-layout h1,.gm-frame .onboarding-layout h1 { font-weight: 550; letter-spacing: -.035em }
+.gm-frame .support-lead { max-width: 68ch }
+.gm-frame .project-main > * { min-width: 0 }
+.gm-frame .projects-item-title-row strong { overflow-wrap: anywhere }
+.workspace .gm-project-group { padding: 0; font-size: inherit; min-height: 28px }
+.workspace--collapsed .workspace-project-bar .gm-pin { display: none }
+.workspace:not(.workspace--collapsed) .workspace-project-bar .gm-pin { width: 28px }
+.workspace .workspace-project-bar { gap: 3px }
+.workspace .workspace-sidebar { gap: 5px }
+.workspace .workspace-nav h2 { margin-block: 8px 1px }
+.workspace .workspace-toolbar-actions .gm-pin { width: 30px }
+.gm-frame :is(.gm-link,.gm-fold,.gm-command-key,.gm-group-label,.projects-item):hover,
+.gm-pin:hover,.gm-project-group:hover,.gm-navigation button:hover:enabled { color: var(--gm-heading); background-color: var(--gm-subsurface-hover) }
+.gm-frame :is(.gm-link,.gm-fold,.gm-command-key):active,.gm-pin:active,.gm-navigation button:active { transform: scale(.97) }
+.gm-frame :focus-visible,.gm-navigation :focus-visible,.gm-pin:focus-visible { outline: 2px solid var(--gm-accent-blue); outline-offset: 1px }
+
+.gm-navigation {
+  padding: 0; width: min(558px,96vw); max-width: none; max-height: 92dvh;
+  border-radius: 18px; border: 1px solid var(--gm-edge); background: var(--gm-raised);
+  color: var(--gm-heading); box-shadow: var(--gm-shadow-popover); font: 14px/1.5 var(--gm-font-sans);
+}
+.gm-navigation::backdrop { background: var(--gm-backdrop) }
+.gm-dialog-body { display: flex; flex-direction: column; padding: 14px 18px; max-height: 84dvh; gap: 8px }
+.gm-dialog-body > header,.gm-selected,.gm-choice,.gm-order > div,.gm-find { display: flex; align-items: center; gap: 6px; flex: none }
+.gm-navigation h2 { font-size: 19px; font-weight: 580; letter-spacing: -.025em; margin: 0 auto 0 0 }
+.gm-navigation h3 { font: 500 11px/1.4 var(--gm-font-mono); text-transform: uppercase; margin: 16px 8px 6px; color: var(--gm-faint); letter-spacing: .06em }
+.gm-navigation p { margin: 8px; color: var(--gm-faint); font-size: 13px }
+.gm-navigation button { min-height: 44px; min-width: 44px; gap: 10px; text-align: left; overflow-wrap: anywhere }
+.gm-navigation button:disabled { opacity: .4; cursor: default }
+.gm-navigation svg { width: 18px; height: 18px }
+.gm-find { background: var(--gm-canvas); padding: 0 12px; border: 1px solid var(--gm-edge); border-radius: 10px; gap: 10px }
+.gm-find input { color: inherit; background: transparent; padding: 0; width: 100%; min-width: 0; border: 0; height: 46px; font-size: 16px }
+.gm-find input:focus { outline: none }
+.gm-find:focus-within { outline: 2px solid var(--gm-accent-blue) }
+.gm-settings,.gm-results { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 3px }
+.gm-results button { width: 100%; justify-content: space-between; padding: 8px 10px }
+.gm-results button[aria-selected=true] { background: var(--gm-accent-soft); color: var(--gm-accent-blue) }
+.gm-selected,.gm-order > div { border-top: 1px solid var(--gm-edge); padding-top: 4px }
+.gm-selected span,.gm-order span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.gm-selected span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.gm-mobile-group { color: var(--gm-accent-blue); padding-inline: 8px }
+.gm-frame .app-shell-mobile-link span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.gm-choice button:first-child span,.gm-results svg { flex-shrink: 0 }
+.gm-selected button:last-child { padding: 0 10px; color: var(--gm-accent-blue) }
+.gm-choice button:first-child { flex: 1; justify-content: flex-start; padding-left: 8px }
+.gm-choice button:first-child span { width: 21px; height: 21px; border-radius: 6px; border: 1px solid var(--gm-frame-edge); display: grid; place-items: center }
+.gm-choice button[aria-pressed=true] span { background: var(--gm-accent-soft); color: var(--gm-accent-blue) }
+@media (min-width:768px) and (max-width:1150px) {
+  .gm-frame.project-page { --rail: 72px }
+  .gm-frame :is(.gm-group-label span,.gm-link span,.gm-fold) { display:none }
+  .gm-frame .gm-group-label { justify-content:center }
+  .gm-frame .project-main:not(.chat-shell-main) { padding-inline: 26px }
+}
+@media (max-width:767px) {
+  .gm-frame.project-page { display: flex; flex-direction: column }
+  .gm-frame .app-shell-nav,.gm-frame :is(.gm-fold,.gm-command-key span,.gm-command-key kbd,.account-menu-chevron) { display:none }
+  .gm-frame .account-menu-name { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .gm-frame > .project-header { padding: max(8px,env(safe-area-inset-top)) 12px 8px 16px; gap: 4px; min-height: 60px }
+  .gm-frame .gm-wordmark { font-size: 22px }
+  .gm-frame :is(.gm-command-key,.account-menu-trigger,.gm-theme-btn) { width: 44px; height: 44px; padding: 0; justify-content: center }
+  .gm-frame .project-main:not(.chat-shell-main) { padding: 24px 18px calc(88px + env(safe-area-inset-bottom)) }
+  .gm-frame .projects-card h1 { font-size: 23px }
+  .gm-frame .projects-item { padding: 14px 0; align-items: start; gap: 8px; flex-direction: column }
+  .gm-frame .projects-item-status { align-items: start; flex-wrap: wrap }
+  .gm-frame .projects-actions { flex-wrap: wrap }
+  .gm-frame .chat-shell-main { padding: 4px 0 calc(65px + env(safe-area-inset-bottom)) }
+  .gm-frame .chat-layout { min-height: 0; height: calc(100dvh - 132px - env(safe-area-inset-bottom)); max-height: none }
+  .gm-frame .app-shell-mobile-bar { padding-bottom: calc(5px + env(safe-area-inset-bottom)) }
+  .gm-frame .app-shell-mobile-link { min-height: 52px }
+  .gm-navigation { width: 100%; margin: auto auto 0; border-radius: 20px 20px 0 0 }
+  .gm-dialog-body { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)) }
+  .gm-project-row .gm-pin { width: 44px; height: 44px }
+  .gm-frame :is(input,textarea,select):not([type=checkbox]) { font-size: 16px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .gm-navigation[open],.gm-frame .gm-group a { animation: gm-menu-enter .18s ease-out }
+  @keyframes gm-menu-enter { from { opacity: .2; transform: translateY(5px) } }
+}
+@media (prefers-reduced-motion:reduce) {
+  .gm-navigation *,.gm-frame .gm-link,.gm-frame .gm-command-key,.gm-pin { transition: none }
+}
+@media print {
+  .gm-frame.project-page { display:block }
+  .gm-frame .app-shell-nav,.gm-frame > .project-header,.gm-pin { display:none }
+}

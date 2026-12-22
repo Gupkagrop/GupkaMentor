@@ -1,5 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { Bell, FolderKanban, MessageSquare, Search, Shield } from 'lucide-react'
+import { useNavigation } from './NavigationContext'
+import { NavigationFrame } from './NavigationFrame'
 import { PublicFooter } from '../PublicFooter'
 import { AppHeader, SkipLink, type HeaderAccountProps } from '../ui'
 import { getVisibleAppModules, type AppModuleIcon } from './appModules'
@@ -55,6 +57,13 @@ export function AppShell({
   showMobileBar = true,
   children,
 }: AppShellProps) {
+  const nav = useNavigation()
+  if (profile && nav) {
+    return <NavigationFrame nav={nav} mobileBar={showMobileBar} footer={showPublicFooter}
+      mainClassName={mainClassName} account={{ profile, onProjects, onLogout, onProfileChange, onAccountDeleted }}>
+      {children}
+    </NavigationFrame>
+  }
   const desktopModules = getVisibleAppModules(profile, 'desktop')
   const mobileModules = showMobileBar ? getVisibleAppModules(profile, 'mobile') : []
   const hasMobileBar = mobileModules.length > 0
