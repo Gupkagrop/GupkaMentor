@@ -1,3 +1,4 @@
+import { useSequence } from './useSequence'
 import { type JSX, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowDownRight, CheckCircle2, Loader2, Sparkles } from 'lucide-react'
@@ -83,17 +84,10 @@ const STORY_PANELS: StoryPanelData[] = [
 export function StoryAccordion({ onSelectStage }: StoryAccordionProps): JSX.Element {
   const prefersReducedMotion = useReducedMotion()
   const [activeIndex, setActiveIndex] = useState(0)
-  const [openedReplies, setOpenedReplies] = useState<Partial<Record<string, boolean>>>({})
-
-  const handleTogglePrompt = (id: string) => {
-    setOpenedReplies((prev) => ({ ...prev, [id]: !prev[id] }))
-  }
-
   return (
     <div className="gm-story-row" role="region" aria-label="Три фазы работы в GupkaMentor">
       {STORY_PANELS.map((panel, index) => {
         const isActive = index === activeIndex
-        const isReplyOpen = Boolean(openedReplies[panel.id])
 
         return (
           <motion.article
@@ -125,90 +119,121 @@ export function StoryAccordion({ onSelectStage }: StoryAccordionProps): JSX.Elem
 
             <AnimatePresence initial={false}>
               {isActive ? (
-                <motion.div
-                  key={`body-${panel.id}`}
-                  className="gm-story-body"
-                  initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={prefersReducedMotion ? undefined : { opacity: 0, y: 8 }}
-                  transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                >
-                  <div className="gm-story-glass-card">
-                    <div className="gm-story-card-title">
-                      <span>Контрольный список этапа</span>
-                      <span style={{ fontFamily: "var(--gm-font-mono, 'IBM Plex Mono', monospace)", fontSize: 11 }}>
-                        {isReplyOpen ? '4 / 4' : '3 / 4'}
-                      </span>
-                    </div>
-                    <ul className="gm-story-checklist">
-                      {panel.checklist.map((item, itemIdx) => {
-                        const isPendingLast = itemIdx === panel.checklist.length - 1 && !isReplyOpen
-                        return (
-                          <motion.li
-                            key={item}
-                            className={`gm-story-check-item${isPendingLast ? ' is-pending' : ''}`}
-                            initial={prefersReducedMotion ? false : { opacity: 0, x: -6 }}
-                            whileInView={{ opacity: 1, x: 0 }}
-                            viewport={{ once: true, amount: 0.5 }}
-                            transition={
-                              prefersReducedMotion
-                                ? { duration: 0 }
-                                : { duration: 0.24, delay: 0.15 + itemIdx * 0.16, ease: [0.23, 1, 0.32, 1] }
-                            }
-                          >
-                            {isPendingLast ? (
-                              <Loader2 size={15} className="gm-story-spinner" aria-hidden="true" />
-                            ) : (
-                              <CheckCircle2 size={15} className="gm-story-check-icon" aria-hidden="true" />
-                            )}
-                            <span>{item}</span>
-                          </motion.li>
-                        )
-                      })}
-                    </ul>
-
-                    <AnimatePresence initial={false}>
-                      {isReplyOpen ? (
-                        <motion.div
-                          key={`reply-${panel.id}`}
-                          className="gm-story-reply"
-                          initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={prefersReducedMotion ? undefined : { opacity: 0, y: 4 }}
-                          transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2 }}
-                          aria-live="polite"
-                        >
-                          <span>{panel.trainerReply}</span>
-                          {onSelectStage ? (
-                            <button
-                              type="button"
-                              className="gm-story-jump-btn"
-                              onClick={() => onSelectStage(panel.id)}
-                            >
-                              Посмотреть в песочнице
-                              <ArrowDownRight size={12} aria-hidden="true" />
-                            </button>
-                          ) : null}
-                        </motion.div>
-                      ) : null}
-                    </AnimatePresence>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="gm-story-prompt-pill"
-                    aria-expanded={isReplyOpen}
-                    onClick={() => handleTogglePrompt(panel.id)}
-                  >
-                    <Sparkles size={14} aria-hidden="true" />
-                    <span>{panel.promptLabel}</span>
-                  </button>
-                </motion.div>
+                <StorySequence key={panel.id} panel={panel} onSelectStage={onSelectStage} />
               ) : null}
             </AnimatePresence>
           </motion.article>
         )
       })}
     </div>
+  )
+}
+
+const STORY_DELAYS = [450, 1100, 2300, 450, 440, 440, 440] as const
+
+function StorySequence({ panel, onSelectStage }: StoryAccordionProps & { panel: StoryPanelData }) {
+  const prefersReducedMotion = useReducedMotion()
+  const { ref, step, finish } = useSequence(STORY_DELAYS)
+  const [isReplyOpen, setReplyOpen] = useState(false)
+  const completed = Math.max(0, step - 3)
+
+  return (
+    <motion.div
+      ref={ref}
+      className="gm-story-body"
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={prefersReducedMotion ? undefined : { opacity: 0, y: 8 }}
+      transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+    >
+      <div className="gm-story-sequence" aria-hidden="true">
+        {step >= 1 && step < 3 && (
+          <motion.div key={step} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+            {step === 1 ? panel.promptLabel : panel.trainerReply}
+          </motion.div>
+        )}
+      </div>
+      <motion.div
+        className="gm-story-glass-card"
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
+        animate={{ opacity: step >= 3 ? 1 : 0, y: step >= 3 ? 0 : 16 }}
+        aria-hidden={step < 3}
+      >
+        <div className="gm-story-card-title">
+          <span>Контрольный список этапа</span>
+          <span style={{ fontFamily: "var(--gm-font-mono, 'IBM Plex Mono', monospace)", fontSize: 11 }}>
+            {completed} / {panel.checklist.length}
+          </span>
+        </div>
+        <ul className="gm-story-checklist">
+          {panel.checklist.map((item, itemIdx) => {
+            const pending = itemIdx >= completed
+            return (
+              <motion.li
+                key={item}
+                className={`gm-story-check-item${pending ? ' is-pending' : ''}`}
+                initial={prefersReducedMotion ? false : { opacity: 0, x: -6 }}
+                animate={{ opacity: step >= 3 ? 1 : 0, x: step >= 3 ? 0 : -6 }}
+                transition={
+                  prefersReducedMotion
+                    ? { duration: 0 }
+                    : { duration: 0.24, delay: itemIdx * 0.08, ease: [0.23, 1, 0.32, 1] }
+                }
+              >
+                {pending ? (
+                  <Loader2 size={15} className="gm-story-spinner" aria-hidden="true" />
+                ) : (
+                  <motion.span
+                    className="gm-story-check-icon"
+                    initial={prefersReducedMotion ? false : { scale: 0.4 }}
+                    animate={{ scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 400, damping: 16 }}
+                  >
+                    <CheckCircle2 size={15} aria-hidden="true" />
+                  </motion.span>
+                )}
+                <span>{item}</span>
+              </motion.li>
+            )
+          })}
+        </ul>
+
+        <AnimatePresence initial={false}>
+          {isReplyOpen ? (
+            <motion.div
+              key={`reply-${panel.id}`}
+              className="gm-story-reply"
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, y: 4 }}
+              transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2 }}
+              aria-live="polite"
+            >
+              <span>{panel.trainerReply}</span>
+              {onSelectStage ? (
+                <button
+                  type="button"
+                  className="gm-story-jump-btn"
+                  onClick={() => onSelectStage(panel.id)}
+                >
+                  Посмотреть в песочнице
+                  <ArrowDownRight size={12} aria-hidden="true" />
+                </button>
+              ) : null}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </motion.div>
+
+      <button
+        type="button"
+        className="gm-story-prompt-pill"
+        aria-expanded={isReplyOpen}
+        onClick={() => { finish(); setReplyOpen(!isReplyOpen) }}
+      >
+        <Sparkles size={14} aria-hidden="true" />
+        <span>{isReplyOpen ? 'Скрыть ответ' : panel.promptLabel}</span>
+      </button>
+    </motion.div>
   )
 }

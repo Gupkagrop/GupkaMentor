@@ -8,62 +8,30 @@ import {
   type DiscoveryCapsule,
 } from './landingData'
 
-type MosaicBlock = {
-  x: number
-  y: number
-  w: number
-  h: number
-  band: 0 | 1 | 2 | 3
-}
-
+const MOSAIC_HEIGHT = 176
+const MOSAIC_BASE_Y = 160
 const MOSAIC_CELL = 20
-const MOSAIC_COLS = 72
-const MOSAIC_BASE_Y = 120
-const MOSAIC_HEIGHT = 136
-const MOSAIC_STEPS = [
-  1, 2, 1, 0, 2, 3, 2, 1, 0, 1, 2, 3, 1, 0, 2, 4, 2, 1,
-  0, 1, 2, 1, 0, 2, 3, 1, 1, 0, 3, 2, 1, 0, 2, 3, 1, 0,
-]
 
-const HERO_MOSAIC_BLOCKS: readonly MosaicBlock[] = (() => {
-  const blocks: MosaicBlock[] = []
-  for (let i = 0; i < MOSAIC_COLS; i += 1) {
-    const hSteps = MOSAIC_STEPS[i % MOSAIC_STEPS.length]
-    const total = Math.min(4, hSteps + (i % 9 === 0 ? 1 : 0))
-    if (total > 0) {
-      const band = (i % 3) as 0 | 1 | 2
-      blocks.push({
-        x: i * MOSAIC_CELL,
-        y: MOSAIC_BASE_Y - total * MOSAIC_CELL,
-        w: MOSAIC_CELL,
-        h: total * MOSAIC_CELL + MOSAIC_CELL,
-        band,
-      })
-    }
-    const hash = (i * 37 + 13) % 17
-    if (hash === 0 || hash === 4) {
-      const floatY = Math.max(0, MOSAIC_BASE_Y - (total + 1) * MOSAIC_CELL)
-      blocks.push({
-        x: i * MOSAIC_CELL,
-        y: floatY,
-        w: MOSAIC_CELL,
-        h: MOSAIC_CELL,
-        band: 2,
-      })
-    }
-    if (hash === 9 || hash === 13) {
-      const floatY = Math.max(0, MOSAIC_BASE_Y - (total + 2) * MOSAIC_CELL)
-      blocks.push({
-        x: i * MOSAIC_CELL,
-        y: floatY,
-        w: MOSAIC_CELL,
-        h: MOSAIC_CELL,
-        band: 3,
-      })
+// По одному SVG-пути на слой. Одинаковый узор при SSR и в браузере.
+function mosaicPaths() {
+  const paths = ['', '', '', '']
+  const density = [0.03, 0.06, 0.14, 0.24, 0.44, 0.67, 0.83, 0.95]
+  let seed = 41
+  for (let col = 0; col < 72; col++) {
+    for (const [row, chance] of density.entries()) {
+      seed = (seed * 16807) % 2147483647
+      if (seed / 2147483647 > chance) continue
+      const x = col * MOSAIC_CELL
+      const y = row * MOSAIC_CELL
+      const size = row < 2 && seed % 2 ? 12 : MOSAIC_CELL
+      const band = row >= 6 ? 0 : 1 + seed % 3
+      paths[band] += `M${x} ${y}h${size}v${size}h-${size}Z`
     }
   }
-  return blocks
-})()
+  return paths
+}
+
+const MOSAIC_PATHS = mosaicPaths()
 
 export type HeroMosaicDissolveProps = {
   scrollYProgress?: MotionValue<number>
@@ -77,19 +45,11 @@ export function HeroMosaicDissolve({ scrollYProgress }: HeroMosaicDissolveProps 
   // Сначала показываем иллюстрацию целиком, затем поднимаем кромку при прокрутке.
   const reveal = useTransform(() => {
     const progress = scrollYProgress?.get() ?? 1
-    return 138 * (1 - Math.min(1, progress / 0.44))
+    return 176 * (1 - Math.min(1, progress / 0.29))
   })
-  const renderRects = (band: 0 | 1 | 2 | 3) =>
-    HERO_MOSAIC_BLOCKS.filter(block => block.band === band).map((block, index) => (
-      <rect
-        key={`${band}-${index}`}
-        x={block.x}
-        y={block.y}
-        width={block.w}
-        height={block.h}
-        fill="var(--gm-canvas)"
-      />
-    ))
+  const renderBand = (band: number) => (
+    <path d={MOSAIC_PATHS[band]} fill="var(--gm-canvas)" />
+  )
 
   return (
     <motion.div className="gm-hero-dissolve" aria-hidden="true" style={{ y: reveal }}>
@@ -101,13 +61,13 @@ export function HeroMosaicDissolve({ scrollYProgress }: HeroMosaicDissolveProps 
       >
         <rect x={0} y={MOSAIC_BASE_Y} width={1440} height={MOSAIC_HEIGHT - MOSAIC_BASE_Y} fill="var(--gm-canvas)" />
         {scrollYProgress ? (
-          <AnimatedMosaicBands scrollYProgress={scrollYProgress} renderRects={renderRects} />
+          <AnimatedMosaicBands scrollYProgress={scrollYProgress} renderBand={renderBand} />
         ) : (
           <>
-            {renderRects(0)}
-            {renderRects(1)}
-            {renderRects(2)}
-            {renderRects(3)}
+            {renderBand(0)}
+            {renderBand(1)}
+            {renderBand(2)}
+            {renderBand(3)}
           </>
         )}
       </svg>
@@ -117,24 +77,23 @@ export function HeroMosaicDissolve({ scrollYProgress }: HeroMosaicDissolveProps 
 
 function AnimatedMosaicBands({
   scrollYProgress,
-  renderRects,
+  renderBand,
 }: {
   scrollYProgress: MotionValue<number>
-  renderRects: (band: 0 | 1 | 2 | 3) => ReactNode
+  renderBand: (band: 0 | 1 | 2 | 3) => ReactNode
 }) {
-  const yBand0 = useTransform(scrollYProgress, [0, 0.55], [0, -6])
-  const yBand1 = useTransform(scrollYProgress, [0, 0.55], [14, -10])
-  const yBand2 = useTransform(scrollYProgress, [0, 0.55], [24, -18])
+  const yBand1 = useTransform(scrollYProgress, [0, 0.32], [14, 0])
+  const yBand2 = useTransform(scrollYProgress, [0, 0.32], [24, 0])
   const oBand2 = useTransform(scrollYProgress, [0, 0.25, 0.55], [0.55, 0.95, 1])
-  const yBand3 = useTransform(scrollYProgress, [0, 0.55], [34, -26])
+  const yBand3 = useTransform(scrollYProgress, [0, 0.32], [34, 0])
   const oBand3 = useTransform(scrollYProgress, [0, 0.28, 0.55], [0.25, 0.8, 1])
 
   return (
     <>
-      <motion.g style={{ y: yBand0 }}>{renderRects(0)}</motion.g>
-      <motion.g style={{ y: yBand1 }}>{renderRects(1)}</motion.g>
-      <motion.g style={{ y: yBand2, opacity: oBand2 }}>{renderRects(2)}</motion.g>
-      <motion.g style={{ y: yBand3, opacity: oBand3 }}>{renderRects(3)}</motion.g>
+      {renderBand(0)}
+      <motion.g style={{ y: yBand1 }}>{renderBand(1)}</motion.g>
+      <motion.g style={{ y: yBand2, opacity: oBand2 }}>{renderBand(2)}</motion.g>
+      <motion.g style={{ y: yBand3, opacity: oBand3 }}>{renderBand(3)}</motion.g>
     </>
   )
 }
@@ -320,6 +279,18 @@ export function DiscoveryWordGrid() {
 
   return (
     <div className="gm-discovery is-revealed">
+      <div className="gm-discovery-terms">
+        {DISCOVERY_CAPSULES.map(cap => (
+          <button
+            key={cap.id}
+            type="button"
+            aria-pressed={pinnedId === cap.id}
+            onClick={() => setPinnedId(current => current === cap.id ? null : cap.id)}
+          >
+            {cap.word}
+          </button>
+        ))}
+      </div>
       <div className="gm-discovery-desktop">
         <svg
           className="gm-discovery-svg"
@@ -391,7 +362,7 @@ export function DiscoveryWordGrid() {
         <p className="gm-discovery-caption" aria-live="polite">
           {activeCapsule
             ? `${activeCapsule.word} — ${activeCapsule.note}`
-            : 'Нажмите на слово в рамке, чтобы закрепить подсказку.'}
+            : 'Выберите термин, чтобы увидеть его значение.'}
         </p>
       </div>
     </div>

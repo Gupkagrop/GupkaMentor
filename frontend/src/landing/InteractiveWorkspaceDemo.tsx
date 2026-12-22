@@ -1,3 +1,4 @@
+import { useSequence } from './useSequence'
 import { type JSX, type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
@@ -198,9 +199,9 @@ const DEMO_STAGES: StageMeta[] = [
     kicker: 'Раздел 7 · Готовый черновик',
     title: 'Спринт 1',
     icon: CalendarRange,
-    tools: ['get_artifact · backlog', 'check_capacity · 40 ч'],
+    tools: ['FTS5 · M01–M04', 'Бэклог · 40 ч'],
     userPrompt: 'Собери Спринт 1 на две недели с буфером 4 часа на ревью.',
-    agentMessage: 'Черновик готов: распределено 36 из 40 ч, определены 4 шага и критерии готовности. Нажмите «Применить черновик», чтобы перевести спринт в активный статус.',
+    agentMessage: 'Взял задачи из бэклога и сверил их с интервью M01–M04. На работу уйдёт 36 часов из 40. Ещё 4 часа оставил на проверку.',
     quickPrompts: [
       {
         id: 'sp-buffer',
@@ -236,7 +237,27 @@ const BACKLOG_ITEMS: Array<{ title: string; hours: string; owner: 'human' | 'age
   { title: 'Тест-кейсы на високосные даты и часовые пояса', hours: '6 ч', owner: 'agent' },
 ]
 
-function renderArtifactBody(stageId: StageId, isApplied: boolean): JSX.Element {
+const PREVIEW_DELAYS = [650, 1850, 1150, 2150, 1650, 1050] as const
+
+function PreviewText({ text, typing }: { text: string; typing: boolean }) {
+  const [length, setLength] = useState(0)
+  useEffect(() => {
+    if (!typing) return
+    const timer = window.setInterval(() => {
+      setLength(value => Math.min(text.length, value + 2))
+    }, Math.max(25, 3500 / text.length))
+    return () => window.clearInterval(timer)
+  }, [text, typing])
+  if (!typing) return <>{text}</>
+  return (
+    <span aria-label={text} role="group">
+      <span aria-hidden="true">{text.slice(0, length)}</span>
+      <span aria-hidden="true" style={{ visibility: 'hidden' }}>{text.slice(length)}</span>
+    </span>
+  )
+}
+
+function renderArtifactBody(stageId: StageId, isApplied: boolean, phase: number): JSX.Element {
   switch (stageId) {
     case 'ikr':
       return (
@@ -412,13 +433,13 @@ function renderArtifactBody(stageId: StageId, isApplied: boolean): JSX.Element {
               <span className="gm-demo-block-label" style={{ marginBottom: 0 }}>
                 Ёмкость · 22.12 — 05.01
               </span>
-              <span className="gm-demo-capacity-num">36 / 40 ч</span>
+              <span className="gm-demo-capacity-num">{phase < 5 ? 0 : 36} / 40 ч</span>
             </div>
-            <div className="gm-demo-capacity-bar" role="progressbar" aria-valuenow={36} aria-valuemin={0} aria-valuemax={40} aria-label="Заполненность спринта">
+            <div className="gm-demo-capacity-bar" role="progressbar" aria-valuenow={phase < 5 ? 0 : 36} aria-valuemin={0} aria-valuemax={40} aria-label="Заполненность спринта">
               <motion.div
                 className="gm-demo-capacity-fill"
                 initial={{ scaleX: 0 }}
-                animate={{ scaleX: 0.9 }}
+                animate={{ scaleX: phase < 5 ? 0 : 0.9 }}
                 transition={{ duration: 0.6, ease: [0.23, 1, 0.32, 1] }}
               />
             </div>
@@ -475,6 +496,8 @@ export function InteractiveWorkspaceDemo({
   const [selectedPromptByStage, setSelectedPromptByStage] = useState<Partial<Record<StageId, string>>>({})
   const [isNarrow, setIsNarrow] = useState(false)
   const [isThinking, setIsThinking] = useState(false)
+  const preview = useSequence(PREVIEW_DELAYS)
+  const phase = activeId === 'sprint' ? preview.step : PREVIEW_DELAYS.length
   const thinkingTimerRef = useRef<number | null>(null)
 
   const triggerThinking = () => {
@@ -559,7 +582,17 @@ export function InteractiveWorkspaceDemo({
   const transition = prefersReducedMotion ? { duration: 0 } : { duration: 0.22, ease: [0.22, 1, 0.36, 1] as const }
 
   return (
-    <div className="gm-demo-shell">
+    <div
+      className="gm-demo-shell"
+      ref={preview.ref}
+      data-phase={phase}
+      onPointerDownCapture={event => {
+        if (!(event.target as Element).closest('.gm-preview-skip')) preview.finish()
+      }}
+      onFocusCapture={event => {
+        if (!event.target.closest('.gm-preview-skip')) preview.finish()
+      }}
+    >
       <div className="gm-demo-window">
         <div className="gm-demo-topbar">
           <div className="gm-demo-topbar-left">
@@ -572,6 +605,11 @@ export function InteractiveWorkspaceDemo({
           </div>
 
           <div className="gm-demo-topbar-right">
+            {phase < PREVIEW_DELAYS.length && (
+              <button type="button" className="gm-demo-reset-btn gm-preview-skip" onClick={preview.finish}>
+                Пропустить показ
+              </button>
+            )}
             <motion.span
               key={appliedCount}
               className="gm-demo-progress"
@@ -680,15 +718,17 @@ export function InteractiveWorkspaceDemo({
               </div>
 
               <div className="gm-demo-bubbles">
-                <div className="gm-demo-bubble gm-demo-bubble-user">{activeStage.userPrompt}</div>
-                {isThinking ? (
+                <div className="gm-demo-bubble gm-demo-bubble-user">
+                  <PreviewText key={activeId} text={activeStage.userPrompt} typing={phase === 1} />
+                </div>
+                {isThinking || phase === 2 ? (
                   <div className="gm-demo-bubble gm-demo-bubble-thinking" role="status" aria-live="polite">
                     <span className="gm-thinking-dots" aria-hidden="true">
                       <span className="gm-thinking-dot" />
                       <span className="gm-thinking-dot" />
                       <span className="gm-thinking-dot" />
                     </span>
-                    <span>Наставник сверяет материалы…</span>
+                    <span>{phase === 2 ? 'Ищу источники в SQLite FTS5…' : 'Наставник сверяет материалы…'}</span>
                   </div>
                 ) : (
                   <motion.div
@@ -698,7 +738,7 @@ export function InteractiveWorkspaceDemo({
                     animate={{ opacity: 1, y: 0 }}
                     transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.22 }}
                   >
-                    {activeStage.agentMessage}
+                    <PreviewText text={activeStage.agentMessage} typing={phase === 3} />
                   </motion.div>
                 )}
                 <AnimatePresence mode="wait">
@@ -814,7 +854,7 @@ export function InteractiveWorkspaceDemo({
                   </motion.span>
                 </div>
 
-                {renderArtifactBody(activeStage.id, isCurrentApplied)}
+                {renderArtifactBody(activeStage.id, isCurrentApplied, phase)}
               </motion.div>
             </AnimatePresence>
           </div>

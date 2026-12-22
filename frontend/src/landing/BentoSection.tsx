@@ -1,3 +1,5 @@
+import { useSequence } from './useSequence'
+import { ProductExamples } from './ProductExamples'
 import { type JSX, type PointerEvent, useRef, useState } from 'react'
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react'
 import {
@@ -15,6 +17,13 @@ import './interactive.css'
 
 type KnowledgeChipId = 'import' | 'fts5' | 'pii' | 'memory' | 'citations'
 type ProviderChipId = 'byok' | 'export'
+
+const CHIP_ICONS = {
+  import: FileText, fts5: Search, pii: ShieldCheck, memory: Sparkles, citations: Quote,
+  byok: KeyRound, export: Download,
+}
+
+const IMPORT_DELAYS = [700, 950] as const
 
 const KNOWLEDGE_CHIPS: Array<{ id: KnowledgeChipId; label: string }> = [
   { id: 'import', label: 'PDF / DOCX' },
@@ -252,6 +261,7 @@ function renderProviderPreview(active: ProviderChipId): JSX.Element {
 
 export function BentoSection(): JSX.Element {
   const prefersReducedMotion = useReducedMotion()
+  const processing = useSequence(IMPORT_DELAYS)
   const [knowledgeTab, setKnowledgeTab] = useState<KnowledgeChipId>('import')
   const [providerTab, setProviderTab] = useState<ProviderChipId>('byok')
   const cardRef = useRef<HTMLDivElement | null>(null)
@@ -269,6 +279,7 @@ export function BentoSection(): JSX.Element {
 
   const handleCardPointerLeave = () => {
     rectRef.current = null
+    if (sheenRef.current) sheenRef.current.style.transform = ''
     tiltX.set(0)
     tiltY.set(0)
     if (rafRef.current !== null && typeof window !== 'undefined') {
@@ -300,196 +311,201 @@ export function BentoSection(): JSX.Element {
   const transition = prefersReducedMotion ? { duration: 0 } : { duration: 0.2, ease: [0.22, 1, 0.36, 1] as const }
 
   return (
-    <div className="gm-bento-grid">
-      {/* Левая карточка: база знаний с защитой ПДн */}
-      <article className="gm-bento-card">
-        <div className="gm-bento-head">
-          <h3 className="gm-bento-title">
-            Исследования в одном месте.{' '}
-            <span className="gm-bento-title-muted">Источники под рукой.</span>
-          </h3>
-          <p className="gm-bento-desc">
-            Загружайте интервью и спецификации, ищите по ним через FTS5 и проверяйте каждый вывод по исходным цитатам.
-          </p>
-          <div className="gm-bento-chips" role="group" aria-label="Возможности базы знаний">
-            {KNOWLEDGE_CHIPS.map((chip) => {
-              const active = knowledgeTab === chip.id
-              return (
-                <button
-                  key={chip.id}
-                  type="button"
-                  className="gm-bento-chip"
-                  aria-pressed={active}
-                  onClick={() => setKnowledgeTab(chip.id)}
-                >
-                  {active ? (
-                    <motion.span
-                      layoutId="gm-bento-left-chip"
-                      className="gm-bento-chip-pill"
-                      transition={
-                        prefersReducedMotion
-                          ? { duration: 0 }
-                          : { type: 'spring', stiffness: 460, damping: 34 }
-                      }
-                    />
-                  ) : null}
-                  <span className="gm-bento-chip-label">{chip.label}</span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        <div className="gm-bento-stage">
-          <img
-            src={bentoMeadowImg}
-            alt=""
-            width={614}
-            height={846}
-            loading="lazy"
-            className="gm-bento-bg gm-bento-bg-meadow"
-          />
-          <span className="gm-bento-scrim" aria-hidden="true" />
-          <div className="gm-bento-preview">
-            <div className="gm-bento-live-status" role="status">
-              <span className="gm-bento-live-dot" aria-hidden="true" />
-              <motion.span
-                key={knowledgeTab}
-                initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={transition}
-              >
-                {KNOWLEDGE_STATUS[knowledgeTab]}
-              </motion.span>
+    <>
+      <div className="gm-bento-grid">
+        {/* Левая карточка: база знаний с защитой ПДн */}
+        <article className="gm-bento-card">
+          <div className="gm-bento-head">
+            <h3 className="gm-bento-title">
+              Исследования в одном месте.{' '}
+              <span className="gm-bento-title-muted">Источники под рукой.</span>
+            </h3>
+            <p className="gm-bento-desc">
+              Загружайте интервью и спецификации, ищите по ним через FTS5 и проверяйте каждый вывод по исходным цитатам.
+            </p>
+            <div className="gm-bento-chips" role="group" aria-label="Возможности базы знаний">
+              {KNOWLEDGE_CHIPS.map((chip) => {
+                const Icon = CHIP_ICONS[chip.id]
+                const active = knowledgeTab === chip.id
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    className="gm-bento-chip"
+                    aria-pressed={active}
+                    onClick={() => { processing.finish(); setKnowledgeTab(chip.id) }}
+                  >
+                    {active ? (
+                      <motion.span
+                        layoutId="gm-bento-left-chip"
+                        className="gm-bento-chip-pill"
+                        transition={
+                          prefersReducedMotion
+                            ? { duration: 0 }
+                            : { type: 'spring', stiffness: 460, damping: 34 }
+                        }
+                      />
+                    ) : null}
+                    <span className="gm-bento-chip-label"><Icon size={13} aria-hidden="true" />{chip.label}</span>
+                  </button>
+                )
+              })}
             </div>
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={knowledgeTab}
-                initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
-                transition={transition}
-              >
-                {renderKnowledgePreview(knowledgeTab)}
-              </motion.div>
-            </AnimatePresence>
           </div>
-        </div>
-      </article>
 
-      {/* Правая карточка: свой провайдер и экспорт */}
-      <article className="gm-bento-card">
-        <div className="gm-bento-head">
-          <h3 className="gm-bento-title">
-            Своя модель.{' '}
-            <span className="gm-bento-title-muted">Свои данные.</span>
-          </h3>
-          <p className="gm-bento-desc">
-            Подключите свой API-ключ или используйте модель сервера. Выгрузите проект целиком.
-          </p>
-          <div className="gm-bento-chips" role="group" aria-label="Настройка провайдера и экспорт">
-            {PROVIDER_CHIPS.map((chip) => {
-              const active = providerTab === chip.id
-              return (
-                <button
-                  key={chip.id}
-                  type="button"
-                  className="gm-bento-chip"
-                  aria-pressed={active}
-                  onClick={() => setProviderTab(chip.id)}
+          <div className="gm-bento-stage">
+            <img
+              src={bentoMeadowImg}
+              alt=""
+              width={614}
+              height={846}
+              loading="lazy"
+              className="gm-bento-bg gm-bento-bg-meadow"
+            />
+            <span className="gm-bento-scrim" aria-hidden="true" />
+            <div className="gm-bento-preview">
+              <div ref={processing.ref} className="gm-bento-live-status" role="status">
+                <span className="gm-bento-live-dot" aria-hidden="true" />
+                <motion.span
+                  key={knowledgeTab + processing.step}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={transition}
                 >
-                  {active ? (
-                    <motion.span
-                      layoutId="gm-bento-right-chip"
-                      className="gm-bento-chip-pill"
-                      transition={
-                        prefersReducedMotion
-                          ? { duration: 0 }
-                          : { type: 'spring', stiffness: 460, damping: 34 }
-                      }
-                    />
-                  ) : null}
-                  <span className="gm-bento-chip-label">{chip.label}</span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        <div className="gm-bento-stage gm-bento-stage-right">
-          <img
-            src={bentoHorizonImg}
-            alt=""
-            width={614}
-            height={846}
-            loading="lazy"
-            className="gm-bento-bg gm-bento-bg-sunset"
-          />
-          <span className="gm-bento-scrim" aria-hidden="true" />
-
-          <div className="gm-provider-perspective">
-            <motion.div
-              ref={cardRef}
-              className="gm-provider-card"
-              style={
-                prefersReducedMotion
-                  ? undefined
-                  : { rotateX: smoothRotateX, rotateY: smoothRotateY, transformStyle: 'preserve-3d' }
-              }
-              onPointerEnter={handleCardPointerEnter}
-              onPointerLeave={handleCardPointerLeave}
-              onPointerCancel={handleCardPointerLeave}
-              onPointerMove={handleCardPointerMove}
-            >
-              <span ref={sheenRef} className="gm-provider-sheen" aria-hidden="true" />
-              <div className="gm-provider-top">
-                <span className="gm-provider-brand">GupkaMentor</span>
-                <span className="gm-provider-stream">Поток SSE</span>
+                  {['Читаю три документа…', 'Обновляю индекс FTS5…'][processing.step] ?? KNOWLEDGE_STATUS[knowledgeTab]}
+                </motion.span>
               </div>
-              <div className="gm-provider-bottom">
-                <div className="gm-provider-meta">
-                  <span className="gm-provider-sub">Совместим с API OpenAI</span>
-                  <span className="gm-provider-hosts">Cloud.ru / OpenRouter</span>
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={knowledgeTab}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+                  transition={transition}
+                >
+                  {renderKnowledgePreview(knowledgeTab)}
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </div>
+        </article>
+
+        {/* Правая карточка: свой провайдер и экспорт */}
+        <article className="gm-bento-card">
+          <div className="gm-bento-head">
+            <h3 className="gm-bento-title">
+              Своя модель.{' '}
+              <span className="gm-bento-title-muted">Свои данные.</span>
+            </h3>
+            <p className="gm-bento-desc">
+              Подключите свой API-ключ или используйте модель сервера. Выгрузите проект целиком.
+            </p>
+            <div className="gm-bento-chips" role="group" aria-label="Настройка провайдера и экспорт">
+              {PROVIDER_CHIPS.map((chip) => {
+                const Icon = CHIP_ICONS[chip.id]
+                const active = providerTab === chip.id
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    className="gm-bento-chip"
+                    aria-pressed={active}
+                    onClick={() => setProviderTab(chip.id)}
+                  >
+                    {active ? (
+                      <motion.span
+                        layoutId="gm-bento-right-chip"
+                        className="gm-bento-chip-pill"
+                        transition={
+                          prefersReducedMotion
+                            ? { duration: 0 }
+                            : { type: 'spring', stiffness: 460, damping: 34 }
+                        }
+                      />
+                    ) : null}
+                    <span className="gm-bento-chip-label"><Icon size={13} aria-hidden="true" />{chip.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="gm-bento-stage gm-bento-stage-right">
+            <img
+              src={bentoHorizonImg}
+              alt=""
+              width={614}
+              height={846}
+              loading="lazy"
+              className="gm-bento-bg gm-bento-bg-sunset"
+            />
+            <span className="gm-bento-scrim" aria-hidden="true" />
+
+            <div className="gm-provider-perspective">
+              <motion.div
+                ref={cardRef}
+                className="gm-provider-card"
+                style={
+                  prefersReducedMotion
+                    ? undefined
+                    : { rotateX: smoothRotateX, rotateY: smoothRotateY, transformStyle: 'preserve-3d' }
+                }
+                onPointerEnter={handleCardPointerEnter}
+                onPointerLeave={handleCardPointerLeave}
+                onPointerCancel={handleCardPointerLeave}
+                onPointerMove={handleCardPointerMove}
+              >
+                <span ref={sheenRef} className="gm-provider-sheen" aria-hidden="true" />
+                <div className="gm-provider-top">
+                  <span className="gm-provider-brand">GupkaMentor</span>
+                  <span className="gm-provider-stream">Поток SSE</span>
                 </div>
-                <svg
-                  className="gm-provider-chip-svg"
-                  viewBox="0 0 36 28"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <rect x="1" y="1" width="34" height="26" rx="5" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" fill="rgba(255,255,255,0.08)" />
-                  <path d="M12 1V27M24 1V27M1 10H12M24 10H35M1 18H12M24 18H35" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
-                  <rect x="13" y="9" width="10" height="10" rx="2" stroke="rgba(255,255,255,0.5)" strokeWidth="1" />
-                </svg>
-              </div>
-            </motion.div>
-          </div>
-
-          <div className="gm-bento-preview">
-            <div className="gm-bento-progress-track" aria-hidden="true">
-              <motion.div
-                key={`prog-${providerTab}`}
-                className="gm-bento-progress-fill"
-                initial={prefersReducedMotion ? false : { scaleX: 0 }}
-                viewport={{ once: true }}
-                whileInView={{ scaleX: providerTab === 'export' ? 1 : 0.72 }}
-                transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.55, ease: [0.23, 1, 0.32, 1] }}
-              />
-            </div>
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={providerTab}
-                initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
-                transition={transition}
-              >
-                {renderProviderPreview(providerTab)}
+                <div className="gm-provider-bottom">
+                  <div className="gm-provider-meta">
+                    <span className="gm-provider-sub">Совместим с API OpenAI</span>
+                    <span className="gm-provider-hosts">Cloud.ru / OpenRouter</span>
+                  </div>
+                  <svg
+                    className="gm-provider-chip-svg"
+                    viewBox="0 0 36 28"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <rect x="1" y="1" width="34" height="26" rx="5" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" fill="rgba(255,255,255,0.08)" />
+                    <path d="M12 1V27M24 1V27M1 10H12M24 10H35M1 18H12M24 18H35" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
+                    <rect x="13" y="9" width="10" height="10" rx="2" stroke="rgba(255,255,255,0.5)" strokeWidth="1" />
+                  </svg>
+                </div>
               </motion.div>
-            </AnimatePresence>
+            </div>
+
+            <div className="gm-bento-preview">
+              <div className="gm-bento-progress-track" aria-hidden="true">
+                <motion.div
+                  key={`prog-${providerTab}`}
+                  className="gm-bento-progress-fill"
+                  initial={prefersReducedMotion ? false : { scaleX: 0 }}
+                  viewport={{ once: true }}
+                  whileInView={{ scaleX: providerTab === 'export' ? 1 : 0.72 }}
+                  transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.55, ease: [0.23, 1, 0.32, 1] }}
+                />
+              </div>
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={providerTab}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+                  transition={transition}
+                >
+                  {renderProviderPreview(providerTab)}
+                </motion.div>
+              </AnimatePresence>
+            </div>
           </div>
-        </div>
-      </article>
-    </div>
+        </article>
+      </div>
+      <ProductExamples />
+    </>
   )
 }

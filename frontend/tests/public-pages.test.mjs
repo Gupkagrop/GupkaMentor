@@ -836,3 +836,16 @@ test('На лендинге семь локальных сцен WebP, девя�
     assert.equal(DISCOVERY_GRID_LINES[row].slice(startCol, startCol + length), word)
   }
 })
+
+test('Лендинг предлагает отдельную мобильную сцену и управляемые примеры без автоприменения', async () => {
+  const { LandingPage } = await vite.ssrLoadModule('/src/landing/LandingPage.tsx')
+  const html = renderToStaticMarkup(createElement(LandingPage))
+  assert.match(html, /<picture[^>]*>[\s\S]*?<source [^>]*hero-mobile\.webp/)
+  assert.equal(readFileSync(join(root, 'src/landing/assets/hero-mobile.webp')).toString('ascii', 8, 12), 'WEBP')
+  assert.match(html, /Пропустить показ/)
+  assert.match(html, /Применить черновик/)
+  assert.equal((html.match(/class="gm-bento-card"/g) ?? []).length, 6)
+  assert.match(html, /type="range" min="28" max="56"/)
+  assert.match(html, /Применить в примере/)
+  assert.equal((html.match(/class="gm-discovery-terms"/g) ?? []).length, 1)
+})
