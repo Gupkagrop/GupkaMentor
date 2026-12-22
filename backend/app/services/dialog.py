@@ -24,6 +24,7 @@ from app.schemas.dialog import (
     TurnOut,
     UserMessageOut,
 )
+from app.services.feedback import AiFeedbackRating, load_user_ai_ratings
 from app.services.membership import get_accessible_project, require_active_project
 from app.storage.database import begin_immediate as begin_immediate
 from app.storage.database import begin_read_snapshot
@@ -106,6 +107,8 @@ def to_draft_out(draft: AiDraft) -> DraftOut:
 def to_assistant_message_out(
     message: Message,
     draft: AiDraft | None,
+    *,
+    my_rating: AiFeedbackRating | None = None,
 ) -> AssistantMessageOut:
     """Преобразует ответный Message и связанный AiDraft в AssistantMessageOut."""
     meta = message.meta_json or {}
@@ -126,6 +129,7 @@ def to_assistant_message_out(
         evidence_quotes=quotes,
         agent_steps=steps,
         draft=to_draft_out(draft) if draft is not None else None,
+        my_rating=my_rating,
         created_at=message.created_at,
     )
 
@@ -348,6 +352,7 @@ async def get_dialog_detail(
 
         stale_cutoff = utc_now() - timedelta(seconds=stale_run_seconds)
         drafts_by_msg: dict[str, AiDraft] = {draft.message_id: draft for draft in drafts}
+        ratings_by_msg = await load_user_ai_ratings(session, user_id, "trainer", assistant_msg_ids)
         latest_run_status: dict[
             tuple[str | None, str], Literal["running", "succeeded", "failed"]
         ] = {}
@@ -378,7 +383,11 @@ async def get_dialog_detail(
         for msg in user_messages:
             assistant_msg = assistant_by_reply_to.get(msg.id)
             assistant_out = (
-                to_assistant_message_out(assistant_msg, drafts_by_msg.get(assistant_msg.id))
+                to_assistant_message_out(
+                    assistant_msg,
+                    drafts_by_msg.get(assistant_msg.id),
+                    my_rating=ratings_by_msg.get(assistant_msg.id),
+                )
                 if assistant_msg is not None
                 else None
             )

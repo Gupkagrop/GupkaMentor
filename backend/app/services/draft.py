@@ -36,13 +36,18 @@ from app.schemas.team_review import (
     TeamReviewDraftPatch,
     TeamReviewItemsData,
 )
-from app.services.artifact import persist_artifact_version
+from app.services.artifact import (
+    emit_newly_flagged_reviews,
+    load_project_needs_review_map,
+    persist_artifact_version,
+)
 from app.services.backlog import (
     apply_backlog_status_timestamps,
     ensure_sprint_constraints_for_backlog_updates,
     initial_backlog_timestamps,
 )
 from app.services.membership import ensure_project_not_archived, get_accessible_project
+from app.services.notifications import emit_project_notification
 from app.services.team_review import to_team_review_out
 from app.storage.database import begin_immediate
 from app.storage.models import (
@@ -365,6 +370,7 @@ async def _apply_artifact_draft(
     if module == "research_analysis" and artifact is not None:
         _deduplicate_new_research_findings(candidate_data, artifact.data_json)
 
+    before_review_map = await load_project_needs_review_map(session, project_id)
     artifact, validated_data = await persist_artifact_version(
         session,
         project_id=project_id,
@@ -376,6 +382,15 @@ async def _apply_artifact_draft(
         created_by=owner_id,
         draft_id=draft.id,
         rationale=clean_rationale,
+    )
+    await session.flush()
+    after_review_map = await load_project_needs_review_map(session, project_id)
+    await emit_newly_flagged_reviews(
+        session,
+        project_id=project_id,
+        actor_user_id=owner_id,
+        before_map=before_review_map,
+        after_map=after_review_map,
     )
 
     return DraftApplyResponse(
@@ -1155,6 +1170,16 @@ async def apply_draft(
 
         draft.status = "applied"
         draft.applied_ref_json = response.model_dump(mode="json")
+        await emit_project_notification(
+            session,
+            project_id=project_id,
+            event_type="draft_applied",
+            title=f"Применён черновик ({draft.artifact_type})",
+            body=draft.summary[:200] if draft.summary else "Изменения сохранены в проекте",
+            target_path=f"/projects/{project_id}",
+            actor_user_id=owner_id,
+            dedup_key=f"draft_applied:{project_id}:{draft.artifact_type}",
+        )
         return response
 
 

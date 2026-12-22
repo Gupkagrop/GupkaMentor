@@ -30,6 +30,7 @@ from app.services.membership import (
     get_accessible_project,
     require_active_project,
 )
+from app.services.notifications import emit_project_notification
 from app.storage.database import begin_immediate, begin_read_snapshot
 from app.storage.models import BacklogItem, ProjectMember, Sprint, SprintItem, utc_now
 
@@ -648,6 +649,17 @@ async def start_sprint(
                 message="В проекте уже есть активный спринт",
                 status_code=409,
             ) from exc
+
+        await emit_project_notification(
+            session,
+            project_id=project_id,
+            event_type="sprint_started",
+            title=f"Запущен спринт «{sprint.title}»",
+            body=sprint.goal[:200] if sprint.goal else "Спринт переведён в активный статус",
+            target_path=f"/projects/{project_id}?tool=sprints",
+            actor_user_id=user_id,
+            dedup_key=f"sprint_started:{project_id}:{sprint.id}",
+        )
 
     return _to_sprint_detail_out(sprint, items)
 

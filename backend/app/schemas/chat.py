@@ -74,6 +74,7 @@ class ChatMessageOut(BaseModel):
     attachments_meta: list[ChatAttachmentMeta] = Field(default_factory=list)
     model_id: str | None = None
     client_message_id: str | None = None
+    my_rating: Literal["up", "down"] | None = None
     created_at: datetime
 
 

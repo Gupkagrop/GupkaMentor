@@ -63,12 +63,14 @@ _ROOT_STATIC_FILES: dict[str, tuple[str, str, dict[str, str]]] = {
 
 _PRIVATE_APP_PREFIXES: tuple[str, ...] = ("chat", "search", "notifications", "admin", "invite")
 PUBLIC_SPA_RE = re.compile(r"^/(login|register|faq|terms|privacy|consent|cookies)?/?$")
+SHARE_SPA_RE = re.compile(r"^/share/[^/]+/?$")
 PRIVATE_SPA_RE = re.compile(
     rf"^/({'|'.join(_PRIVATE_APP_PREFIXES)}|chat/[^/]+|projects(/[^/]+(/(onboarding|export))?)?)/?$"
 )
 
 _NO_INDEX_HEADERS = {"X-Robots-Tag": "noindex, nofollow"}
 _NOT_FOUND_HEADERS = {"Cache-Control": "no-store", **_NO_INDEX_HEADERS}
+_SHARE_HEADERS = {"Cache-Control": "no-store", **_NO_INDEX_HEADERS}
 _SPA_HEADERS = {"Cache-Control": "no-cache"}
 
 
@@ -163,6 +165,11 @@ def _serve_spa(norm_path: str, dist_resolved: Path) -> Response:
         if index_html is None:
             return _json_not_found()
         return FileResponse(index_html, media_type=_HTML_MEDIA_TYPE, headers=_SPA_HEADERS)
+    if SHARE_SPA_RE.fullmatch(norm_path):
+        index_html = _resolve_contained_file(dist_resolved, "index.html")
+        if index_html is None:
+            return _json_not_found()
+        return FileResponse(index_html, media_type=_HTML_MEDIA_TYPE, headers=_SHARE_HEADERS)
     if PRIVATE_SPA_RE.fullmatch(norm_path):
         index_html = _resolve_contained_file(dist_resolved, "index.html")
         if index_html is None:

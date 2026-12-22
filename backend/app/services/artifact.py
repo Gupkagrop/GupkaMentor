@@ -22,16 +22,16 @@ from app.services.membership import (
     get_accessible_project,
     require_active_project,
 )
+from app.services.notifications import emit_project_notification
 from app.storage.database import begin_immediate
 from app.storage.models import AiDraft, Artifact, ArtifactVersion, Message, User, utc_now
 
 
-async def _compute_module_needs_review(
+async def load_project_needs_review_map(
     session: AsyncSession,
     project_id: str,
-    module: ArtifactModule,
-) -> bool:
-    """Вычисляет серверный флаг needs_review для модуля по снимкам артефактов проекта."""
+) -> dict[str, bool]:
+    """Возвращает текущую карту needs_review для всех артефактов проекта."""
     artifacts = (
         await session.scalars(select(Artifact).where(Artifact.project_id == project_id))
     ).all()
@@ -44,7 +44,39 @@ async def _compute_module_needs_review(
         )
         for item in artifacts
     ]
-    return bool(compute_needs_review_map(snapshots).get(module, False))
+    return compute_needs_review_map(snapshots)
+
+
+async def emit_newly_flagged_reviews(
+    session: AsyncSession,
+    *,
+    project_id: str,
+    actor_user_id: str,
+    before_map: dict[str, bool],
+    after_map: dict[str, bool],
+) -> None:
+    """Отправляет уведомление для модулей, впервые перешедших в needs_review."""
+    for mod_key, flagged in after_map.items():
+        if flagged and not before_map.get(mod_key, False):
+            await emit_project_notification(
+                session,
+                project_id=project_id,
+                event_type="needs_review",
+                title=f"Требуется пересмотр модуля «{mod_key}»",
+                body="Изменился связанный более ранний артефакт проекта",
+                target_path=f"/projects/{project_id}?tool={mod_key}",
+                actor_user_id=actor_user_id,
+                dedup_key=f"needs_review:{project_id}:{mod_key}",
+            )
+
+
+async def _compute_module_needs_review(
+    session: AsyncSession,
+    project_id: str,
+    module: ArtifactModule,
+) -> bool:
+    """Вычисляет серверный флаг needs_review для модуля по снимкам артефактов проекта."""
+    return bool((await load_project_needs_review_map(session, project_id)).get(module, False))
 
 
 async def get_artifact(
@@ -156,6 +188,7 @@ async def put_artifact(
                 },
             )
 
+        before_review_map = await load_project_needs_review_map(session, project_id)
         artifact, validated_data = await persist_artifact_version(
             session,
             project_id=project_id,
@@ -169,7 +202,15 @@ async def put_artifact(
         )
 
         await session.flush()
-        needs_review = await _compute_module_needs_review(session, project_id, module)
+        after_review_map = await load_project_needs_review_map(session, project_id)
+        await emit_newly_flagged_reviews(
+            session,
+            project_id=project_id,
+            actor_user_id=owner_id,
+            before_map=before_review_map,
+            after_map=after_review_map,
+        )
+        needs_review = bool(after_review_map.get(module, False))
         return ArtifactOut(
             id=artifact.id,
             module_type=module,
@@ -349,6 +390,7 @@ async def restore_version(
                     "current_version": artifact.current_version,
                 },
             )
+        before_review_map = await load_project_needs_review_map(session, project_id)
         artifact, data = await persist_artifact_version(
             session,
             project_id=project_id,
@@ -361,7 +403,15 @@ async def restore_version(
             rationale=f"Восстановлена версия {version}",
         )
         await session.flush()
-        needs_review = await _compute_module_needs_review(session, project_id, module)
+        after_review_map = await load_project_needs_review_map(session, project_id)
+        await emit_newly_flagged_reviews(
+            session,
+            project_id=project_id,
+            actor_user_id=user_id,
+            before_map=before_review_map,
+            after_map=after_review_map,
+        )
+        needs_review = bool(after_review_map.get(module, False))
         return ArtifactOut(
             id=artifact.id,
             module_type=module,

@@ -39,6 +39,7 @@ from app.schemas.chat import (
     ChatThreadOut,
     ChatThreadUpdate,
 )
+from app.services.feedback import AiFeedbackRating, load_user_ai_ratings
 from app.services.file_import import extract_text_from_upload
 from app.storage.database import begin_immediate
 from app.storage.models import (
@@ -98,7 +99,11 @@ def _sanitize_header_filename(name: str) -> str:
     return cleaned[:160] or "attachment"
 
 
-def _to_message_out(row: ChatMessage) -> ChatMessageOut:
+def _to_message_out(
+    row: ChatMessage,
+    *,
+    my_rating: AiFeedbackRating | None = None,
+) -> ChatMessageOut:
     """Преобразует ORM ChatMessage в публичный DTO."""
     meta_items: list[ChatAttachmentMeta] = []
     if isinstance(row.attachments_meta_json, list):
@@ -117,6 +122,7 @@ def _to_message_out(row: ChatMessage) -> ChatMessageOut:
         attachments_meta=meta_items,
         model_id=row.model_id,
         client_message_id=row.client_message_id,
+        my_rating=my_rating,
         created_at=row.created_at,
     )
 
@@ -356,6 +362,8 @@ async def get_thread_detail(
         if thread.linked_project_id
         else {}
     )
+    assistant_ids = [m.id for m in messages if m.role == "assistant"]
+    ratings_by_msg = await load_user_ai_ratings(session, user_id, "chat", assistant_ids)
     return ChatThreadDetailOut(
         thread=_build_thread_out(
             thread,
@@ -367,7 +375,7 @@ async def get_thread_detail(
                 thread.linked_project_id and thread.linked_project_id not in access_map
             ),
         ),
-        messages=[_to_message_out(m) for m in messages],
+        messages=[_to_message_out(m, my_rating=ratings_by_msg.get(m.id)) for m in messages],
     )
 
 

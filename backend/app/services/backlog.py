@@ -35,6 +35,7 @@ from app.services.membership import (
     is_project_member,
     require_active_project,
 )
+from app.services.notifications import emit_project_notification
 from app.storage.database import begin_immediate
 from app.storage.models import (
     Artifact,
@@ -434,6 +435,19 @@ async def create_backlog_item(
         project.updated_at = now
         await session.flush()
 
+        if item.assignee_user_id is not None:
+            await emit_project_notification(
+                session,
+                project_id=project_id,
+                event_type="task_assigned",
+                title="Вам назначена задача",
+                body=item.title,
+                target_path=f"/projects/{project_id}?tool=backlog&item={item.id}",
+                actor_user_id=user_id,
+                recipient_user_ids=[item.assignee_user_id],
+                dedup_key=f"task_assigned:{project_id}:{item.id}",
+            )
+
     return BacklogItemOut.model_validate(item)
 
 
@@ -461,6 +475,7 @@ async def update_backlog_item(
             )
 
         fields = payload.model_fields_set - {"expected_version"}
+        prev_assignee = item.assignee_user_id
         if "assignee_user_id" in fields:
             await _ensure_assignee_member(session, project_id, payload.assignee_user_id)
             item.assignee_user_id = payload.assignee_user_id
@@ -502,6 +517,23 @@ async def update_backlog_item(
         project.backlog_version += 1
         project.updated_at = now
         await session.flush()
+
+        if (
+            "assignee_user_id" in fields
+            and item.assignee_user_id is not None
+            and item.assignee_user_id != prev_assignee
+        ):
+            await emit_project_notification(
+                session,
+                project_id=project_id,
+                event_type="task_assigned",
+                title="Вам назначена задача",
+                body=item.title,
+                target_path=f"/projects/{project_id}?tool=backlog&item={item.id}",
+                actor_user_id=user_id,
+                recipient_user_ids=[item.assignee_user_id],
+                dedup_key=f"task_assigned:{project_id}:{item.id}",
+            )
 
     return BacklogItemOut.model_validate(item)
 

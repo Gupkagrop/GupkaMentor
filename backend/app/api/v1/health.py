@@ -13,7 +13,7 @@ _REQUIRED_TABLES = frozenset(
     {"users", "projects", "artifacts", "dialogs", "backlog_items", "sprints", "project_memory"}
 )
 _REQUIRED_BACKLOG_COLUMNS = frozenset({"result_url", "started_at", "completed_at"})
-_EXPECTED_ALEMBIC_REVISION = "0013_project_lifecycle"
+_EXPECTED_ALEMBIC_REVISION = "0014_notifications_shares_feedback"
 
 
 class HealthResponse(BaseModel):

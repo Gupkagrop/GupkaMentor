@@ -1,4 +1,4 @@
-"""Объявления для участников и персональные отметки прочтения."""
+"""Объявления для участников, персональная лента уведомлений и отметки прочтения."""
 
 from datetime import datetime
 from typing import Annotated
@@ -11,6 +11,16 @@ from app.api.deps import DbSessionDep, SessionFactoryDep
 from app.api.v1.admin import AdminDep
 from app.core.errors import COMMON_ERROR_RESPONSES, AppError
 from app.core.security import CurrentUserDep
+from app.services.notifications import (
+    MarkAllReadOut,
+    NotificationFeedKind,
+    NotificationFeedResponse,
+    UnreadCountOut,
+    get_unread_counts,
+    list_notifications_feed,
+    mark_all_notifications_read,
+    mark_event_read,
+)
 from app.storage.database import begin_immediate
 from app.storage.models import Announcement, AnnouncementRead
 
@@ -53,6 +63,56 @@ async def list_notifications(
         .limit(25)
     )
     return [_output(item, reader is not None) for item, reader in result]
+
+
+# Статические пути /notifications/* регистрируются строго до /{announcement_id}/read.
+@router.get("/notifications/unread-count")
+async def get_notifications_unread_count(
+    user: CurrentUserDep,
+    session: DbSessionDep,
+) -> UnreadCountOut:
+    """Возвращает счётчики непрочитанных объявлений и событий доступных проектов."""
+    return await get_unread_counts(session, user.id)
+
+
+@router.get("/notifications/feed")
+async def get_notifications_feed(
+    user: CurrentUserDep,
+    session: DbSessionDep,
+    kind: Annotated[NotificationFeedKind, Query()] = "all",
+    unread_only: Annotated[bool, Query()] = False,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> NotificationFeedResponse:
+    """Возвращает объединённую ленту объявлений и событий с фильтрами и пагинацией."""
+    return await list_notifications_feed(
+        session,
+        user.id,
+        kind=kind,
+        unread_only=unread_only,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.put("/notifications/events/{event_id}/read", status_code=status.HTTP_204_NO_CONTENT)
+async def mark_notification_event_read(
+    event_id: str,
+    user: CurrentUserDep,
+    factory: SessionFactoryDep,
+) -> Response:
+    """Отмечает персональное событие проекта прочитанным после проверки доступа."""
+    await mark_event_read(factory, user.id, event_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/notifications/read-all")
+async def mark_all_read(
+    user: CurrentUserDep,
+    factory: SessionFactoryDep,
+) -> MarkAllReadOut:
+    """Отмечает все доступные объявления и события пользователя прочитанными."""
+    return await mark_all_notifications_read(factory, user.id)
 
 
 @router.put("/notifications/{announcement_id}/read", status_code=status.HTTP_204_NO_CONTENT)
