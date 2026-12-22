@@ -5,10 +5,10 @@
 > Обновляется агентом в конце каждого выполненного этапа или задачи (Stage 4 SOP).
 
 ## 1. Project Health & Stage
-- **Current Phase:** Базовый лендинг Этапа 4 слит в `main`. Доработки опубликованы в `codex/landing-polish`. Эталон для Этапа 5 — текущий лендинг GupkaMentor `/` в обеих темах.
+- **Current Phase:** Этап 4 завершён. Доработки лендинга и правила дизайн-системы из `codex/landing-polish` (`78799cc`) вошли в `main`. Эталон для Этапа 5 — лендинг GupkaMentor `/` в обеих темах.
 - **Status:** Этап 4 проверен на локальной сборке с LLM_PROVIDER=mock.
 - **Last Updated:** 2026-12-22
-- **Active Branch:** `codex/landing-polish` от `main` (`524d661`)
+- **Active Branch:** `main`
 
 ## 2. Completed Milestones
 - [x] Перенос ветки `main` с сохранением истории коммитов в самостоятельный репозиторий `Gupkagrop/GupkaMentor` (`Public`, `MIT`).
