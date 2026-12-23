@@ -952,6 +952,7 @@ a { text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
 
 .project-back {
   display: inline-flex;
+  min-height: 36px;
   align-items: center;
   gap: 8px;
   padding: 0;
@@ -1605,6 +1606,7 @@ a.projects-item,
   .registration-form > .text-button,
   .registration-login .text-button { min-height: 44px; }
   .legal-links a { min-height: 44px; min-width: 44px; }
+  .registration:has(+ .cookie-notice) { min-height: 0; }
   .registration + .cookie-notice {
     position: static;
     margin: 0 auto max(20px, env(safe-area-inset-bottom));

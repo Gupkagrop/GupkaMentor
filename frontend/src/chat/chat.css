@@ -85,8 +85,14 @@
   color: var(--gm-heading-soft);
 }
 
+.chat-search-box:focus-within {
+  outline: 2px solid var(--gm-accent-blue);
+  outline-offset: 2px;
+}
+
 .chat-search-box input {
   width: 100%;
+  min-height: 32px;
   border: 0;
   background: transparent;
   color: var(--gm-ink);
@@ -280,6 +286,7 @@
 }
 
 .chat-project-selector select {
+  min-height: 32px;
   max-width: 210px;
   border: 0;
   background: transparent;
@@ -287,6 +294,11 @@
   font-family: var(--gm-font-sans);
   font-size: 13px;
   cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .chat-search-box input, .chat-project-selector select { min-height: 44px; }
+  .chat-project-selector { padding-block: 0; }
 }
 
 .chat-readonly-badge {

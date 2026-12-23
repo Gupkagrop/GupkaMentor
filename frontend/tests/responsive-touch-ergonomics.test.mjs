@@ -9,6 +9,15 @@ import { createServer } from 'vite'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const srcDir = join(root, 'src')
+
+test('Q: на телефоне cookie остаётся в потоке сразу после формы, а интерактивные элементы имеют зону нажатия', () => {
+  const css = file => readFileSync(join(srcDir, file), 'utf8')
+  assert.match(css('styles.css'), /\.registration:has\(\+ \.cookie-notice\)\s*\{[^}]*min-height: 0/)
+  assert.match(css('platform/navigation.css'), /\.gm-frame \.gm-wordmark\s*\{[^}]*min-height: 44px/)
+  assert.match(css('workspace/workspace.css'), /\.trainer-history-handle\s*\{[^}]*width: 24px/)
+  assert.match(css('chat/chat.css'), /\.chat-search-box:focus-within\s*\{[^}]*outline:/)
+  assert.match(css('chat/chat.css'), /\.chat-project-selector select\s*\{[^}]*min-height: 32px/)
+})
 const vite = await createServer({
   root,
   configFile: false,

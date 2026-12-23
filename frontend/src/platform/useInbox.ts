@@ -8,7 +8,6 @@ export function useInbox(route:Route) {
   const [unread,set] = useState(0)
   const [dismissed,hide] = useState('')
   const [banner,show] = useState<Banner|null>(null)
-  const [warning,warn] = useState('')
   const [maintenance,service] = useState('')
   const reads = useRef(0)
   const last = useRef(0)
@@ -41,7 +40,6 @@ export function useInbox(route:Route) {
     function handle(e:Event) {
       const {code,message}=(e as CustomEvent<{code:string;message:string}>).detail
       if (code==='MAINTENANCE_MODE') service(message)
-      else warn(message)
     }
     window.addEventListener('gm-service-warning',handle)
     window.addEventListener('focus',refresh)
@@ -56,6 +54,6 @@ export function useInbox(route:Route) {
     }
   },[active,refresh])
   return {unread, read:(all=false)=>{ reads.current++; set(n=>all?0:Math.max(0,n-1)) },
-    message:active ? maintenance || warning || (banner && dismissed!==banner.id?banner.title+' · '+banner.text:'') : '',
-    dismiss:()=>{if(maintenance)service('');else if(warning)warn('');else if(banner)hide(banner.id)}}
+    message:active ? maintenance || (banner && dismissed!==banner.id?banner.title+' · '+banner.text:'') : '',
+    dismiss:()=>{if(maintenance)service('');else if(banner)hide(banner.id)}}
 }

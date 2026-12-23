@@ -5,6 +5,22 @@ import { createServer } from 'vite'
 const server = await createServer({ configFile:false, server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true} })
 after(()=>server.close())
 
+test('Квота остаётся локальной ошибкой, обслуживание вызывает общий баннер', async t=>{
+  const {apiRequest}=await load('api/client')
+  const events=[]
+  const previous=globalThis.window
+  globalThis.window=new EventTarget()
+  t.after(()=>{if(previous===undefined)delete globalThis.window
+    else globalThis.window=previous})
+  window.addEventListener('gm-service-warning',e=>events.push(e.detail.code))
+  for(const [status,code] of [[429,'AI_DAILY_QUOTA_EXCEEDED'],[503,'MAINTENANCE_MODE']]){
+    const f=t.mock.method(globalThis,'fetch',async()=>Response.json({error:{code,message:'Сообщение'}},{status}))
+    await assert.rejects(apiRequest('/test'),{status,code})
+    f.mock.restore()
+  }
+  assert.deepEqual(events,['MAINTENANCE_MODE'])
+})
+
 test('Приватный рабочий центр закрыт для обеих групп роботов',()=>{
   const robots=readFileSync(new URL('../public/robots.txt',import.meta.url),'utf8')
   const groups=robots.split('User-agent:').slice(1)

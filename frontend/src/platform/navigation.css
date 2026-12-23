@@ -112,7 +112,7 @@
   .gm-frame .app-shell-nav,.gm-frame :is(.gm-fold,.gm-command-key span,.gm-command-key kbd,.account-menu-chevron) { display:none }
   .gm-frame .account-menu-name { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
   .gm-frame > .project-header { padding: max(8px,env(safe-area-inset-top)) 12px 8px 16px; gap: 4px; min-height: 60px }
-  .gm-frame .gm-wordmark { font-size: 22px }
+  .gm-frame .gm-wordmark { display: flex; align-items: center; min-height: 44px; font-size: 22px }
   .gm-frame :is(.gm-command-key,.account-menu-trigger,.gm-theme-btn) { width: 44px; height: 44px; padding: 0; justify-content: center }
   .gm-frame .project-main:not(.chat-shell-main) { padding: 24px 18px calc(88px + env(safe-area-inset-bottom)) }
   .gm-frame .projects-card h1 { font-size: 23px }

@@ -54,7 +54,7 @@
 .dc-tasks > .dc-filter :is(button,select) { max-width:100%; min-height:44px }
 .dc-tasks > .dc-filter button { color:var(--gm-accent-blue) }
 .dc-tabs { display: flex; flex-wrap:wrap; gap: 24px; border-bottom: var(--line); margin-top: 4px }
-.dc-tabs button { font-size: 14px; height: 44px; color: var(--gm-faint); border-bottom: 2px solid transparent }
+.dc-tabs button { min-width: 32px; font-size: 14px; height: 44px; color: var(--gm-faint); border-bottom: 2px solid transparent }
 .dc-tabs [aria-pressed=true] { border-color: var(--gm-accent-blue); color: var(--gm-heading); font-weight: 550 }
 .dc-tasks ul { list-style: none; padding: 0 }
 .dc-row { display: grid; grid-template-columns: 1fr 160px 148px; align-items: center; gap: 14px; border-bottom: var(--line); padding: 13px 0 }
