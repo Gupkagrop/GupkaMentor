@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.deps import DbSessionDep, SessionFactoryDep
+from app.api.deps import DbSessionDep, SessionFactoryDep, SettingsDep
 from app.core.errors import COMMON_ERROR_RESPONSES
 from app.core.security import CurrentUserDep
 from app.schemas.workspace import (
@@ -46,9 +46,14 @@ async def put_project_workspace(
 async def get_me_preferences(
     current_user: CurrentUserDep,
     session: DbSessionDep,
+    settings: SettingsDep,
 ) -> UserPreferencesOut:
-    """Возвращает глобальные флаги показа теории пользователя."""
-    return await get_user_preferences(session, current_user.id)
+    """Возвращает глобальные флаги показа теории и синхронизируемую навигацию."""
+    return await get_user_preferences(
+        session,
+        current_user.id,
+        is_admin=current_user.id in settings.admin_user_id_set,
+    )
 
 
 @router.put("/users/me/preferences", tags=["preferences"])
@@ -56,6 +61,12 @@ async def put_me_preferences(
     payload: UserPreferencesPutRequest,
     current_user: CurrentUserDep,
     session_factory: SessionFactoryDep,
+    settings: SettingsDep,
 ) -> UserPreferencesOut:
-    """Обновляет глобальные флаги показа теории с серверным монотонным объединением."""
-    return await put_user_preferences(session_factory, current_user.id, payload)
+    """Независимо обновляет флаги теории и синхронизируемую навигацию с ревизией."""
+    return await put_user_preferences(
+        session_factory,
+        current_user.id,
+        payload,
+        is_admin=current_user.id in settings.admin_user_id_set,
+    )

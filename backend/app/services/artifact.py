@@ -17,17 +17,22 @@ from app.schemas.artifact import (
     validate_artifact_data,
 )
 from app.schemas.project import ArtifactSnapshot, compute_needs_review_map
-from app.services.membership import get_accessible_project
+from app.services.membership import (
+    ensure_project_not_archived,
+    get_accessible_project,
+    require_active_project,
+)
+from app.services.notifications import emit_project_notification
+from app.services.timeline import record_project_event
 from app.storage.database import begin_immediate
 from app.storage.models import AiDraft, Artifact, ArtifactVersion, Message, User, utc_now
 
 
-async def _compute_module_needs_review(
+async def load_project_needs_review_map(
     session: AsyncSession,
     project_id: str,
-    module: ArtifactModule,
-) -> bool:
-    """Вычисляет серверный флаг needs_review для модуля по снимкам артефактов проекта."""
+) -> dict[str, bool]:
+    """Возвращает текущую карту needs_review для всех артефактов проекта."""
     artifacts = (
         await session.scalars(select(Artifact).where(Artifact.project_id == project_id))
     ).all()
@@ -40,7 +45,39 @@ async def _compute_module_needs_review(
         )
         for item in artifacts
     ]
-    return bool(compute_needs_review_map(snapshots).get(module, False))
+    return compute_needs_review_map(snapshots)
+
+
+async def emit_newly_flagged_reviews(
+    session: AsyncSession,
+    *,
+    project_id: str,
+    actor_user_id: str,
+    before_map: dict[str, bool],
+    after_map: dict[str, bool],
+) -> None:
+    """Отправляет уведомление для модулей, впервые перешедших в needs_review."""
+    for mod_key, flagged in after_map.items():
+        if flagged and not before_map.get(mod_key, False):
+            await emit_project_notification(
+                session,
+                project_id=project_id,
+                event_type="needs_review",
+                title=f"Требуется пересмотр модуля «{mod_key}»",
+                body="Изменился связанный более ранний артефакт проекта",
+                target_path=f"/projects/{project_id}?tool={mod_key}",
+                actor_user_id=actor_user_id,
+                dedup_key=f"needs_review:{project_id}:{mod_key}",
+            )
+
+
+async def _compute_module_needs_review(
+    session: AsyncSession,
+    project_id: str,
+    module: ArtifactModule,
+) -> bool:
+    """Вычисляет серверный флаг needs_review для модуля по снимкам артефактов проекта."""
+    return bool((await load_project_needs_review_map(session, project_id)).get(module, False))
 
 
 async def get_artifact(
@@ -121,6 +158,19 @@ async def persist_artifact_version(
         created_by=created_by,
     )
     session.add(version_row)
+    record_project_event(
+        session,
+        project_id=project_id,
+        event_type="artifact_version_saved",
+        actor_user_id=created_by,
+        entity_type="artifact",
+        entity_id=artifact.id,
+        meta={
+            "module_type": module,
+            "version_number": new_version,
+            "source": source,
+        },
+    )
     return artifact, validated_data
 
 
@@ -133,7 +183,7 @@ async def put_artifact(
 ) -> ArtifactOut:
     """Атомарно сохраняет артефакт при совпадении expected_version и пишет снимок версии."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, owner_id)
+        await require_active_project(session, project_id, owner_id)
         stmt = select(Artifact).where(
             Artifact.project_id == project_id,
             Artifact.module_type == module,
@@ -152,6 +202,7 @@ async def put_artifact(
                 },
             )
 
+        before_review_map = await load_project_needs_review_map(session, project_id)
         artifact, validated_data = await persist_artifact_version(
             session,
             project_id=project_id,
@@ -165,7 +216,15 @@ async def put_artifact(
         )
 
         await session.flush()
-        needs_review = await _compute_module_needs_review(session, project_id, module)
+        after_review_map = await load_project_needs_review_map(session, project_id)
+        await emit_newly_flagged_reviews(
+            session,
+            project_id=project_id,
+            actor_user_id=owner_id,
+            before_map=before_review_map,
+            after_map=after_review_map,
+        )
+        needs_review = bool(after_review_map.get(module, False))
         return ArtifactOut(
             id=artifact.id,
             module_type=module,
@@ -269,9 +328,17 @@ async def list_versions(
 
 
 async def _load_version(
-    session: AsyncSession, project_id: str, user_id: str, module: ArtifactModule, version: int
+    session: AsyncSession,
+    project_id: str,
+    user_id: str,
+    module: ArtifactModule,
+    version: int,
+    *,
+    for_write: bool = False,
 ) -> tuple[Artifact, ArtifactVersion, ArtifactVersionInfo]:
-    await get_accessible_project(session, project_id, user_id)
+    project, _member = await get_accessible_project(session, project_id, user_id)
+    if for_write:
+        ensure_project_not_archived(project)
     found = (
         await session.execute(
             select(
@@ -323,8 +390,26 @@ async def restore_version(
     version: int,
     expected_version: int,
 ) -> ArtifactOut:
+    """Восстанавливает версию >= 1 либо возвращает документ к пустому состоянию (version=0)."""
     async with begin_immediate(factory) as session:
-        artifact, snapshot, _ = await _load_version(session, project_id, user_id, module, version)
+        if version == 0:
+            await require_active_project(session, project_id, user_id)
+            artifact = await session.scalar(
+                select(Artifact).where(
+                    Artifact.project_id == project_id,
+                    Artifact.module_type == module,
+                )
+            )
+            if artifact is None:
+                raise AppError("NOT_FOUND", "Версия артефакта не найдена", 404)
+            candidate_data: dict[str, Any] = {}
+            rationale = "Возврат к пустому документу (версия 0)"
+        else:
+            artifact, snapshot, _ = await _load_version(
+                session, project_id, user_id, module, version, for_write=True
+            )
+            candidate_data = snapshot.data_json
+            rationale = f"Восстановлена версия {version}"
         if expected_version != artifact.current_version:
             raise AppError(
                 "ARTIFACT_VERSION_CONFLICT",
@@ -335,19 +420,28 @@ async def restore_version(
                     "current_version": artifact.current_version,
                 },
             )
+        before_review_map = await load_project_needs_review_map(session, project_id)
         artifact, data = await persist_artifact_version(
             session,
             project_id=project_id,
             module=module,
             artifact=artifact,
             current_version=expected_version,
-            candidate_data=snapshot.data_json,
+            candidate_data=candidate_data,
             source="restore",
             created_by=user_id,
-            rationale=f"Восстановлена версия {version}",
+            rationale=rationale,
         )
         await session.flush()
-        needs_review = await _compute_module_needs_review(session, project_id, module)
+        after_review_map = await load_project_needs_review_map(session, project_id)
+        await emit_newly_flagged_reviews(
+            session,
+            project_id=project_id,
+            actor_user_id=user_id,
+            before_map=before_review_map,
+            after_map=after_review_map,
+        )
+        needs_review = bool(after_review_map.get(module, False))
         return ArtifactOut(
             id=artifact.id,
             module_type=module,

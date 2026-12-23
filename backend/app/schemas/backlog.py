@@ -613,3 +613,40 @@ def compute_backlog_cycle_time(items: Sequence[_CycleTimeItem]) -> BacklogCycleT
         median_hours=round(median_hours, precision),
         sample_size=len(durations_hours),
     )
+
+
+class UserTaskItemOut(BaseModel):
+    """Назначенная пользователю задача бэклога с одним детерминированным спринтом."""
+
+    id: str
+    project_id: str
+    project_title: str
+    title: str
+    item_type: BacklogItemType
+    priority: BacklogPriority
+    status: BacklogStatus
+    epic: str = ""
+    executor: BacklogExecutor
+    estimate_hours: float | None = None
+    story_points: int | None = None
+    version: int = Field(ge=1)
+    updated_at: datetime
+    sprint_id: str | None = None
+    sprint_title: str | None = None
+    sprint_status: str | None = None
+    sprint_end_date: str | None = None
+
+    @field_validator("updated_at")
+    @classmethod
+    def ensure_utc_updated_at(cls, value: datetime) -> datetime:
+        """Гарантирует tzinfo=UTC для метки обновления задачи."""
+        return _normalize_utc(value)
+
+
+class UserTasksResponse(BaseModel):
+    """Пагинированный список задач текущего пользователя по всем активным проектам."""
+
+    items: list[UserTaskItemOut] = Field(default_factory=list)
+    total: int = Field(ge=0)
+    limit: int = Field(ge=1)
+    offset: int = Field(ge=0)

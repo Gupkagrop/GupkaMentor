@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.config import Settings
 from app.core.errors import AppError
 from app.schemas.material import MaterialCreate, MaterialOut, MaterialUpdate
-from app.services.membership import get_accessible_project
+from app.services.membership import get_accessible_project, require_active_project
 from app.storage.database import begin_immediate
 from app.storage.models import Material, utc_now
 
@@ -42,7 +42,7 @@ async def create_material(
 ) -> MaterialOut:
     """Создаёт материал, проверяет квоту и увеличивает next_material_no в BEGIN IMMEDIATE."""
     async with begin_immediate(session_factory) as session:
-        project, _member = await get_accessible_project(session, project_id, owner_id)
+        project, _member = await require_active_project(session, project_id, owner_id)
         if settings is not None:
             current_count = int(
                 (
@@ -99,7 +99,7 @@ async def update_material(
 ) -> MaterialOut:
     """Частично обновляет материал проекта, валидируя статус, дату проведения и права доступа."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, owner_id)
+        await require_active_project(session, project_id, owner_id)
         material = await session.scalar(
             select(Material).where(
                 Material.id == material_id,

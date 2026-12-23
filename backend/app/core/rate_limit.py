@@ -40,20 +40,21 @@ class RateLimiter:
         while len(mapping) >= self._max_keys:
             mapping.popitem(last=False)
 
-    def check_ip_limit(
+    def check_window_limit(
         self,
         scope: str,
-        ip: str,
-        limit_per_min: int,
+        key_id: str,
+        limit: int,
+        window_seconds: float,
         *,
         enabled: bool = True,
     ) -> None:
-        """Проверяет скользящее минутное окно запросов по паре (scope, ip)."""
+        """Проверяет скользящее окно запросов произвольной длительности по (scope, key_id)."""
         if not enabled:
             return
         now = time.monotonic()
-        cutoff = now - _WINDOW_SECONDS
-        key = (scope, ip)
+        cutoff = now - window_seconds
+        key = (scope, key_id)
 
         bucket = self._ip_windows.get(key)
         if bucket is None:
@@ -66,15 +67,26 @@ class RateLimiter:
         while bucket and bucket[0] <= cutoff:
             bucket.popleft()
 
-        if len(bucket) >= limit_per_min:
-            retry_after = max(1, math.ceil(_WINDOW_SECONDS - (now - bucket[0])))
+        if len(bucket) >= limit:
+            retry_after = max(1, math.ceil(window_seconds - (now - bucket[0])))
             raise AppError(
                 code="RATE_LIMITED",
-                message="Слишком много запросов с вашего адреса, повторите позже",
+                message="Слишком много запросов, повторите позже",
                 status_code=429,
                 headers={"Retry-After": str(retry_after)},
             )
         bucket.append(now)
+
+    def check_ip_limit(
+        self,
+        scope: str,
+        ip: str,
+        limit_per_min: int,
+        *,
+        enabled: bool = True,
+    ) -> None:
+        """Проверяет скользящее минутное окно запросов по паре (scope, ip)."""
+        self.check_window_limit(scope, ip, limit_per_min, _WINDOW_SECONDS, enabled=enabled)
 
     def check_login_backoff(self, email: str, *, enabled: bool = True) -> None:
         """Отклоняет попытку входа для email в активном окне экспоненциальной блокировки."""

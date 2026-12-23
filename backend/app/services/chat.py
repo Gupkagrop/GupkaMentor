@@ -7,6 +7,7 @@ import contextlib
 import json
 import secrets
 from collections.abc import Awaitable, Callable
+from datetime import timedelta
 from typing import Any, Literal
 
 from sqlalchemy import func, select
@@ -39,15 +40,19 @@ from app.schemas.chat import (
     ChatThreadOut,
     ChatThreadUpdate,
 )
+from app.services.feedback import AiFeedbackRating, load_user_ai_ratings
 from app.services.file_import import extract_text_from_upload
+from app.services.quotas import enforce_daily_ai_quota
 from app.storage.database import begin_immediate
 from app.storage.models import (
     Artifact,
+    ChatLlmRun,
     ChatMessage,
     ChatThread,
     Project,
     ProjectMember,
     ProjectMemory,
+    generate_uuid,
     utc_now,
 )
 
@@ -98,12 +103,18 @@ def _sanitize_header_filename(name: str) -> str:
     return cleaned[:160] or "attachment"
 
 
-def _to_message_out(row: ChatMessage) -> ChatMessageOut:
+def _to_message_out(
+    row: ChatMessage,
+    *,
+    my_rating: AiFeedbackRating | None = None,
+) -> ChatMessageOut:
     """Преобразует ORM ChatMessage в публичный DTO."""
     meta_items: list[ChatAttachmentMeta] = []
     if isinstance(row.attachments_meta_json, list):
         for raw in row.attachments_meta_json:
             if isinstance(raw, dict):
+                if raw.get("_internal") is True:
+                    continue
                 try:
                     meta_items.append(ChatAttachmentMeta.model_validate(raw))
                 except Exception:
@@ -117,6 +128,7 @@ def _to_message_out(row: ChatMessage) -> ChatMessageOut:
         attachments_meta=meta_items,
         model_id=row.model_id,
         client_message_id=row.client_message_id,
+        my_rating=my_rating,
         created_at=row.created_at,
     )
 
@@ -356,6 +368,8 @@ async def get_thread_detail(
         if thread.linked_project_id
         else {}
     )
+    assistant_ids = [m.id for m in messages if m.role == "assistant"]
+    ratings_by_msg = await load_user_ai_ratings(session, user_id, "chat", assistant_ids)
     return ChatThreadDetailOut(
         thread=_build_thread_out(
             thread,
@@ -367,7 +381,7 @@ async def get_thread_detail(
                 thread.linked_project_id and thread.linked_project_id not in access_map
             ),
         ),
-        messages=[_to_message_out(m) for m in messages],
+        messages=[_to_message_out(m, my_rating=ratings_by_msg.get(m.id)) for m in messages],
     )
 
 
@@ -510,13 +524,44 @@ def _prepare_attachments_block(
     return "\n\n".join(blocks), metas
 
 
+def _assistant_reply_matches_user_message(
+    assistant_msg: ChatMessage,
+    *,
+    user_msg_id: str,
+    client_message_id: str,
+) -> bool:
+    """Проверяет явную внутреннюю привязку ответа ассистента к сообщению пользователя."""
+    if not isinstance(assistant_msg.attachments_meta_json, list):
+        return False
+    for raw in assistant_msg.attachments_meta_json:
+        if not isinstance(raw, dict) or raw.get("_internal") is not True:
+            continue
+        if raw.get("_reply_to_user_message_id") == user_msg_id:
+            return True
+        if client_message_id and raw.get("_reply_to_client_message_id") == client_message_id:
+            return True
+    return False
+
+
+def _has_internal_reply_marker(assistant_msg: ChatMessage) -> bool:
+    """Проверяет, содержит ли сообщение ассистента внутренний маркер привязки ответа."""
+    if not isinstance(assistant_msg.attachments_meta_json, list):
+        return False
+    return any(
+        isinstance(raw, dict) and raw.get("_internal") is True
+        for raw in assistant_msg.attachments_meta_json
+    )
+
+
 async def _find_existing_idempotent_response(
     session: AsyncSession,
     user_id: str,
     thread: ChatThread,
     client_message_id: str,
+    *,
+    expected_content: str | None = None,
 ) -> ChatSendResponse | None:
-    """Возвращает сохранённую пару (user, assistant) при повторном client_message_id."""
+    """Возвращает детерминированную пару (user, assistant) при повторном client_message_id."""
     user_res = await session.execute(
         select(ChatMessage).where(
             ChatMessage.thread_id == thread.id,
@@ -528,18 +573,46 @@ async def _find_existing_idempotent_response(
     if user_msg is None:
         return None
 
-    assistant_res = await session.execute(
+    if expected_content is not None and user_msg.content != expected_content:
+        raise AppError(
+            code="CLIENT_MESSAGE_ID_CONFLICT",
+            message="Идентификатор client_message_id уже использован для другого сообщения",
+            status_code=409,
+        )
+
+    assistants_res = await session.execute(
         select(ChatMessage)
         .where(
             ChatMessage.thread_id == thread.id,
             ChatMessage.role == "assistant",
-            ChatMessage.created_at >= user_msg.created_at,
-            ChatMessage.id != user_msg.id,
         )
         .order_by(ChatMessage.created_at.asc(), ChatMessage.id.asc())
-        .limit(1)
     )
-    assistant_msg = assistant_res.scalar_one_or_none()
+    assistants = list(assistants_res.scalars().all())
+    assistant_msg = next(
+        (
+            candidate
+            for candidate in assistants
+            if _assistant_reply_matches_user_message(
+                candidate,
+                user_msg_id=user_msg.id,
+                client_message_id=client_message_id,
+            )
+        ),
+        None,
+    )
+    if assistant_msg is None:
+        # Fallback для legacy-строк без внутреннего маркера _internal.
+        assistant_msg = next(
+            (
+                candidate
+                for candidate in assistants
+                if not _has_internal_reply_marker(candidate)
+                and candidate.created_at >= user_msg.created_at
+                and candidate.id != user_msg.id
+            ),
+            None,
+        )
     if assistant_msg is None:
         raise AppError(
             code="GENERATION_IN_PROGRESS",
@@ -559,6 +632,7 @@ async def _find_existing_idempotent_response(
     project_access_lost = bool(
         thread.linked_project_id and thread.linked_project_id not in access_map
     )
+    ratings_by_msg = await load_user_ai_ratings(session, user_id, "chat", [assistant_msg.id])
     return ChatSendResponse(
         thread=_build_thread_out(
             thread,
@@ -569,7 +643,9 @@ async def _find_existing_idempotent_response(
             project_access_lost=project_access_lost,
         ),
         user_message=_to_message_out(user_msg),
-        assistant_message=_to_message_out(assistant_msg),
+        assistant_message=_to_message_out(
+            assistant_msg, my_rating=ratings_by_msg.get(assistant_msg.id)
+        ),
         project_access_lost=project_access_lost,
     )
 
@@ -629,7 +705,11 @@ async def send_chat_message(
         thread = await _get_owned_thread(session, user_id, thread_id)
         if client_msg_id:
             existing = await _find_existing_idempotent_response(
-                session, user_id, thread, client_msg_id
+                session,
+                user_id,
+                thread,
+                client_msg_id,
+                expected_content=cleaned_content,
             )
             if existing is not None:
                 return existing
@@ -671,43 +751,137 @@ async def send_chat_message(
         if on_event is not None:
             await on_event({"type": "status", "status": "synthesizing"})
 
-        gateway = LLMGateway(transport=transport, locks=locks, settings=settings)
+        provider_name = getattr(transport, "provider_name", settings.primary_llm_provider)
+        is_byok = provider_name == "byok"
+        run_id = generate_uuid()
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + float(settings.llm_turn_deadline_s)
-        await gateway.prepare_auth(deadline=deadline)
-        telemetry = TurnTelemetry()
-        completion = await gateway.call_model(
-            ChatCompletionRequest(
-                messages=wire_messages,
-                session_id=f"chat:{thread_id}",
-                function_call="none",
-                functions=[],
-                max_tokens=2200,
-            ),
-            deadline=deadline,
-            min_remaining_s=1.0,
-            telemetry=telemetry,
-        )
+        started_monotonic = loop.time()
 
-        if completion.finish_reason == "blacklist":
-            raise AppError(
-                code="LLM_REFUSED",
-                message="Модель отказалась отвечать на этот запрос. Переформулируйте его.",
-                status_code=422,
+        async with begin_immediate(session_factory) as session:
+            await enforce_daily_ai_quota(
+                session,
+                owner_id=user_id,
+                provider_name=provider_name,
+                is_byok=is_byok,
+                settings=settings,
             )
-        reply_text = (completion.text or "").strip()
-        if not reply_text:
-            raise AppError(
-                code="LLM_PROVIDER_ERROR",
-                message="Модель вернула пустой ответ",
-                status_code=502,
+            session.add(
+                ChatLlmRun(
+                    id=run_id,
+                    user_id=user_id,
+                    thread_id=thread_id,
+                    provider=provider_name,
+                    model_id="pending",
+                    is_byok=is_byok,
+                    status="running",
+                )
             )
+
+        gateway = LLMGateway(transport=transport, locks=locks, settings=settings)
+        deadline = loop.time() + float(settings.llm_turn_deadline_s)
+        telemetry = TurnTelemetry()
+        run_finalized = False
+
+        async def _finalize_chat_run(
+            *,
+            status_value: str,
+            model_id: str,
+            error_code: str | None,
+        ) -> None:
+            elapsed_ms = max(0, int((loop.time() - started_monotonic) * 1000))
+            with contextlib.suppress(Exception):
+                async with begin_immediate(session_factory, busy_timeout_ms=2000) as fin_session:
+                    chat_run = await fin_session.get(ChatLlmRun, run_id)
+                    if chat_run is not None and chat_run.status == "running":
+                        chat_run.status = status_value
+                        chat_run.model_id = model_id or chat_run.model_id
+                        chat_run.model_requests_cnt = telemetry.model_requests_cnt
+                        chat_run.prompt_tokens = telemetry.prompt_tokens or None
+                        chat_run.completion_tokens = telemetry.completion_tokens or None
+                        chat_run.total_duration_ms = elapsed_ms
+                        chat_run.error_code = error_code
+                        chat_run.finished_at = utc_now()
+
+        try:
+            await gateway.prepare_auth(deadline=deadline)
+            completion = await gateway.call_model(
+                ChatCompletionRequest(
+                    messages=wire_messages,
+                    session_id=f"chat:{thread_id}",
+                    function_call="none",
+                    functions=[],
+                    max_tokens=2200,
+                ),
+                deadline=deadline,
+                min_remaining_s=1.0,
+                telemetry=telemetry,
+            )
+
+            if completion.finish_reason == "blacklist":
+                raise AppError(
+                    code="LLM_REFUSED",
+                    message="Модель отказалась отвечать на этот запрос. Переформулируйте его.",
+                    status_code=422,
+                )
+            reply_text = (completion.text or "").strip()
+            if not reply_text:
+                raise AppError(
+                    code="LLM_PROVIDER_ERROR",
+                    message="Модель вернула пустой ответ",
+                    status_code=502,
+                )
+        except asyncio.CancelledError:
+            await asyncio.shield(
+                _finalize_chat_run(
+                    status_value="cancelled",
+                    model_id=telemetry.model_id or "cancelled",
+                    error_code="LLM_CANCELLED",
+                )
+            )
+            run_finalized = True
+            raise
+        except AppError as exc:
+            await _finalize_chat_run(
+                status_value="failed",
+                model_id=telemetry.model_id or "failed",
+                error_code=exc.code,
+            )
+            run_finalized = True
+            raise
+        except TimeoutError:
+            await _finalize_chat_run(
+                status_value="failed",
+                model_id=telemetry.model_id or "failed",
+                error_code="LLM_TIMEOUT",
+            )
+            run_finalized = True
+            raise
+        except BaseException:
+            await _finalize_chat_run(
+                status_value="failed",
+                model_id=telemetry.model_id or "failed",
+                error_code="LLM_PROVIDER_ERROR",
+            )
+            run_finalized = True
+            raise
 
         now = utc_now()
+        assistant_created_at = max(utc_now(), now + timedelta(microseconds=1))
+        user_msg_id = generate_uuid()
+        assistant_internal_meta: list[dict[str, Any]] = [
+            {
+                "_internal": True,
+                "_reply_to_user_message_id": user_msg_id,
+                "_reply_to_client_message_id": client_msg_id,
+            }
+        ]
+        elapsed_ms = max(0, int((loop.time() - started_monotonic) * 1000))
+        resolved_model_id = completion.model_id or telemetry.model_id or "unknown"
         try:
             async with begin_immediate(session_factory) as session:
                 thread = await _get_owned_thread(session, user_id, thread_id)
                 user_msg = ChatMessage(
+                    id=user_msg_id,
                     thread_id=thread.id,
                     role="user",
                     content=cleaned_content,
@@ -719,12 +893,24 @@ async def send_chat_message(
                     thread_id=thread.id,
                     role="assistant",
                     content=reply_text,
-                    attachments_meta_json=[],
+                    attachments_meta_json=assistant_internal_meta,
                     model_id=(completion.model_id or telemetry.model_id or None),
-                    created_at=utc_now(),
+                    created_at=assistant_created_at,
                 )
                 session.add(user_msg)
                 session.add(assistant_msg)
+
+                chat_run = await session.get(ChatLlmRun, run_id)
+                if chat_run is not None:
+                    chat_run.status = "succeeded"
+                    chat_run.model_id = resolved_model_id
+                    chat_run.model_requests_cnt = telemetry.model_requests_cnt
+                    chat_run.prompt_tokens = telemetry.prompt_tokens or None
+                    chat_run.completion_tokens = telemetry.completion_tokens or None
+                    chat_run.total_duration_ms = elapsed_ms
+                    chat_run.error_code = None
+                    chat_run.finished_at = assistant_msg.created_at
+                run_finalized = True
 
                 if thread.title == DEFAULT_CHAT_TITLE:
                     thread.title = _derive_thread_title(cleaned_content)
@@ -747,12 +933,31 @@ async def send_chat_message(
                     assistant_message=_to_message_out(assistant_msg),
                     project_access_lost=project_access_lost,
                 )
+        except asyncio.CancelledError:
+            await asyncio.shield(
+                _finalize_chat_run(
+                    status_value="cancelled",
+                    model_id=resolved_model_id,
+                    error_code="LLM_CANCELLED",
+                )
+            )
+            raise
         except IntegrityError as exc:
+            if not run_finalized:
+                await _finalize_chat_run(
+                    status_value="failed",
+                    model_id=resolved_model_id,
+                    error_code="CLIENT_MESSAGE_ID_CONFLICT",
+                )
             if client_msg_id:
                 async with session_factory() as session:
                     thread = await _get_owned_thread(session, user_id, thread_id)
                     existing = await _find_existing_idempotent_response(
-                        session, user_id, thread, client_msg_id
+                        session,
+                        user_id,
+                        thread,
+                        client_msg_id,
+                        expected_content=cleaned_content,
                     )
                     if existing is not None:
                         return existing
@@ -775,32 +980,81 @@ async def create_thread_and_send_first_message(
     payload: ChatFirstMessageRequest,
     on_event: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> ChatSendResponse:
-    """Атомарно создаёт тред (с автозаголовком при отсутствии title) и отправляет первый ход."""
-    created = await create_thread(
-        session_factory,
-        user_id,
-        ChatThreadCreate(
-            title=payload.title or _derive_thread_title(payload.content),
-            linked_project_id=payload.linked_project_id,
-            system_prompt=payload.system_prompt,
-        ),
-    )
-    try:
-        return await send_chat_message(
-            session_factory=session_factory,
-            locks=locks,
-            settings=settings,
-            transport=transport,
-            user_id=user_id,
-            thread_id=created.id,
-            payload=ChatSendRequest(
-                content=payload.content,
-                client_message_id=payload.client_message_id,
-                attachments=payload.attachments,
-            ),
-            on_event=on_event,
+    """Атомарно создаёт тред (с идемпотентностью по client_message_id) и отправляет первый ход."""
+    cleaned_content = payload.content.strip()
+    if not cleaned_content:
+        raise AppError(
+            code="VALIDATION_ERROR",
+            message="Текст сообщения не может быть пустым",
+            status_code=422,
         )
-    except BaseException:
-        with contextlib.suppress(Exception):
-            await delete_thread(session_factory, user_id, created.id)
-        raise
+    client_msg_id = payload.client_message_id.strip() if payload.client_message_id else None
+
+    if client_msg_id:
+        async with session_factory() as session:
+            existing_thread_res = await session.execute(
+                select(ChatThread)
+                .join(ChatMessage, ChatMessage.thread_id == ChatThread.id)
+                .where(
+                    ChatThread.user_id == user_id,
+                    ChatMessage.role == "user",
+                    ChatMessage.client_message_id == client_msg_id,
+                )
+                .order_by(ChatMessage.created_at.asc(), ChatMessage.id.asc())
+                .limit(1)
+            )
+            existing_thread = existing_thread_res.scalar_one_or_none()
+            if existing_thread is not None:
+                existing = await _find_existing_idempotent_response(
+                    session,
+                    user_id,
+                    existing_thread,
+                    client_msg_id,
+                    expected_content=cleaned_content,
+                )
+                if existing is not None:
+                    return existing
+
+        inflight_key = (user_id, client_msg_id)
+        if inflight_key in locks.chat_first_message_inflight:
+            raise AppError(
+                code="GENERATION_IN_PROGRESS",
+                message="Первое сообщение с этим идентификатором уже обрабатывается",
+                status_code=409,
+            )
+        locks.chat_first_message_inflight.add(inflight_key)
+    else:
+        inflight_key = None
+
+    try:
+        created = await create_thread(
+            session_factory,
+            user_id,
+            ChatThreadCreate(
+                title=payload.title or _derive_thread_title(cleaned_content),
+                linked_project_id=payload.linked_project_id,
+                system_prompt=payload.system_prompt,
+            ),
+        )
+        try:
+            return await send_chat_message(
+                session_factory=session_factory,
+                locks=locks,
+                settings=settings,
+                transport=transport,
+                user_id=user_id,
+                thread_id=created.id,
+                payload=ChatSendRequest(
+                    content=cleaned_content,
+                    client_message_id=client_msg_id,
+                    attachments=payload.attachments,
+                ),
+                on_event=on_event,
+            )
+        except BaseException:
+            with contextlib.suppress(Exception):
+                await asyncio.shield(delete_thread(session_factory, user_id, created.id))
+            raise
+    finally:
+        if inflight_key is not None:
+            locks.chat_first_message_inflight.discard(inflight_key)

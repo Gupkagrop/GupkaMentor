@@ -18,6 +18,7 @@ from app.api.v1 import (
     dialogs,
     drafts,
     email_codes,
+    feedback,
     health,
     materials,
     members,
@@ -25,6 +26,7 @@ from app.api.v1 import (
     project_invites,
     projects,
     search,
+    shares,
     sprints,
     team_reviews,
     workspace,
@@ -38,10 +40,16 @@ from app.core.errors import (
 )
 from app.core.frontend_serving import mount_frontend_dist
 from app.core.logging import configure_logging
+from app.core.maintenance import MaintenanceMiddleware
 from app.core.rate_limit import RateLimiter
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.llm.base import ChatTransport
 from app.llm.registry import build_llm_transport
+from app.services.quotas import (
+    KEY_MAINTENANCE_MESSAGE,
+    KEY_MAINTENANCE_MODE,
+    get_runtime_value,
+)
 from app.storage.database import (
     begin_immediate,
     configure_sqlite_wal,
@@ -80,6 +88,12 @@ def create_app(
             async with begin_immediate(app_instance.state.session_factory) as session:
                 # При запуске 1 воркера все running от прошлого процесса считаются прерванными.
                 await reap_stale_runs(session, stale_seconds=0)
+                is_maint = bool(await get_runtime_value(session, KEY_MAINTENANCE_MODE, False))
+                maint_msg = await get_runtime_value(session, KEY_MAINTENANCE_MESSAGE, None)
+                app_instance.state.maintenance_state = (
+                    is_maint,
+                    maint_msg if isinstance(maint_msg, str) else None,
+                )
             yield
         finally:
             try:
@@ -117,6 +131,7 @@ def create_app(
         argon2_semaphore=asyncio.Semaphore(resolved_settings.auth_argon2_max_concurrency)
     )
     app_instance.state.rate_limiter = RateLimiter()
+    app_instance.state.maintenance_state = (False, None)
     if llm_provider is None:
         app_instance.state.llm_provider = build_llm_transport(resolved_settings)
     else:
@@ -130,6 +145,7 @@ def create_app(
         max_body_size=resolved_settings.max_body_size_bytes,
         import_max_body_size=resolved_settings.max_import_file_bytes + 65536,
     )
+    app_instance.add_middleware(MaintenanceMiddleware)
     app_instance.add_middleware(
         CORSMiddleware,
         allow_origins=resolved_settings.cors_origin_list,
@@ -147,6 +163,8 @@ def create_app(
         email_codes.router,
         admin.router,
         announcements.router,
+        feedback.router,
+        shares.router,
         projects.router,
         search.router,
         members.router,

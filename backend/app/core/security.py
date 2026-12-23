@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import Settings
 from app.core.concurrency import RuntimeLocks, track_shielded
 from app.core.errors import AppError
+from app.services.quotas import touch_user_activity
 from app.storage.models import User, utc_now
 
 _password_hash = PasswordHash.recommended()
@@ -174,6 +175,7 @@ async def get_current_user(
             status_code=401,
             headers=_WWW_AUTH_HEADERS,
         )
+    await touch_user_activity(session_factory, user.id, user.last_active_at)
     return user
 
 

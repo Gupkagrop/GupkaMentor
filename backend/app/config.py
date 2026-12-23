@@ -153,6 +153,7 @@ class Settings(BaseSettings):
     llm_max_material_chars_per_source: int = Field(default=8000, ge=500, le=100000)
     llm_max_total_material_chars: int = Field(default=32000, ge=1000, le=200000)
     max_projects_per_user: int = Field(default=20, ge=1, le=1000)
+    max_archived_projects_per_user: int = Field(default=50, ge=1, le=1000)
     max_materials_per_project: int = Field(default=100, ge=1, le=10000)
     max_dialogs_per_project: int = Field(default=100, ge=1, le=10000)
     max_backlog_items_per_project: int = Field(default=200, ge=1, le=5000)

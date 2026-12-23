@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, cast
 
-from sqlalchemy import select, text
+from sqlalchemy import case, exists, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
@@ -20,6 +20,8 @@ from app.schemas.backlog import (
     BacklogPriority,
     BacklogReorderRequest,
     BacklogStatus,
+    UserTaskItemOut,
+    UserTasksResponse,
     compute_backlog_cycle_time,
 )
 from app.schemas.sprint import (
@@ -28,9 +30,23 @@ from app.schemas.sprint import (
     TeamAvailability,
     compute_sprint_capacity,
 )
-from app.services.membership import get_accessible_project, is_project_member
+from app.services.membership import (
+    get_accessible_project,
+    is_project_member,
+    require_active_project,
+)
+from app.services.notifications import emit_project_notification
+from app.services.timeline import record_project_event
 from app.storage.database import begin_immediate
-from app.storage.models import Artifact, BacklogItem, Sprint, SprintItem, utc_now
+from app.storage.models import (
+    Artifact,
+    BacklogItem,
+    Project,
+    ProjectMember,
+    Sprint,
+    SprintItem,
+    utc_now,
+)
 
 
 async def _load_project_backlog_items(
@@ -376,7 +392,7 @@ async def create_backlog_item(
 ) -> BacklogItemOut:
     """Создаёт карточку бэклога с проверкой квоты, участника и нормализацией позиций."""
     async with begin_immediate(session_factory) as session:
-        project, _member = await get_accessible_project(session, project_id, user_id)
+        project, _member = await require_active_project(session, project_id, user_id)
         existing_items = await _load_project_backlog_items(session, project_id)
         if len(existing_items) >= settings.max_backlog_items_per_project:
             raise AppError(
@@ -420,6 +436,34 @@ async def create_backlog_item(
         project.updated_at = now
         await session.flush()
 
+        record_project_event(
+            session,
+            project_id=project_id,
+            event_type="backlog_item_created",
+            actor_user_id=user_id,
+            entity_type="backlog_item",
+            entity_id=item.id,
+            meta={
+                "title": item.title,
+                "item_type": item.item_type,
+                "priority": item.priority,
+                "status": item.status,
+            },
+            created_at=now,
+        )
+        if item.assignee_user_id is not None:
+            await emit_project_notification(
+                session,
+                project_id=project_id,
+                event_type="task_assigned",
+                title="Вам назначена задача",
+                body=item.title,
+                target_path=f"/projects/{project_id}?tool=backlog&item={item.id}",
+                actor_user_id=user_id,
+                recipient_user_ids=[item.assignee_user_id],
+                dedup_key=f"task_assigned:{project_id}:{item.id}",
+            )
+
     return BacklogItemOut.model_validate(item)
 
 
@@ -432,7 +476,7 @@ async def update_backlog_item(
 ) -> BacklogItemOut:
     """Частично обновляет карточку бэклога с оптимистичной блокировкой по version."""
     async with begin_immediate(session_factory) as session:
-        project, _member = await get_accessible_project(session, project_id, user_id)
+        project, _member = await require_active_project(session, project_id, user_id)
         item = await _get_backlog_item_or_404(session, project_id, item_id)
 
         if payload.expected_version != item.version:
@@ -447,6 +491,8 @@ async def update_backlog_item(
             )
 
         fields = payload.model_fields_set - {"expected_version"}
+        prev_assignee = item.assignee_user_id
+        old_status = item.status
         if "assignee_user_id" in fields:
             await _ensure_assignee_member(session, project_id, payload.assignee_user_id)
             item.assignee_user_id = payload.assignee_user_id
@@ -489,6 +535,38 @@ async def update_backlog_item(
         project.updated_at = now
         await session.flush()
 
+        if item.status != old_status:
+            record_project_event(
+                session,
+                project_id=project_id,
+                event_type="backlog_status_changed",
+                actor_user_id=user_id,
+                entity_type="backlog_item",
+                entity_id=item.id,
+                meta={
+                    "title": item.title,
+                    "from_status": old_status,
+                    "to_status": item.status,
+                },
+                created_at=now,
+            )
+        if (
+            "assignee_user_id" in fields
+            and item.assignee_user_id is not None
+            and item.assignee_user_id != prev_assignee
+        ):
+            await emit_project_notification(
+                session,
+                project_id=project_id,
+                event_type="task_assigned",
+                title="Вам назначена задача",
+                body=item.title,
+                target_path=f"/projects/{project_id}?tool=backlog&item={item.id}",
+                actor_user_id=user_id,
+                recipient_user_ids=[item.assignee_user_id],
+                dedup_key=f"task_assigned:{project_id}:{item.id}",
+            )
+
     return BacklogItemOut.model_validate(item)
 
 
@@ -501,7 +579,7 @@ async def delete_backlog_item(
 ) -> None:
     """Удаляет карточку бэклога и пересчитывает позиции оставшихся элементов."""
     async with begin_immediate(session_factory) as session:
-        project, _member = await get_accessible_project(session, project_id, user_id)
+        project, _member = await require_active_project(session, project_id, user_id)
         item = await _get_backlog_item_or_404(session, project_id, item_id)
 
         if expected_version is not None and expected_version != item.version:
@@ -543,7 +621,7 @@ async def reorder_backlog_items(
 ) -> BacklogListResponse:
     """Атомарно переставляет карточку в начало или сразу после указанной карточки."""
     async with begin_immediate(session_factory) as session:
-        project, _member = await get_accessible_project(session, project_id, user_id)
+        project, _member = await require_active_project(session, project_id, user_id)
         if payload.backlog_version != project.backlog_version:
             raise AppError(
                 code="BACKLOG_VERSION_CONFLICT",
@@ -692,3 +770,135 @@ async def build_agent_brief(
         acceptance_criteria=criteria,
         context_summary=" | ".join(summary_parts),
     )
+
+
+_USER_TASK_SPRINT_PRIORITY: dict[str, int] = {
+    "active": 0,
+    "draft": 1,
+    "completed": 2,
+}
+
+
+def _pick_display_sprint(sprints: Sequence[Sprint]) -> Sprint | None:
+    """Выбирает один спринт для задачи: active -> последний draft -> последний completed."""
+    if not sprints:
+        return None
+    return min(
+        sprints,
+        key=lambda sprint: (
+            _USER_TASK_SPRINT_PRIORITY.get(sprint.status, 3),
+            -sprint.number,
+            sprint.id,
+        ),
+    )
+
+
+async def list_user_tasks(
+    session: AsyncSession,
+    user_id: str,
+    *,
+    project_id: str | None = None,
+    status: BacklogStatus | None = None,
+    priority: BacklogPriority | None = None,
+    sprint_id: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> UserTasksResponse:
+    """Возвращает назначенные пользователю задачи по всем активным проектам без дублей."""
+    filters = [
+        BacklogItem.assignee_user_id == user_id,
+        ProjectMember.user_id == user_id,
+        Project.archived_at.is_(None),
+    ]
+    if project_id is not None and project_id.strip():
+        filters.append(BacklogItem.project_id == project_id.strip())
+    if status is not None:
+        filters.append(BacklogItem.status == status)
+    if priority is not None:
+        filters.append(BacklogItem.priority == priority)
+    if sprint_id is not None and sprint_id.strip():
+        target_sprint_id = sprint_id.strip()
+        filters.append(
+            exists(
+                select(SprintItem.id).where(
+                    SprintItem.backlog_item_id == BacklogItem.id,
+                    SprintItem.sprint_id == target_sprint_id,
+                )
+            )
+        )
+
+    base_join = (
+        select(BacklogItem, Project.title)
+        .join(Project, Project.id == BacklogItem.project_id)
+        .join(ProjectMember, ProjectMember.project_id == Project.id)
+        .where(*filters)
+    )
+    count_stmt = (
+        select(func.count(BacklogItem.id))
+        .select_from(BacklogItem)
+        .join(Project, Project.id == BacklogItem.project_id)
+        .join(ProjectMember, ProjectMember.project_id == Project.id)
+        .where(*filters)
+    )
+    total = int((await session.scalar(count_stmt)) or 0)
+    if total == 0 or offset >= total:
+        return UserTasksResponse(items=[], total=total, limit=limit, offset=offset)
+
+    priority_rank = case(
+        (BacklogItem.priority == "critical", 0),
+        (BacklogItem.priority == "high", 1),
+        (BacklogItem.priority == "medium", 2),
+        (BacklogItem.priority == "low", 3),
+        else_=4,
+    )
+    page_rows = (
+        await session.execute(
+            base_join.order_by(
+                priority_rank.asc(),
+                BacklogItem.updated_at.desc(),
+                BacklogItem.id.desc(),
+            )
+            .offset(offset)
+            .limit(limit)
+        )
+    ).all()
+
+    item_ids = [item.id for item, _title in page_rows]
+    sprints_by_item: dict[str, list[Sprint]] = {}
+    if item_ids:
+        sprint_rows = (
+            await session.execute(
+                select(SprintItem.backlog_item_id, Sprint)
+                .join(Sprint, Sprint.id == SprintItem.sprint_id)
+                .where(SprintItem.backlog_item_id.in_(item_ids))
+            )
+        ).all()
+        for backlog_item_id, sprint in sprint_rows:
+            sprints_by_item.setdefault(backlog_item_id, []).append(sprint)
+
+    items_out: list[UserTaskItemOut] = []
+    for item, project_title in page_rows:
+        chosen = _pick_display_sprint(sprints_by_item.get(item.id, ()))
+        items_out.append(
+            UserTaskItemOut(
+                id=item.id,
+                project_id=item.project_id,
+                project_title=project_title,
+                title=item.title,
+                item_type=cast(BacklogItemType, item.item_type),
+                priority=cast(BacklogPriority, item.priority),
+                status=cast(BacklogStatus, item.status),
+                epic=item.epic,
+                executor=cast(BacklogExecutor, item.executor),
+                estimate_hours=item.estimate_hours,
+                story_points=item.story_points,
+                version=item.version,
+                updated_at=item.updated_at,
+                sprint_id=chosen.id if chosen is not None else None,
+                sprint_title=chosen.title if chosen is not None else None,
+                sprint_status=chosen.status if chosen is not None else None,
+                sprint_end_date=chosen.end_date if chosen is not None else None,
+            )
+        )
+
+    return UserTasksResponse(items=items_out, total=total, limit=limit, offset=offset)

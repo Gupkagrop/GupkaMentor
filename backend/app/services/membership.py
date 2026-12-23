@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import AppError
 from app.schemas.membership import ProjectMemberAddRequest, ProjectMemberOut
+from app.services.notifications import emit_project_notification
+from app.services.timeline import record_project_event
 from app.storage.database import begin_immediate
 from app.storage.models import (
     BacklogItem,
@@ -54,6 +56,27 @@ async def get_accessible_project(
     return cast(tuple[Project, ProjectMember], tuple(row))
 
 
+def ensure_project_not_archived(project: Project) -> None:
+    """Запрещает мутации в архивном проекте (409 PROJECT_ARCHIVED)."""
+    if project.archived_at is not None:
+        raise AppError(
+            code="PROJECT_ARCHIVED",
+            message="Проект находится в архиве и доступен только для чтения",
+            status_code=409,
+        )
+
+
+async def require_active_project(
+    session: AsyncSession,
+    project_id: str,
+    user_id: str,
+) -> tuple[Project, ProjectMember]:
+    """Проверяет участие в проекте и отсутствие архивного статуса."""
+    project, member = await get_accessible_project(session, project_id, user_id)
+    ensure_project_not_archived(project)
+    return project, member
+
+
 async def require_project_owner(
     session: AsyncSession,
     project_id: str,
@@ -67,6 +90,17 @@ async def require_project_owner(
             message="Управлять составом команды может только владелец проекта",
             status_code=403,
         )
+    return project, member
+
+
+async def require_active_project_owner(
+    session: AsyncSession,
+    project_id: str,
+    user_id: str,
+) -> tuple[Project, ProjectMember]:
+    """Проверяет роль owner и отсутствие архивного статуса."""
+    project, member = await require_project_owner(session, project_id, user_id)
+    ensure_project_not_archived(project)
     return project, member
 
 
@@ -137,7 +171,7 @@ async def add_project_member(
     """Добавляет участника по email (owner only, макс. 7 участников атомарно)."""
     normalized_email = payload.email.strip().lower()
     async with begin_immediate(session_factory) as session:
-        await require_project_owner(session, project_id, actor_user_id)
+        await require_active_project_owner(session, project_id, actor_user_id)
 
         target_user = await session.scalar(select(User).where(User.email == normalized_email))
         if target_user is None:
@@ -180,6 +214,25 @@ async def join_project(
     )
     session.add(member)
     await session.flush()
+    record_project_event(
+        session,
+        project_id=project_id,
+        event_type="member_joined",
+        actor_user_id=target_user.id,
+        entity_type="member",
+        entity_id=target_user.id,
+        meta={"role": "member"},
+    )
+    await emit_project_notification(
+        session,
+        project_id=project_id,
+        event_type="member_joined",
+        title="Новый участник в проекте",
+        body=f"{target_user.name} присоединился к команде проекта",
+        target_path=f"/projects/{project_id}",
+        actor_user_id=target_user.id,
+        dedup_key=f"member_joined:{project_id}:{target_user.id}",
+    )
     return _to_member_out(member, target_user), True
 
 
@@ -191,7 +244,7 @@ async def remove_project_member(
 ) -> None:
     """Удаляет участника (owner любого member, member только себя) и очищает его привязки."""
     async with begin_immediate(session_factory) as session:
-        project, actor = await get_accessible_project(session, project_id, actor_user_id)
+        project, actor = await require_active_project(session, project_id, actor_user_id)
         if actor.role != "owner" and target_user_id != actor_user_id:
             raise AppError(
                 code="FORBIDDEN",

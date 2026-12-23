@@ -62,7 +62,7 @@ def test_alembic_upgrade_head_on_empty_db(tmp_path: Path) -> None:
         }.issubset(tables)
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         version = conn.execute("SELECT version_num FROM alembic_version").fetchone()
-        assert version == ("0012_standalone_chat",)
+        assert version == ("0016_sync_navigation_and_timeline",)
         triggers = {
             row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'")
         }

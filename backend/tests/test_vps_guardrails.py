@@ -24,9 +24,16 @@ from app.llm.base import (
     OnCompletionsHttpHook,
 )
 from app.llm.mock import MockLLMProvider
+from app.services.quotas import utc5_day_bounds
 from app.storage.database import begin_immediate
 from app.storage.models import AgentRun, Message, generate_uuid, utc_now
 from tests.conftest import ClientOpener
+
+
+class _BillableMockProvider(MockLLMProvider):
+    """Тестовый mock-транспорт под именем cloudru для проверки суточных квот (mock исключён)."""
+
+    provider_name = "cloudru"
 
 
 def test_settings_guardrails_defaults_and_empty_limits(
@@ -269,7 +276,10 @@ async def test_daily_budget_per_user_blocks_third_turn_without_db_writes(
         daily_turn_limit_per_user=2,
         daily_turn_limit_global=100,
     )
-    async with app_client_factory(settings=settings) as (test_app, client):
+    async with app_client_factory(settings=settings, llm_provider=_BillableMockProvider()) as (
+        test_app,
+        client,
+    ):
         token, _user_id, project_id, dialog_id = await _setup_user_project_dialog(
             client, email="budget1@example.com"
         )
@@ -302,7 +312,7 @@ async def test_daily_budget_per_user_blocks_third_turn_without_db_writes(
             },
         )
         assert blocked.status_code == 429
-        assert ErrorResponse.model_validate(blocked.json()).error.code == "LLM_BUDGET_EXCEEDED"
+        assert ErrorResponse.model_validate(blocked.json()).error.code == "AI_DAILY_QUOTA_EXCEEDED"
         retry_after = int(blocked.headers["retry-after"])
         assert 1 <= retry_after <= 86400
 
@@ -323,7 +333,10 @@ async def test_daily_budget_counts_failed_runs_with_model_requests(
         daily_turn_limit_per_user=2,
         daily_turn_limit_global=2,
     )
-    async with app_client_factory(settings=settings) as (test_app, client):
+    async with app_client_factory(settings=settings, llm_provider=_BillableMockProvider()) as (
+        test_app,
+        client,
+    ):
         token, _user_id, project_id, dialog_id = await _setup_user_project_dialog(
             client, email="failedruns@example.com"
         )
@@ -361,7 +374,7 @@ async def test_daily_budget_counts_failed_runs_with_model_requests(
             assert by_cmid["cm-badjson"].status == "failed"
             assert by_cmid["cm-badjson"].model_requests_cnt == 3
 
-        # Лимит 2 уже исчерпан двумя failed-обращениями к модели -> 429 LLM_BUDGET_EXCEEDED.
+        # Лимит 2 уже исчерпан двумя failed-обращениями к модели -> 429 AI_DAILY_QUOTA_EXCEEDED.
         blocked_resp = await client.post(
             url,
             headers=headers,
@@ -372,7 +385,10 @@ async def test_daily_budget_counts_failed_runs_with_model_requests(
             },
         )
         assert blocked_resp.status_code == 429
-        assert ErrorResponse.model_validate(blocked_resp.json()).error.code == "LLM_BUDGET_EXCEEDED"
+        assert (
+            ErrorResponse.model_validate(blocked_resp.json()).error.code
+            == "AI_DAILY_QUOTA_EXCEEDED"
+        )
 
 
 async def test_daily_budget_ignores_pre_llm_failed_runs(
@@ -430,7 +446,10 @@ async def test_daily_budget_allows_idempotent_replay_and_returns_409_for_running
         daily_turn_limit_per_user=1,
         daily_turn_limit_global=100,
     )
-    async with app_client_factory(settings=settings) as (test_app, client):
+    async with app_client_factory(settings=settings, llm_provider=_BillableMockProvider()) as (
+        test_app,
+        client,
+    ):
         token, user_id, project_id, dialog_id = await _setup_user_project_dialog(
             client, email="replay@example.com"
         )
@@ -518,7 +537,10 @@ async def test_daily_budget_global_race_allows_strictly_one_user(
         daily_turn_limit_per_user=10,
         daily_turn_limit_global=1,
     )
-    async with app_client_factory(settings=settings) as (_test_app, client):
+    async with app_client_factory(settings=settings, llm_provider=_BillableMockProvider()) as (
+        _test_app,
+        client,
+    ):
         tok_a, _uid_a, proj_a, dlg_a = await _setup_user_project_dialog(
             client, email="race_a@example.com", name="UserA"
         )
@@ -549,26 +571,27 @@ async def test_daily_budget_global_race_allows_strictly_one_user(
         statuses = sorted([resp_a.status_code, resp_b.status_code])
         assert statuses == [200, 429]
         rejected = resp_a if resp_a.status_code == 429 else resp_b
-        assert ErrorResponse.model_validate(rejected.json()).error.code == "LLM_BUDGET_EXCEEDED"
+        assert ErrorResponse.model_validate(rejected.json()).error.code == "AI_DAILY_QUOTA_EXCEEDED"
 
 
 async def test_daily_budget_utc_day_boundary_and_none_disables_limit(
     app_client_factory: ClientOpener,
     test_settings_factory: Callable[..., Settings],
 ) -> None:
-    """Вчерашние запуски (< 00:00 UTC) не считаются, а None полностью отключает лимиты."""
+    """Вчерашние запуски (< 00:00 UTC+5) не считаются, а None полностью отключает лимиты."""
     settings_limited = test_settings_factory(
         db_name="budget_utc_day.sqlite",
         daily_turn_limit_per_user=1,
         daily_turn_limit_global=1,
     )
-    async with app_client_factory(settings=settings_limited) as (test_app, client):
+    async with app_client_factory(
+        settings=settings_limited, llm_provider=_BillableMockProvider()
+    ) as (test_app, client):
         token, user_id, project_id, dialog_id = await _setup_user_project_dialog(
             client, email="utcday@example.com"
         )
-        yesterday_ts = utc_now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(
-            seconds=1
-        )
+        _day_str, day_start_utc5, _next_start = utc5_day_bounds()
+        yesterday_ts = day_start_utc5 - timedelta(seconds=1)
         async with begin_immediate(test_app.state.session_factory) as session:
             session.add(
                 AgentRun(
@@ -579,10 +602,11 @@ async def test_daily_budget_utc_day_boundary_and_none_disables_limit(
                     client_message_id="cm-yesterday",
                     attempt_no=1,
                     active_stage="general",
-                    provider="mock",
-                    model_id="mock-trainer-v2",
+                    provider="cloudru",
+                    model_id="test-model",
                     prompt_version="v2",
                     status="succeeded",
+                    model_requests_cnt=1,
                     created_at=yesterday_ts,
                     finished_at=yesterday_ts,
                 )
@@ -801,7 +825,7 @@ async def test_json_logging_early_429_and_trainer_turn_outcomes(
     test_settings_factory: Callable[..., Settings],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Ранние 429 (AUTH_BUSY, LLM_BUDGET_EXCEEDED) и trainer_turn пишутся в JSON-логи."""
+    """Ранние 429 (AUTH_BUSY, AI_DAILY_QUOTA_EXCEEDED) и trainer_turn пишутся в JSON-логи."""
     settings = test_settings_factory(
         db_name="json_logs_http.sqlite",
         auth_argon2_max_concurrency=1,
@@ -810,7 +834,10 @@ async def test_json_logging_early_429_and_trainer_turn_outcomes(
         daily_turn_limit_global=100,
         log_format="json",
     )
-    async with app_client_factory(settings=settings) as (_test_app, client):
+    async with app_client_factory(settings=settings, llm_provider=_BillableMockProvider()) as (
+        _test_app,
+        client,
+    ):
         logger = logging.getLogger("gupkamentor")
         managed = [h for h in logger.handlers if h in _MANAGED_HANDLERS]
         assert len(managed) == 1
@@ -884,7 +911,7 @@ async def test_json_logging_early_429_and_trainer_turn_outcomes(
             )
             assert ok_resp.status_code == 200
 
-            # 4. Early 429 LLM_BUDGET_EXCEEDED
+            # 4. Early 429 AI_DAILY_QUOTA_EXCEEDED
             budget_resp = await client.post(
                 url,
                 headers=headers,
@@ -912,7 +939,7 @@ async def test_json_logging_early_429_and_trainer_turn_outcomes(
     )
     assert any(
         r.get("status_code") == 429
-        and r.get("error_code") == "LLM_BUDGET_EXCEEDED"
+        and r.get("error_code") == "AI_DAILY_QUOTA_EXCEEDED"
         and r.get("route") == "/api/v1/projects/{project_id}/dialogs/{dialog_id}/messages"
         for r in records
     )
@@ -920,7 +947,7 @@ async def test_json_logging_early_429_and_trainer_turn_outcomes(
         r.get("event") == "trainer_turn"
         and r.get("outcome") == "failed"
         and r.get("error_code") == "LLM_TIMEOUT"
-        and r.get("provider") == "mock"
+        and r.get("provider") == "cloudru"
         and r.get("model_requests_cnt") == 1
         and isinstance(r.get("duration_ms"), int)
         and isinstance(r.get("turn_id"), str)
@@ -929,7 +956,7 @@ async def test_json_logging_early_429_and_trainer_turn_outcomes(
     assert any(
         r.get("event") == "trainer_turn"
         and r.get("outcome") == "succeeded"
-        and r.get("provider") == "mock"
+        and r.get("provider") == "cloudru"
         and r.get("model_id") == "mock-trainer-v2"
         and r.get("model_requests_cnt") == 1
         and isinstance(r.get("queue_wait_ms"), int)

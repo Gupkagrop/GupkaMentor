@@ -13,7 +13,7 @@ _REQUIRED_TABLES = frozenset(
     {"users", "projects", "artifacts", "dialogs", "backlog_items", "sprints", "project_memory"}
 )
 _REQUIRED_BACKLOG_COLUMNS = frozenset({"result_url", "started_at", "completed_at"})
-_EXPECTED_ALEMBIC_REVISION = "0012_standalone_chat"
+_EXPECTED_ALEMBIC_REVISION = "0016_sync_navigation_and_timeline"
 
 
 class HealthResponse(BaseModel):

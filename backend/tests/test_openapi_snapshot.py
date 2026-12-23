@@ -22,16 +22,46 @@ _EXPECTED_ENDPOINTS: set[tuple[str, str]] = {
     ("POST", "/api/v1/auth/me/email-change/request"),
     ("POST", "/api/v1/auth/me/email-change/confirm"),
     ("GET", "/api/v1/admin/users"),
+    ("GET", "/api/v1/admin/users/{user_id}"),
     ("GET", "/api/v1/admin/metrics"),
+    ("GET", "/api/v1/admin/triage"),
+    ("GET", "/api/v1/admin/analytics/product"),
+    ("GET", "/api/v1/admin/analytics/ai"),
+    ("GET", "/api/v1/admin/audit"),
+    ("GET", "/api/v1/admin/exports/{dataset}"),
+    ("GET", "/api/v1/admin/feedback/reports"),
+    ("PATCH", "/api/v1/admin/feedback/reports/{report_id}"),
+    ("GET", "/api/v1/admin/feedback/ai"),
+    ("GET", "/api/v1/admin/ops"),
+    ("PATCH", "/api/v1/admin/ops"),
+    ("GET", "/api/v1/admin/announcements"),
     ("POST", "/api/v1/admin/announcements"),
+    ("PATCH", "/api/v1/admin/announcements/{announcement_id}"),
+    ("DELETE", "/api/v1/admin/announcements/{announcement_id}"),
     ("GET", "/api/v1/notifications"),
+    ("GET", "/api/v1/notifications/banner"),
+    ("GET", "/api/v1/notifications/unread-count"),
+    ("GET", "/api/v1/notifications/feed"),
+    ("PUT", "/api/v1/notifications/events/{event_id}/read"),
+    ("PUT", "/api/v1/notifications/read-all"),
     ("PUT", "/api/v1/notifications/{announcement_id}/read"),
+    ("GET", "/api/v1/projects/{project_id}/share"),
+    ("PUT", "/api/v1/projects/{project_id}/share"),
+    ("DELETE", "/api/v1/projects/{project_id}/share"),
+    ("GET", "/api/v1/public/share/{token}"),
+    ("PUT", "/api/v1/feedback/ai"),
+    ("DELETE", "/api/v1/feedback/ai/{source}/{message_id}"),
+    ("POST", "/api/v1/feedback/reports"),
     ("GET", "/api/v1/search"),
     ("PUT", "/api/v1/admin/users/{user_id}/ban"),
     ("DELETE", "/api/v1/admin/users/{user_id}/ban"),
+    ("POST", "/api/v1/admin/users/{user_id}/revoke-sessions"),
+    ("PUT", "/api/v1/admin/users/{user_id}/quota"),
     ("DELETE", "/api/v1/admin/users/{user_id}"),
     ("GET", "/api/v1/projects"),
     ("POST", "/api/v1/projects"),
+    ("GET", "/api/v1/projects/templates"),
+    ("GET", "/api/v1/projects/hub"),
     ("POST", "/api/v1/projects/demo"),
     ("POST", "/api/v1/projects/{project_id}/invite"),
     ("DELETE", "/api/v1/projects/{project_id}/invite"),
@@ -39,9 +69,17 @@ _EXPECTED_ENDPOINTS: set[tuple[str, str]] = {
     ("POST", "/api/v1/project-invites/join"),
     ("GET", "/api/v1/projects/{project_id}"),
     ("PATCH", "/api/v1/projects/{project_id}"),
+    ("DELETE", "/api/v1/projects/{project_id}"),
+    ("POST", "/api/v1/projects/{project_id}/open"),
+    ("POST", "/api/v1/projects/{project_id}/archive"),
+    ("POST", "/api/v1/projects/{project_id}/unarchive"),
+    ("POST", "/api/v1/projects/{project_id}/duplicate"),
     ("PUT", "/api/v1/projects/{project_id}/onboarding"),
     ("GET", "/api/v1/projects/{project_id}/overview"),
     ("GET", "/api/v1/projects/{project_id}/recap"),
+    ("GET", "/api/v1/projects/{project_id}/pulse"),
+    ("GET", "/api/v1/projects/{project_id}/timeline"),
+    ("GET", "/api/v1/users/me/tasks"),
     ("GET", "/api/v1/projects/{project_id}/backlog"),
     ("POST", "/api/v1/projects/{project_id}/backlog"),
     ("POST", "/api/v1/projects/{project_id}/backlog/reorder"),
@@ -219,6 +257,24 @@ def test_openapi_matches_committed_snapshot(app: FastAPI) -> None:
         "sprint",
         "team_review",
     ]
+    assert "applied_version" in draft_out_schema["properties"]
+
+    unread_schema = schemas["UnreadCountOut"]
+    assert unread_schema["properties"]["maintenance_mode"]["type"] == "boolean"
+    assert unread_schema["properties"]["maintenance_mode"]["default"] is False
+    assert "maintenance_message" in unread_schema["properties"]
+
+    restore_params = live_schema["paths"][
+        "/api/v1/projects/{project_id}/artifacts/{module}/versions/{version}/restore"
+    ]["post"]["parameters"]
+    restore_version_param = next(p for p in restore_params if p["name"] == "version")
+    assert restore_version_param["schema"]["minimum"] == 0
+
+    get_version_params = live_schema["paths"][
+        "/api/v1/projects/{project_id}/artifacts/{module}/versions/{version}"
+    ]["get"]["parameters"]
+    get_version_param = next(p for p in get_version_params if p["name"] == "version")
+    assert get_version_param["schema"]["minimum"] == 1
 
     apply_op = live_schema["paths"]["/api/v1/projects/{project_id}/drafts/{draft_id}/apply"]["post"]
     apply_body = apply_op.get("requestBody")
@@ -231,5 +287,5 @@ def test_openapi_matches_committed_snapshot(app: FastAPI) -> None:
         for method in methods
         if method.lower() in {"get", "post", "put", "patch", "delete"}
     }
-    assert len(actual_endpoints) == 92
+    assert len(actual_endpoints) == 130
     assert actual_endpoints == _EXPECTED_ENDPOINTS

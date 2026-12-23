@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import AppError
 from app.core.pii import redact_pii
-from app.services.membership import get_accessible_project
+from app.services.membership import get_accessible_project, require_active_project
 from app.storage.database import begin_immediate
 from app.storage.models import Dialog, Message, ProjectMemory, utc_now
 
@@ -92,7 +92,7 @@ async def create_project_memory(
         )
 
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, owner_id)
+        await require_active_project(session, project_id, owner_id)
         count = int(
             (
                 await session.scalar(
@@ -154,7 +154,7 @@ async def delete_project_memory(
 ) -> None:
     """Удаляет запись долговременной памяти проекта."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, owner_id)
+        await require_active_project(session, project_id, owner_id)
         entry = await session.scalar(
             select(ProjectMemory).where(
                 ProjectMemory.id == memory_id,

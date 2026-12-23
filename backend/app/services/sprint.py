@@ -25,7 +25,13 @@ from app.schemas.sprint import (
     TeamAvailability,
     compute_sprint_capacity,
 )
-from app.services.membership import collect_new_member_references, get_accessible_project
+from app.services.membership import (
+    collect_new_member_references,
+    get_accessible_project,
+    require_active_project,
+)
+from app.services.notifications import emit_project_notification
+from app.services.timeline import record_project_event
 from app.storage.database import begin_immediate, begin_read_snapshot
 from app.storage.models import BacklogItem, ProjectMember, Sprint, SprintItem, utc_now
 
@@ -86,6 +92,8 @@ def _to_sprint_out(sprint: Sprint, items: Sequence[BacklogItem]) -> SprintOut:
         goal=sprint.goal,
         start_date=sprint.start_date,
         end_date=sprint.end_date,
+        started_at=sprint.started_at,
+        completed_at=sprint.completed_at,
         team_availability=team_availability,
         capacity_unit=unit,
         capacity_limit=sprint.capacity_limit,
@@ -310,7 +318,7 @@ async def create_sprint(
 ) -> SprintDetailOut:
     """Создаёт черновик спринта с атомарным номером, проверкой квоты и состава задач."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        await require_active_project(session, project_id, user_id)
         if settings is not None:
             current_count = int(
                 (
@@ -388,7 +396,7 @@ async def update_sprint(
 ) -> SprintDetailOut:
     """Обновляет параметры спринта с проверкой версии и post-merge инвариантов."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        await require_active_project(session, project_id, user_id)
         sprint = await _load_project_sprint(session, project_id, sprint_id)
 
         if sprint.status == "completed":
@@ -515,7 +523,7 @@ async def replace_sprint_items(
 ) -> SprintDetailOut:
     """Атомарно заменяет состав задач спринта с проверкой версии и перегруза для active."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        await require_active_project(session, project_id, user_id)
         sprint = await _load_project_sprint(session, project_id, sprint_id)
 
         if sprint.status == "completed":
@@ -580,7 +588,7 @@ async def start_sprint(
 ) -> SprintDetailOut:
     """Переводит спринт из draft в active, проверяя версию, отсутствие другого active и перегруз."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        await require_active_project(session, project_id, user_id)
         sprint = await _load_project_sprint(session, project_id, sprint_id)
 
         if expected_version is not None and sprint.version != expected_version:
@@ -633,9 +641,11 @@ async def start_sprint(
                 },
             )
 
+        now = utc_now()
         sprint.status = "active"
+        sprint.started_at = now
         sprint.version += 1
-        sprint.updated_at = utc_now()
+        sprint.updated_at = now
         try:
             await session.flush()
         except IntegrityError as exc:
@@ -644,6 +654,32 @@ async def start_sprint(
                 message="В проекте уже есть активный спринт",
                 status_code=409,
             ) from exc
+
+        record_project_event(
+            session,
+            project_id=project_id,
+            event_type="sprint_started",
+            actor_user_id=user_id,
+            entity_type="sprint",
+            entity_id=sprint.id,
+            meta={
+                "number": sprint.number,
+                "title": sprint.title,
+                "start_date": sprint.start_date,
+                "end_date": sprint.end_date,
+            },
+            created_at=now,
+        )
+        await emit_project_notification(
+            session,
+            project_id=project_id,
+            event_type="sprint_started",
+            title=f"Запущен спринт «{sprint.title}»",
+            body=sprint.goal[:200] if sprint.goal else "Спринт переведён в активный статус",
+            target_path=f"/projects/{project_id}?tool=sprints",
+            actor_user_id=user_id,
+            dedup_key=f"sprint_started:{project_id}:{sprint.id}",
+        )
 
     return _to_sprint_detail_out(sprint, items)
 
@@ -657,7 +693,7 @@ async def complete_sprint(
 ) -> SprintDetailOut:
     """Переводит активный спринт в завершённый (completed, строго read-only)."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        await require_active_project(session, project_id, user_id)
         sprint = await _load_project_sprint(session, project_id, sprint_id)
 
         if expected_version is not None and sprint.version != expected_version:
@@ -676,10 +712,27 @@ async def complete_sprint(
                 details={"status": sprint.status},
             )
 
+        now = utc_now()
         items = await _load_sprint_items(session, sprint.id)
         sprint.status = "completed"
+        sprint.completed_at = now
         sprint.version += 1
-        sprint.updated_at = utc_now()
+        sprint.updated_at = now
+        record_project_event(
+            session,
+            project_id=project_id,
+            event_type="sprint_completed",
+            actor_user_id=user_id,
+            entity_type="sprint",
+            entity_id=sprint.id,
+            meta={
+                "number": sprint.number,
+                "title": sprint.title,
+                "items_total": len(items),
+                "items_done": sum(1 for item in items if item.status == "done"),
+            },
+            created_at=now,
+        )
         await session.flush()
 
     return _to_sprint_detail_out(sprint, items)

@@ -16,7 +16,7 @@
 ## Шаг 1. Backend-роутер (FastAPI) и OpenAPI
 
 1. Добавьте Pydantic v2 DTO в `backend/app/schemas/github.py` и бизнес-логику в `backend/app/services/github.py`.
-2. Если нужны таблицы БД, создайте новую ревизию Alembic (`0013_github_integration.py`) с `down_revision = "0012_standalone_chat"`. Закоммиченные миграции в `backend/alembic/versions/` не изменяйте.
+2. Если нужны таблицы БД, сначала проверьте текущую ревизию командой `alembic heads`, затем создайте новую ревизию Alembic с `down_revision`, указывающей на текущую вершину. Закоммиченные миграции в `backend/alembic/versions/` не изменяйте.
 3. Создайте роутер `backend/app/api/v1/github.py` с префиксом `/api/v1/github` и подключите его в `backend/app/main.py` через `app.include_router(github_router)`.
 4. Проверяйте доступ к данным строго по `CurrentUserDep` / `project_members`. Внешний текст (README, issues, diff) пропускайте через `redact_pii()` и оборачивайте в nonce-разделители `<<<UNTRUSTED_...>>>` перед передачей в `LLMGateway`.
 5. Экспортируйте контракт и обновите снимок маршрутов:

@@ -24,7 +24,8 @@ from app.schemas.dialog import (
     TurnOut,
     UserMessageOut,
 )
-from app.services.membership import get_accessible_project
+from app.services.feedback import AiFeedbackRating, load_user_ai_ratings
+from app.services.membership import get_accessible_project, require_active_project
 from app.storage.database import begin_immediate as begin_immediate
 from app.storage.database import begin_read_snapshot
 from app.storage.models import AgentRun, AiDraft, Dialog, Message, User, utc_now
@@ -83,8 +84,15 @@ def to_user_message_out(message: Message, author_name: str | None = None) -> Use
 
 def to_draft_out(draft: AiDraft) -> DraftOut:
     """Преобразует ORM AiDraft в DTO черновика."""
-    rationale = (
-        (draft.applied_ref_json or {}).get("rationale") if draft.status == "applied" else None
+    applied_ref = (
+        draft.applied_ref_json
+        if draft.status == "applied" and isinstance(draft.applied_ref_json, dict)
+        else None
+    )
+    rationale = applied_ref.get("rationale") if applied_ref is not None else None
+    raw_version = applied_ref.get("artifact_version") if applied_ref is not None else None
+    applied_version = (
+        raw_version if isinstance(raw_version, int) and not isinstance(raw_version, bool) else None
     )
     return DraftOut(
         id=draft.id,
@@ -100,12 +108,15 @@ def to_draft_out(draft: AiDraft) -> DraftOut:
         base_revisions=copy.deepcopy(draft.base_revisions_json),
         cited_source_ids=list(draft.cited_source_ids_json),
         applied_rationale=rationale if isinstance(rationale, str) else None,
+        applied_version=applied_version,
     )
 
 
 def to_assistant_message_out(
     message: Message,
     draft: AiDraft | None,
+    *,
+    my_rating: AiFeedbackRating | None = None,
 ) -> AssistantMessageOut:
     """Преобразует ответный Message и связанный AiDraft в AssistantMessageOut."""
     meta = message.meta_json or {}
@@ -126,6 +137,7 @@ def to_assistant_message_out(
         evidence_quotes=quotes,
         agent_steps=steps,
         draft=to_draft_out(draft) if draft is not None else None,
+        my_rating=my_rating,
         created_at=message.created_at,
     )
 
@@ -191,7 +203,7 @@ async def create_dialog(
 ) -> DialogOut:
     """Создаёт новый диалог в проекте (общий или привязанный к модулю)."""
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        await require_active_project(session, project_id, user_id)
         await enforce_dialog_quota(session, project_id, settings)
         resolved_title = (
             payload.title.strip()
@@ -231,7 +243,7 @@ async def get_or_create_module_dialog(
             return to_dialog_out(existing)
 
     async with begin_immediate(session_factory) as session:
-        await get_accessible_project(session, project_id, user_id)
+        await require_active_project(session, project_id, user_id)
         dialog = await session.scalar(stmt)
         if dialog is None:
             await enforce_dialog_quota(session, project_id, settings)
@@ -348,6 +360,7 @@ async def get_dialog_detail(
 
         stale_cutoff = utc_now() - timedelta(seconds=stale_run_seconds)
         drafts_by_msg: dict[str, AiDraft] = {draft.message_id: draft for draft in drafts}
+        ratings_by_msg = await load_user_ai_ratings(session, user_id, "trainer", assistant_msg_ids)
         latest_run_status: dict[
             tuple[str | None, str], Literal["running", "succeeded", "failed"]
         ] = {}
@@ -378,7 +391,11 @@ async def get_dialog_detail(
         for msg in user_messages:
             assistant_msg = assistant_by_reply_to.get(msg.id)
             assistant_out = (
-                to_assistant_message_out(assistant_msg, drafts_by_msg.get(assistant_msg.id))
+                to_assistant_message_out(
+                    assistant_msg,
+                    drafts_by_msg.get(assistant_msg.id),
+                    my_rating=ratings_by_msg.get(assistant_msg.id),
+                )
                 if assistant_msg is not None
                 else None
             )

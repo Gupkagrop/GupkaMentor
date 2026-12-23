@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.storage.fts import ensure_materials_fts_schema
-from app.storage.models import AgentRun, Base, utc_now
+from app.storage.models import AgentRun, Base, ChatLlmRun, utc_now
 
 
 def create_engine_and_factory(
@@ -203,13 +203,17 @@ async def reap_stale_runs(
     stale_seconds: int,
     now: datetime | None = None,
 ) -> int:
-    """Переводит зависшие запуски running (или все при stale_seconds <= 0) в failed LLM_TIMEOUT."""
+    """Переводит зависшие running-запуски (AgentRun и ChatLlmRun) в failed."""
     current_time = now or utc_now()
-    stmt = update(AgentRun).where(AgentRun.status == "running")
-    if stale_seconds > 0:
-        cutoff = current_time - timedelta(seconds=stale_seconds)
-        stmt = stmt.where(AgentRun.created_at < cutoff)
-    stmt = stmt.values(
+    cutoff = current_time - timedelta(seconds=stale_seconds) if stale_seconds > 0 else None
+
+    agent_stmt = update(AgentRun).where(AgentRun.status == "running")
+    chat_stmt = update(ChatLlmRun).where(ChatLlmRun.status == "running")
+    if cutoff is not None:
+        agent_stmt = agent_stmt.where(AgentRun.created_at < cutoff)
+        chat_stmt = chat_stmt.where(ChatLlmRun.created_at < cutoff)
+
+    agent_stmt = agent_stmt.values(
         status="failed",
         error_code="LLM_TIMEOUT",
         model_requests_cnt=case(
@@ -218,7 +222,19 @@ async def reap_stale_runs(
         ),
         finished_at=current_time,
     )
-    result = await session.execute(stmt)
-    if isinstance(result, CursorResult):
-        return int(result.rowcount or 0)
-    return 0
+    chat_stmt = chat_stmt.values(
+        status="failed",
+        error_code="STALE_RUN_REAPED",
+        model_requests_cnt=case(
+            (ChatLlmRun.model_requests_cnt > 0, ChatLlmRun.model_requests_cnt),
+            else_=1,
+        ),
+        finished_at=current_time,
+    )
+
+    total = 0
+    for stmt in (agent_stmt, chat_stmt):
+        result = await session.execute(stmt)
+        if isinstance(result, CursorResult):
+            total += int(result.rowcount or 0)
+    return total

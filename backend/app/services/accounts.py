@@ -1,6 +1,6 @@
 """Изменение профиля и удаление аккаунта с сохранением общих проектов."""
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
@@ -133,11 +133,24 @@ async def _remove_project_references(session: AsyncSession, user_id: str) -> Non
             sprint.version += 1
 
 
+async def _clear_solo_project_fts(session: AsyncSession, user_id: str) -> None:
+    """Удаляет строки materials_fts для соло-проектов, которые удалятся каскадом с аккаунтом."""
+    solo_project_ids = list(
+        (await session.scalars(select(Project.id).where(Project.owner_id == user_id))).all()
+    )
+    for pid in solo_project_ids:
+        await session.execute(
+            text("DELETE FROM materials_fts WHERE project_id = :project_id"),
+            {"project_id": pid},
+        )
+
+
 async def erase_account(session: AsyncSession, target: User, settings: Settings) -> None:
     if target.id in settings.admin_user_id_set:
         raise AppError("ADMIN_ACCOUNT_PROTECTED", "Сначала снимите роль администратора", 409)
     await _preserve_team_projects(session, target.id)
     await _remove_project_references(session, target.id)
+    await _clear_solo_project_fts(session, target.id)
     await session.delete(target)
 
 

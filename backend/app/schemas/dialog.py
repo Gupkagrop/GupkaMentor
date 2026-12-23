@@ -182,6 +182,7 @@ class DraftOut(BaseModel):
     base_revisions: dict[str, Any]
     cited_source_ids: list[str]
     applied_rationale: str | None = None
+    applied_version: int | None = None
 
 
 class UserMessageOut(BaseModel):
@@ -212,6 +213,7 @@ class AssistantMessageOut(BaseModel):
     evidence_quotes: list[EvidenceQuote] = Field(default_factory=list)
     agent_steps: list[AgentStepOut] = Field(default_factory=list)
     draft: DraftOut | None = None
+    my_rating: Literal["up", "down"] | None = None
     created_at: datetime
 
 

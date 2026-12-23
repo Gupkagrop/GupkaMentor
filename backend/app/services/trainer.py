@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, timedelta
 from typing import Any, Literal, cast
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -56,7 +56,12 @@ from app.services.dialog import (
     to_assistant_message_out,
     to_user_message_out,
 )
-from app.services.membership import get_accessible_project, is_project_member
+from app.services.membership import (
+    ensure_project_not_archived,
+    is_project_member,
+    require_active_project,
+)
+from app.services.quotas import enforce_daily_ai_quota
 from app.storage.database import begin_immediate, reap_stale_runs
 from app.storage.models import (
     AgentRun,
@@ -939,52 +944,6 @@ async def _reconcile_phase2_outcome(
     return status_kind, None, confirmed_err
 
 
-async def _enforce_daily_turn_budget(
-    session: AsyncSession,
-    *,
-    owner_id: str,
-    settings: Settings,
-) -> None:
-    """Проверяет дневной бюджет (S1: running, succeeded и failed с model_requests_cnt > 0)."""
-    checks: list[tuple[int, bool]] = []
-    if settings.daily_turn_limit_per_user is not None:
-        checks.append((settings.daily_turn_limit_per_user, True))
-    if settings.daily_turn_limit_global is not None:
-        checks.append((settings.daily_turn_limit_global, False))
-    if not checks:
-        return
-
-    now_utc = utc_now()
-    day_start = now_utc.replace(hour=0, minute=0, second=0, microsecond=0)
-    next_day_start = day_start + timedelta(days=1)
-    retry_after_s = max(1, min(86400, int((next_day_start - now_utc).total_seconds()) + 1))
-
-    for limit, filter_by_owner in checks:
-        # Порядок select(func.count()).select_from(AgentRun) попадает в ix_agent_runs_budget_*.
-        stmt = (
-            select(func.count())
-            .select_from(AgentRun)
-            .where(
-                or_(
-                    AgentRun.status.in_(("running", "succeeded")),
-                    AgentRun.model_requests_cnt > 0,
-                ),
-                AgentRun.created_at >= day_start,
-                AgentRun.created_at < next_day_start,
-            )
-        )
-        if filter_by_owner:
-            stmt = stmt.where(AgentRun.owner_id == owner_id)
-        used = int((await session.scalar(stmt)) or 0)
-        if used >= limit:
-            raise AppError(
-                code="LLM_BUDGET_EXCEEDED",
-                message="Дневной лимит обращений к ИИ-тренеру исчерпан",
-                status_code=429,
-                headers={"Retry-After": str(retry_after_s)},
-            )
-
-
 async def _inspect_client_turn(
     session: AsyncSession,
     *,
@@ -1131,6 +1090,9 @@ async def _execute_turn(
         async with asyncio.timeout_at(deadline), session_factory() as session:
             if first_message_spec is None:
                 await get_accessible_dialog(session, project_id, dialog_id, owner_id)
+                proj_row = await session.get(Project, project_id)
+                if proj_row is not None:
+                    ensure_project_not_archived(proj_row)
                 lookup = await _inspect_client_turn(
                     session,
                     dialog_id=dialog_id,
@@ -1147,7 +1109,7 @@ async def _execute_turn(
                 if lookup.status == "completed" and lookup.response is not None:
                     return lookup.response
             else:
-                await get_accessible_project(session, project_id, owner_id)
+                await require_active_project(session, project_id, owner_id)
                 existing_dlg = await session.scalar(select(Dialog).where(Dialog.id == dialog_id))
                 if existing_dlg is not None:
                     if existing_dlg.project_id != project_id:
@@ -1330,7 +1292,7 @@ async def _execute_locked_turn(
             ) as session,
         ):
             await reap_stale_runs(session, settings.stale_run_seconds)
-            project, _member = await get_accessible_project(session, project_id, owner_id)
+            project, _member = await require_active_project(session, project_id, owner_id)
             author_row = await session.get(User, owner_id)
             if author_row is not None:
                 check_account_ban(author_row)
@@ -1419,7 +1381,13 @@ async def _execute_locked_turn(
                         details={"accepted": False, "dialog_id": dialog_id},
                     )
 
-                await _enforce_daily_turn_budget(session, owner_id=owner_id, settings=settings)
+                await enforce_daily_ai_quota(
+                    session,
+                    owner_id=owner_id,
+                    provider_name=provider_name,
+                    is_byok=(provider_name == "byok"),
+                    settings=settings,
+                )
 
                 now = utc_now()
                 if user_msg is None:
