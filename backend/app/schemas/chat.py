@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.core.ai_limits import MAX_MESSAGE_CHARS
 from app.schemas.material import ImportSourceFormat
 
 ChatMessageRole = Literal["user", "assistant"]
@@ -13,7 +14,7 @@ DEFAULT_CHAT_TITLE = "Новый чат"
 MAX_CHAT_ATTACHMENTS = 3
 MAX_CHAT_ATTACHMENT_CHARS = 40_000
 MAX_CHAT_SYSTEM_PROMPT_CHARS = 4_000
-MAX_CHAT_MESSAGE_CHARS = 12_000
+MAX_CHAT_MESSAGE_CHARS = MAX_MESSAGE_CHARS
 
 
 class ChatAttachmentMeta(BaseModel):

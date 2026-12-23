@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { MAX_MESSAGE_CHARS, messageLength } from '../../api/messageLimits'
 import { ApiError, errorMessage } from '../../api/client'
 import {
   dialogDetailToView,
@@ -603,7 +604,7 @@ export function useWorkspaceTrainer(params: {
               : null
       const preserveComposer = shouldPreserveComposerOnSend({ override, quickReplySourceIds, topic })
       const hasTooManyMaterials = !useOriginalSources && quickReplySourceIds === undefined && materialIds.length > 20
-      if (sendLock.current || content.length < 1 || content.length > 4000 || hasTooManyMaterials) return
+      if (sendLock.current || content.length < 1 || messageLength(content) > MAX_MESSAGE_CHARS || hasTooManyMaterials) return
       if (!override && !useOriginalSources && quickReplySourceIds === undefined && content === draft.trim() && draftMode !== trainerMode) return
 
       const effectiveDialogScope = override?.mode

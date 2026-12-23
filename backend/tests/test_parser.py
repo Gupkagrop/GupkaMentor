@@ -909,7 +909,7 @@ def test_prompts_injection_scan_ru_en_and_urls() -> None:
 
 def test_enforce_input_budget_cascade_and_422_limit() -> None:
     """Проверяет каскад сжатия <= 48 000 симв. без правки messages[0] и отказ 422."""
-    assert MAX_INPUT_BUDGET_CHARS == 48_000
+    assert MAX_INPUT_BUDGET_CHARS == 64_000
 
     # 1. 100 материалов с длинными заголовками + история + get_artifact + repair + get_materials.
     long_title = "Длинное описание интервью студента об отслеживании регулярных списаний " * 3
@@ -1002,14 +1002,15 @@ def test_enforce_input_budget_cascade_and_422_limit() -> None:
     )
     budget_res = enforce_input_budget(
         completion_req,
+        max_chars=48_000,
         requested_material_ids=["M95"],
         read_source_codes={"M95"},
         read_source_slices={"M95": raw_slice},
         nonce=nonce,
     )
     assert budget_res.trimmed is True
-    assert budget_res.payload_chars <= MAX_INPUT_BUDGET_CHARS
-    assert measure_payload_chars(completion_req) <= MAX_INPUT_BUDGET_CHARS
+    assert budget_res.payload_chars <= 48_000
+    assert measure_payload_chars(completion_req) <= 48_000
     # messages[0] не изменилось.
     assert completion_req.messages[0] == {"role": "system", "content": system_snapshot}
     # M95 из requested_material_ids сохранён в каталоге и обновлённом срезе.
@@ -1064,7 +1065,7 @@ def test_enforce_input_budget_cascade_and_422_limit() -> None:
         session_id="p1:d1",
     )
     with pytest.raises(AppError) as ctx_exc:
-        enforce_input_budget(huge_completion)
+        enforce_input_budget(huge_completion, max_chars=48_000)
     assert ctx_exc.value.status_code == 422
     assert ctx_exc.value.code == "LLM_CONTEXT_TOO_LARGE"
 

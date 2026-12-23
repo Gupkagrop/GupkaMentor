@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
+from app.core.ai_limits import MAX_CHAT_HISTORY_CHARS
 from app.core.concurrency import RuntimeLocks
 from app.core.errors import AppError
 from app.core.pii import redact_pii
@@ -668,7 +669,17 @@ def _build_wire_messages(
         system_parts.append(project_context_block)
 
     wire: list[dict[str, Any]] = [{"role": "system", "content": "\n\n".join(system_parts)}]
-    for item in history[-_MAX_HISTORY_MESSAGES:]:
+    # Убираем старые реплики целиком, не отправляя ответ без исходного вопроса.
+    start = len(history)
+    remaining = MAX_CHAT_HISTORY_CHARS
+    for item in reversed(history[-_MAX_HISTORY_MESSAGES:]):
+        if len(item.content) > remaining:
+            break
+        remaining -= len(item.content)
+        start -= 1
+    if start < len(history) and history[start].role == "assistant":
+        start += 1
+    for item in history[start:]:
         role: Literal["user", "assistant"] = "assistant" if item.role == "assistant" else "user"
         wire.append({"role": role, "content": item.content})
 
@@ -810,7 +821,7 @@ async def send_chat_message(
                     session_id=f"chat:{thread_id}",
                     function_call="none",
                     functions=[],
-                    max_tokens=2200,
+                    max_tokens=settings.llm_max_tokens,
                 ),
                 deadline=deadline,
                 min_remaining_s=1.0,

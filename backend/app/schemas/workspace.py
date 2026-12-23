@@ -6,6 +6,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.ai_limits import MAX_MESSAGE_CHARS
 from app.schemas.dialog import TrainerMode, TrainerStyle
 
 WorkspaceTabKind = Literal["overview", "tool", "theory", "trainer", "materials"]
@@ -102,7 +103,7 @@ class WorkspaceState(BaseModel):
     maximized_panel_id: str | None = Field(default=None, max_length=64)
     sidebar_collapsed: bool = False
     active_dialog_id: str | None = Field(default=None, max_length=64)
-    trainer_draft: str | None = Field(default=None, max_length=4000)
+    trainer_draft: str | None = Field(default=None, max_length=MAX_MESSAGE_CHARS)
     trainer_draft_mode: TrainerMode | None = None
     trainer_style: TrainerStyle = "coach"
     material_draft: PersonalMaterialDraft | None = None

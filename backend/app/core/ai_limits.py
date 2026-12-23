@@ -1,0 +1,6 @@
+"""Единицы бюджета ИИ для схем, чата и наставника."""
+
+DEFAULT_MAX_OUTPUT_TOKENS = 4096
+MAX_MESSAGE_CHARS = 16_000
+MAX_TRAINER_REPLY_CHARS = 16_000
+MAX_CHAT_HISTORY_CHARS = 64_000

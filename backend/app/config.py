@@ -9,6 +9,8 @@ from typing import Any, Literal, Self
 from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.ai_limits import DEFAULT_MAX_OUTPUT_TOKENS
+
 _ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 _FORBIDDEN_SECRET_PREFIXES = ("change-me", "replace-me", "placeholder", "changeme")
 _LLM_MODEL_RE = re.compile(r"^[A-Za-z0-9._:/-]{1,128}$")
@@ -83,7 +85,7 @@ class Settings(BaseSettings):
     app_build_sha: str = Field(default="dev", min_length=1, max_length=64)
     llm_turn_deadline_s: int = Field(default=60, ge=5, le=300)
     llm_queue_wait_cap_s: float = Field(default=10.0, gt=0.0, le=60.0)
-    llm_max_tokens: int = Field(default=2200, ge=128, le=8192)
+    llm_max_tokens: int = Field(default=DEFAULT_MAX_OUTPUT_TOKENS, ge=128, le=8192)
 
     cloudru_api_key: SecretStr | None = None
     cloudru_base_url: str = Field(
@@ -148,8 +150,8 @@ class Settings(BaseSettings):
     trainer_message_rate_limit_per_min: int = Field(default=60, ge=1, le=10000)
     auth_login_backoff_threshold: int = Field(default=5, ge=1, le=100)
 
-    daily_turn_limit_per_user: int | None = Field(default=100, ge=1, le=100000)
-    daily_turn_limit_global: int | None = Field(default=500, ge=1, le=1000000)
+    daily_turn_limit_per_user: int | None = Field(default=50, ge=1, le=100000)
+    daily_turn_limit_global: int | None = Field(default=600, ge=1, le=1000000)
     llm_max_material_chars_per_source: int = Field(default=8000, ge=500, le=100000)
     llm_max_total_material_chars: int = Field(default=32000, ge=1000, le=200000)
     max_projects_per_user: int = Field(default=20, ge=1, le=1000)

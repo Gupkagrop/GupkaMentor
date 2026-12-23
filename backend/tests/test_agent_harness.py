@@ -3110,7 +3110,7 @@ async def test_runner_finish_reason_error_in_none_retries_up_to_repair_limit(
 async def test_input_budget_100_materials_artifact_repair_and_cut_slice_quote(
     tmp_path: Any,
 ) -> None:
-    """Бюджет <=48000 через AgentRunner: 100 материалов, get_artifact+repair, 422 и срез Step 5."""
+    """Бюджет <=64000 через AgentRunner: 100 материалов, get_artifact+repair, 422 и срез Step 5."""
     import httpx
 
     from app.agent.runner import AgentRunner
@@ -3837,6 +3837,7 @@ async def test_phase2_commit_rollback_stall_reconcile_and_s1_quota_cases(
 
     from app.core.logging import configure_logging
     from app.llm.openai_compat import OpenAICompatibleProvider
+    from app.llm.prompts import MAX_INPUT_BUDGET_CHARS
     from app.main import create_app
     from app.schemas.dialog import SendMessageRequest
     from app.services import trainer as trainer_mod
@@ -4122,7 +4123,7 @@ async def test_phase2_commit_rollback_stall_reconcile_and_s1_quota_cases(
                 d1,
                 SendMessageRequest.model_construct(
                     client_message_id="s1-ctx-fail",
-                    content="Ю" * 50_000,
+                    content="Ю" * (MAX_INPUT_BUDGET_CHARS + 1),
                     mode="general",
                     active_field=None,
                     target_id=None,

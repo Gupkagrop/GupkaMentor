@@ -70,6 +70,18 @@ test('Отмена и тайм-аут различаются, следующий
 })
 const load = name=>server.ssrLoadModule('/src/'+name+'.ts')
 
+test('Длинное сообщение и черновик используют лимит OpenAPI, включая эмодзи',async()=>{
+  const { MAX_MESSAGE_CHARS, messageLength, messageCounter }=await load('api/messageLimits')
+  const schemas=JSON.parse(readFileSync(new URL('../../contracts/openapi.json',import.meta.url),'utf8')).components.schemas
+  for(const name of ['ChatSendRequest','ChatFirstMessageRequest','FirstMessageRequest','SendMessageRequest']){
+    assert.equal(schemas[name].properties.content.maxLength,MAX_MESSAGE_CHARS)
+  }
+  assert.equal(schemas.WorkspaceState.properties.trainer_draft.anyOf[0].maxLength,MAX_MESSAGE_CHARS)
+  assert.equal(messageLength('🙂'.repeat(16000)),MAX_MESSAGE_CHARS)
+  assert.equal(messageCounter('Я'.repeat(14399)),'')
+  assert.equal(messageCounter('🙂'.repeat(16000)),'16000 / 16000')
+})
+
 test('Центр запрашивает одну страницу личных задач с серверными фильтрами',async()=>{
   const { taskPath }=await load('api/hub')
   const url=new URL(taskPath({project:'p',priority:'high',sprint:'s',status:'done',offset:20}),'http://localhost')

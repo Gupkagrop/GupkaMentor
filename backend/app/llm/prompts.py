@@ -1,4 +1,4 @@
-"""Сборка промптов v2.1, nonce-изоляция данных, S4-сканирование и контроль бюджета 48k."""
+"""Сборка промптов v2.1, nonce-изоляция данных, S4-сканирование и контроль бюджета 64k."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from app.schemas.artifact import ARTIFACT_TOP_LEVEL_KEYS
 from app.schemas.dialog import TrainerMode
 
 PROMPT_VERSION: Final[str] = "v2.1"
-MAX_INPUT_BUDGET_CHARS: Final[int] = 48_000
+MAX_INPUT_BUDGET_CHARS: Final[int] = 64_000
 
 _PROMPTS_DIR: Final[Path] = Path(__file__).resolve().parents[2] / "data" / "prompts"
 _SYSTEM_PROMPT_PATH: Final[Path] = _PROMPTS_DIR / "system-v2.1.txt"

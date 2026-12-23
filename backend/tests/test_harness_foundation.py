@@ -30,7 +30,7 @@ def _make_settings(**overrides: object) -> Settings:
 def test_llm_settings_defaults_and_no_max_model_requests() -> None:
     """Проверяет дефолты OpenAI-провайдеров/max_tokens и отсутствие llm_max_model_requests."""
     settings = _make_settings()
-    assert settings.llm_max_tokens == 2200
+    assert settings.llm_max_tokens == 4096
     assert settings.llm_provider == "mock"
     assert settings.cloudru_model == "Qwen/Qwen3-235B-A22B-Instruct-2507"
     assert settings.cloudru_base_url == "https://foundation-models.api.cloud.ru/v1"
@@ -211,7 +211,7 @@ async def test_llm_chat_transport_dtos_and_backward_compatibility() -> None:
 
     req = ChatCompletionRequest(messages=[{"role": "system", "content": "hi"}], session_id="p1:d1")
     assert req.function_call == "auto"
-    assert req.max_tokens == 2200
+    assert req.max_tokens == 4096
     assert req.functions == []
     req.function_call = "none"
     assert req.function_call == "none"

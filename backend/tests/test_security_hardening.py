@@ -377,10 +377,10 @@ async def test_storage_dos_s4_envelope_and_sanitized_logs(
             )
             assert over_64kb.status_code == 422
 
-        # 4. S4: пустой reply, reply > 8000, и scope='full' с пустым patch -> 502 LLM_INVALID_JSON.
+        # S4: пустой reply, reply > 16 000 и scope='full' с пустым patch -> 502 LLM_INVALID_JSON.
         for bad_json in (
             '{"mode": "general", "reply": "   "}',
-            '{"mode": "general", "reply": "' + ("x" * 8001) + '"}',
+            '{"mode": "general", "reply": "' + ("x" * 16_001) + '"}',
             (
                 '{"mode": "ikr", "reply": "ok", "draft": {"artifact_type": "ikr", '
                 '"scope": "full", "summary": "пусто", "patch": {}}}'

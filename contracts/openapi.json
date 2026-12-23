@@ -2982,7 +2982,7 @@
             "title": "Client Message Id"
           },
           "content": {
-            "maxLength": 12000,
+            "maxLength": 16000,
             "minLength": 1,
             "title": "Content",
             "type": "string"
@@ -3132,7 +3132,7 @@
             "title": "Client Message Id"
           },
           "content": {
-            "maxLength": 12000,
+            "maxLength": 16000,
             "minLength": 1,
             "title": "Content",
             "type": "string"
@@ -3887,7 +3887,7 @@
             "type": "string"
           },
           "content": {
-            "maxLength": 4000,
+            "maxLength": 16000,
             "minLength": 1,
             "title": "Content",
             "type": "string"
@@ -7075,7 +7075,7 @@
             "type": "string"
           },
           "content": {
-            "maxLength": 4000,
+            "maxLength": 16000,
             "minLength": 1,
             "title": "Content",
             "type": "string"
@@ -8867,7 +8867,7 @@
           "trainer_draft": {
             "anyOf": [
               {
-                "maxLength": 4000,
+                "maxLength": 16000,
                 "type": "string"
               },
               {

@@ -8,6 +8,7 @@ import threading
 from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from httpx import AsyncClient
@@ -44,8 +45,10 @@ def test_settings_guardrails_defaults_and_empty_limits(
     assert base.llm_queue_wait_cap_s == 10.0
     assert base.auth_argon2_max_concurrency == 1
     assert base.auth_argon2_wait_timeout_s == 2.0
-    assert base.daily_turn_limit_per_user == 100
-    assert base.daily_turn_limit_global == 500
+    assert base.daily_turn_limit_per_user == 50
+    assert Settings.model_fields["daily_turn_limit_per_user"].default == 50
+    assert base.daily_turn_limit_global == 600
+    assert Settings.model_fields["daily_turn_limit_global"].default == 600
     assert base.log_format == "text"
 
     disabled = Settings(  # type: ignore[call-arg]
@@ -264,6 +267,40 @@ async def _setup_user_project_dialog(
     assert dlg.status_code == 201, dlg.text
     dialog_id: str = dlg.json()["id"]
     return token, user_id, project_id, dialog_id
+
+
+async def test_chat_and_trainer_respect_token_limit(
+    app_client_factory: ClientOpener,
+    test_settings_factory: Callable[..., Settings],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Оба маршрута передают провайдеру настроенный предел длины ответа."""
+    settings = test_settings_factory()
+    settings.llm_max_tokens = 1536
+    provider = MockLLMProvider()
+    calls = AsyncMock(wraps=provider.complete)
+    monkeypatch.setattr(provider, "complete", calls)
+    async with app_client_factory(settings=settings, llm_provider=provider) as (_, client):
+        token, _, project, dialog = await _setup_user_project_dialog(
+            client, email="token-limit@example.com"
+        )
+        for path, extra in [
+            ("chat/threads/first-message", {}),
+            (f"projects/{project}/dialogs/{dialog}/messages", {"mode": "general"}),
+        ]:
+            calls.reset_mock()
+            response = await client.post(
+                f"/api/v1/{path}",
+                headers={"Authorization": f"Bearer {token}"},
+                json={
+                    "client_message_id": "limit-test",
+                    "content": "Как проверить спрос?",
+                    **extra,
+                },
+            )
+            assert response.status_code == 200, response.text
+            assert calls.await_count > 0
+            assert all(call.args[0].max_tokens == 1536 for call in calls.await_args_list)
 
 
 async def test_daily_budget_per_user_blocks_third_turn_without_db_writes(

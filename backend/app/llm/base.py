@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
+from app.core.ai_limits import DEFAULT_MAX_OUTPUT_TOKENS
 from app.schemas.dialog import AIEnvelope, TrainerMode, TrainerStyle
 
 FunctionCallMode = Literal["auto", "none"]
@@ -22,7 +23,7 @@ class ChatCompletionRequest:
     session_id: str
     function_call: FunctionCallMode = "auto"
     functions: list[dict[str, Any]] = field(default_factory=list)
-    max_tokens: int = 2200
+    max_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
     response_format: dict[str, Any] | None = None
     model: str | None = None
     temperature: float | None = None

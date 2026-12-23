@@ -1,3 +1,4 @@
+import { MAX_MESSAGE_CHARS, MESSAGE_LIMIT_NOTICE, messageCounter, messageLength } from '../api/messageLimits'
 import { AnswerTools } from '../platform/AnswerTools'
 import { ProposalChanges } from './ProposalChanges'
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
@@ -787,7 +788,9 @@ export function Trainer({
   onManualFinding,
 }: TrainerProps) {
   const stage = stagePrompt(mode)
-  const valid = draft.trim().length > 0 && draft.trim().length <= 4000
+  const [limitExceeded, setLimitExceeded] = useState(false)
+  const counter = messageCounter(draft)
+  const valid = draft.trim().length > 0 && messageLength(draft) <= MAX_MESSAGE_CHARS
   const canSend = !busy && valid && (!draftMode || draftMode === mode)
   const availableMaterials = materials.filter(item => !materialIds.includes(item.code))
   const modeLabel = TRAINER_MODE_LABELS[mode]
@@ -1323,10 +1326,9 @@ export function Trainer({
           <textarea
             className="trainer-input"
             aria-label="Сообщение"
-            aria-describedby={draft.length >= 3600 ? 'trainer-character-count' : undefined}
+            aria-describedby={limitExceeded || counter ? 'trainer-character-count' : undefined}
             enterKeyHint="send"
             rows={2}
-            maxLength={4000}
             placeholder="Задайте вопрос или попросите помочь…"
             value={draft}
             onBeforeInput={handleComposerBeforeInput}
@@ -1338,7 +1340,9 @@ export function Trainer({
                 return
               }
               suppressNextLineBreakRef.current = false
-              onDraft(nextValue)
+              const tooLong = messageLength(nextValue) > MAX_MESSAGE_CHARS
+              setLimitExceeded(tooLong)
+              if (!tooLong) onDraft(nextValue)
             }}
             onKeyDown={handleComposerKeyDown}
           />
@@ -1361,7 +1365,9 @@ export function Trainer({
             />
           )}
         </div>
-        {draft.length >= 3600 && <small id="trainer-character-count" className="trainer-character-count">{draft.length} / 4000</small>}
+        {(limitExceeded || counter) && <small id="trainer-character-count" className="trainer-character-count" role="status">
+          {limitExceeded ? MESSAGE_LIMIT_NOTICE : counter}
+        </small>}
       </form>
     </div>
   )

@@ -1,3 +1,4 @@
+import { MAX_MESSAGE_CHARS, MESSAGE_LIMIT_NOTICE, messageCounter, messageLength } from '../api/messageLimits'
 import { AnswerTools, RolePicker } from '../platform/AnswerTools'
 import {
   useCallback,
@@ -96,6 +97,8 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
   const [sending, setSending] = useState(false)
   const [statusLabel, setStatusLabel] = useState('')
   const [chatError, setChatError] = useState('')
+  const [limitExceeded, setLimitExceeded] = useState(false)
+  const counter = messageCounter(composer)
 
   // Переименование и удаление
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -140,6 +143,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
       return
     }
     retryRef.current = null
+    setLimitExceeded(false)
     if (abortRef.current) {
       abortRef.current.abort()
       abortRef.current = null
@@ -345,7 +349,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
 
   const handleSend = useCallback(async () => {
     const content = composer.trim()
-    if (!content || sending || extractBusy) return
+    if (!content || sending || extractBusy || messageLength(content) > MAX_MESSAGE_CHARS) return
 
     const controller = new AbortController()
     abortRef.current = controller
@@ -355,6 +359,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
     const clientMessageId = retryRef.current?.key === key ? retryRef.current.id : makeClientMessageId()
     retryRef.current = { key, id: clientMessageId }
 
+    setLimitExceeded(false)
     setSending(true)
     setStatusLabel(CHAT_STATUS_LABELS.thinking)
     setChatError('')
@@ -819,10 +824,19 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
               value={composer}
               placeholder="Напишите сообщение… (Enter — отправить, Shift+Enter — новая строка)"
               aria-label="Сообщение для ассистента"
-              onChange={event => setComposer(event.target.value)}
+              aria-describedby={limitExceeded || counter ? 'chat-character-count' : undefined}
+              onChange={event => {
+                const value = event.target.value
+                const tooLong = messageLength(value) > MAX_MESSAGE_CHARS
+                setLimitExceeded(tooLong)
+                if (!tooLong) setComposer(value)
+              }}
               onKeyDown={handleComposerKeyDown}
             />
 
+            {(limitExceeded || counter) && <small id="chat-character-count" role="status">
+              {limitExceeded ? MESSAGE_LIMIT_NOTICE : counter}
+            </small>}
             <div className="chat-composer-bar">
               <div className="chat-composer-left">
                 <input

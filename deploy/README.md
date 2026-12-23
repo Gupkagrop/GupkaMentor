@@ -50,16 +50,22 @@ AUTH_LOGIN_RATE_LIMIT_PER_MIN=20
 TRAINER_MESSAGE_RATE_LIMIT_PER_MIN=30
 LLM_TURN_DEADLINE_S=60
 LLM_QUEUE_WAIT_CAP_S=10.0
-LLM_MAX_TOKENS=2200
+LLM_MAX_TOKENS=4096
 LLM_USE_JSON_SCHEMA=false
 STALE_RUN_SECONDS=75
 MAX_BODY_SIZE_BYTES=1048576
 AUTH_ARGON2_MAX_CONCURRENCY=1
 AUTH_ARGON2_WAIT_TIMEOUT_S=2.0
-DAILY_TURN_LIMIT_PER_USER=100
-DAILY_TURN_LIMIT_GLOBAL=500
+DAILY_TURN_LIMIT_PER_USER=50
+DAILY_TURN_LIMIT_GLOBAL=600
 LOG_FORMAT=json
 ```
+
+### Применение квот на существующем сервере
+
+При обновлении проверьте `DAILY_TURN_LIMIT_PER_USER=50`, `DAILY_TURN_LIMIT_GLOBAL=600` и `LLM_MAX_TOKENS=4096` в рабочем окружении. Явные старые значения сохраняют приоритет над новыми значениями по умолчанию. После изменения окружения перезапустите сервис. Пустая строка для суточного лимита отключает соответствующую проверку.
+
+Проверьте фактические значения через `GET /api/v1/admin/ops` под администратором. Настройки из админки имеют приоритет над окружением. Для отдельного аккаунта `null` наследует лимит, `-1` снимает персональный предел, положительное значение заменяет его. Глобальный предел остаётся в силе. Сброс происходит в 00:00 UTC+5. Лимит частоты запросов по IP считается отдельно для чата и наставника.
 
 > [!NOTE]
 > **Миграция существующего `.env`:** удалите из старого файла устаревшие OAuth/TLS-переменные предыдущего провайдера, переведите `LLM_PROVIDER` (или `LLM_PROVIDER_CHAIN`) на `openrouter` / `cloudru`, проверьте новый дефолт `CLOUDRU_MODEL=Qwen/Qwen3-235B-A22B-Instruct-2507` и при необходимости добавьте `LLM_USE_JSON_SCHEMA=false`.

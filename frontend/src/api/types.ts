@@ -1,4 +1,4 @@
-/** Строгие DTO-типы под замороженный контракт contracts/openapi.json (46 операций /api/v1). */
+/** Строгие DTO-типы по контракту contracts/openapi.json (/api/v1). */
 
 export type JsonPrimitive = string | number | boolean | null
 export type JsonValue = JsonPrimitive | JsonObject | JsonValue[]

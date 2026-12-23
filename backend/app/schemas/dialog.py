@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.ai_limits import MAX_MESSAGE_CHARS, MAX_TRAINER_REPLY_CHARS
+
 TrainerMode = Literal[
     "general",
     "ikr",
@@ -72,7 +74,7 @@ class AIEnvelope(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     mode: TrainerMode
-    reply: str = Field(min_length=1, max_length=8000)
+    reply: str = Field(min_length=1, max_length=MAX_TRAINER_REPLY_CHARS)
     questions: list[Annotated[str, Field(max_length=500)]] = Field(
         default_factory=list, max_length=3
     )
@@ -117,7 +119,7 @@ class SendMessageRequest(BaseModel):
     """Запрос на отправку сообщения в диалог ИИ-тренера."""
 
     client_message_id: str = Field(min_length=1, max_length=64)
-    content: str = Field(min_length=1, max_length=4000)
+    content: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     mode: TrainerMode
     active_field: str | None = Field(default=None, max_length=100)
     target_id: str | None = Field(default=None, max_length=64)
