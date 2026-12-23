@@ -244,3 +244,82 @@ async def test_confirm_email_change_rechecks_allowed_domain(
         me = await client.get(f"{_AUTH}/me", headers=headers)
         assert me.status_code == 200
         assert me.json()["email"] == _ADDRESS
+
+
+async def test_personal_invites(app_client_factory, email_settings, outbox, monkeypatch):
+    from app.services import invitations
+
+    sent = []
+
+    async def deliver(settings, email, code):
+        sent.append((email, code))
+
+    monkeypatch.setattr(invitations, "deliver", deliver)
+    async with app_client_factory(settings=email_settings) as (_, client):
+        policy = _AUTH + "/registration-policy"
+        assert (await client.get(policy)).json()["mode"] == "open"
+        headers, _ = await _register(client)
+        email_settings.registration_invite_code = "private-master"
+        assert (await client.get(policy)).json() == {"mode": "invite_only"}
+        path = _AUTH + "/invitations"
+
+        async def send(address):
+            return await client.post(path, headers=headers, json={"email": address})
+
+        email = "invitee@example.com"
+        assert (await send(email)).status_code == 403
+        await _verify(client, headers, outbox)
+        assert (await send(email)).status_code == 202
+        assert (await send(email)).status_code == 429
+        assert len(sent) == 1
+        payload = dict(name="Friend", password=_PASSWORD, invite_code=sent[0][1])
+
+        async def register(address):
+            return await client.post(_AUTH + "/register", json={**payload, "email": address})
+
+        assert (await register("other@example.com")).status_code == 403
+        results = await asyncio.gather(register(email), register(email))
+        assert sorted(r.status_code for r in results) == [201, 403]
+        assert (await register(email)).status_code == 403
+        for n in range(4):
+            assert (await send(f"qa{n}@example.com")).status_code == 202
+        assert (await send("excess@example.com")).status_code == 429
+
+
+async def test_invite_expiry_and_transport_failure(
+    app_client_factory, email_settings, outbox, monkeypatch
+):
+    from app.core.errors import AppError
+    from app.services import invitations
+    from app.storage.models import AppRuntimeSetting, RegistrationInvitation
+
+    sent = []
+
+    async def deliver(settings, email, code):
+        sent.append(code)
+        if len(sent) == 1:
+            raise AppError("INVITATION_SEND_FAILED", "Сбой", 502)
+
+    monkeypatch.setattr(invitations, "deliver", deliver)
+    async with app_client_factory(settings=email_settings) as (app, client):
+        headers, _ = await _register(client)
+        await _verify(client, headers, outbox)
+        email_settings.registration_invite_code = "private-master"
+        path = _AUTH + "/invitations"
+        payload = {"email": "friend@example.com"}
+        assert (await client.post(path, headers=headers, json=payload)).status_code == 502
+        assert (await client.post(path, headers=headers, json=payload)).status_code == 202
+        async with begin_immediate(app.state.session_factory) as session:
+            entry = (await session.scalars(select(RegistrationInvitation))).one()
+            assert entry.digest != sent[-1] and entry.recipient != payload["email"]
+            entry.created_at = utc_now() - timedelta(days=8)
+        reg = {**payload, "password": _PASSWORD, "name": "Friend", "invite_code": sent[-1]}
+        assert (await client.post(_AUTH + "/register", json=reg)).status_code == 403
+        async with begin_immediate(app.state.session_factory) as session:
+            session.add(
+                AppRuntimeSetting(
+                    key=invitations.KEY_REGISTRATION_MODE, value_json={"value": "closed"}
+                )
+            )
+        assert (await client.get(_AUTH + "/registration-policy")).json() == {"mode": "closed"}
+        assert (await client.post(path, headers=headers, json=payload)).status_code == 403

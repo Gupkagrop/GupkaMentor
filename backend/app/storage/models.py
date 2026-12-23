@@ -904,3 +904,14 @@ class ProjectEvent(Base):
     entity_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     meta_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
+
+
+class RegistrationInvitation(Base):
+    """Одноразовое приглашение без открытого кода и адреса получателя."""
+
+    __tablename__ = "registration_invitations"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    recipient: Mapped[str] = mapped_column(String(64), index=True)
+    sender_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+    used: Mapped[bool] = mapped_column(Boolean, default=False)

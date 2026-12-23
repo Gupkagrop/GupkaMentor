@@ -79,6 +79,22 @@ export function Registration({ profile, onComplete }: RegistrationProps) {
   const [created, setCreated] = useState<AuthTokenResponse | null>(null)
   const [verifying, setVerifying] = useState(false)
   const [inviteRequired, setInviteRequired] = useState(false)
+  const [closed, setClosed] = useState(false)
+  const [checking, setChecking] = useState(true)
+  const [policyError, setPolicyError] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    accountApi.registrationPolicy(controller.signal).then(({ mode }) => {
+      if (controller.signal.aborted) return
+      setClosed(mode === 'closed')
+      setInviteRequired(mode === 'invite_only')
+    }).catch(() => {
+      if (!controller.signal.aborted) setPolicyError(true)
+    }).finally(() => {
+      if (!controller.signal.aborted) setChecking(false)
+    })
+    return () => controller.abort()
+  }, [])
   const [inviteCode, setInviteCode] = useState('')
   const [inviteError, setInviteError] = useState('')
   const [inviteFocusSeq, setInviteFocusSeq] = useState(0)
@@ -107,7 +123,7 @@ export function Registration({ profile, onComplete }: RegistrationProps) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (attempt.current) return
+    if (checking || closed || attempt.current) return
 
     setSubmitted(true)
     setNotice('')
@@ -190,7 +206,7 @@ export function Registration({ profile, onComplete }: RegistrationProps) {
         <PasswordField autoComplete="new-password" minLength={8}
           placeholder="Минимум 8 символов" value={values.password} error={errors.password}
           onChange={event => change('password', event.target.value)} />
-        {inviteRequired && (
+        {(inviteRequired || policyError) && (
           <Field
             id="invite_code"
             name="invite_code"
@@ -198,7 +214,8 @@ export function Registration({ profile, onComplete }: RegistrationProps) {
             type="text"
             autoComplete="off"
             spellCheck={false}
-            required
+            required={inviteRequired}
+            aria-describedby="registration-invite-hint"
             placeholder="Введите код приглашения"
             value={inviteCode}
             error={submitted ? inviteError : undefined}
@@ -209,12 +226,17 @@ export function Registration({ profile, onComplete }: RegistrationProps) {
             }}
           />
         )}
+        {(inviteRequired || policyError) && <p id="registration-invite-hint" className="field-hint">
+          {inviteRequired ? 'Регистрация по приглашению. Укажите почту, на которую пришёл код.' :
+            'Не удалось проверить условия регистрации. Если у вас есть код, введите его.'}
+        </p>}
+        {closed && <p className="field-error" role="alert">Регистрация временно закрыта.</p>}
         <label className="legal-choice"><input type="checkbox" checked={termsAccepted}
           onChange={event => setTermsAccepted(event.target.checked)} /> <span>Принимаю <a href="/terms?from=registration" target="_blank" rel="noreferrer">пользовательское соглашение <ExternalLinkIcon /></a></span></label>
         <label className="legal-choice"><input type="checkbox" checked={privacyAccepted}
           onChange={event => setPrivacyAccepted(event.target.checked)} /> <span>Согласен на <a href="/consent?from=registration" target="_blank" rel="noreferrer">обработку персональных данных <ExternalLinkIcon /></a></span></label>
         <div className="registration-submit">
-          <PrimaryButton type="submit" disabled={saving} aria-busy={saving}>{saving ? 'Создаём…' : 'Зарегистрироваться'}</PrimaryButton>
+          <PrimaryButton type="submit" disabled={saving || checking || closed} aria-busy={saving || checking}>{saving ? 'Создаём…' : 'Зарегистрироваться'}</PrimaryButton>
         </div>
       </form>
       <p className="registration-login">

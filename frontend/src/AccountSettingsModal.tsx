@@ -9,7 +9,7 @@ import { LegalLinks } from './Legal'
 import { ByokSettingsPanel } from './platform/ByokSettingsModal'
 import { captureOpener, focusInsideDialog, restoreOpenerFocus } from './dialogFocus'
 
-type SettingsTabId = 'profile' | 'email' | 'password' | 'ai' | 'danger'
+type SettingsTabId = 'profile' | 'email' | 'password' | 'ai' | 'invitations' | 'danger'
 const profileTabs = [{ id: 'profile', label: 'Профиль' }, { id: 'password', label: 'Пароль' }] as const
 
 const SAFE_AVATAR_URL_RE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/
@@ -103,6 +103,7 @@ function AccountSettingsContent({
     ...profileTabs,
     { id: 'ai', label: 'Модель ИИ' } as const,
     ...(profile.email_codes_enabled ? [{ id: 'email', label: 'Почта' } as const] : []),
+    ...(profile.email_codes_enabled ? [{ id: 'invitations', label: 'Приглашения' } as const] : []),
     ...(profile.is_admin ? [] : [{ id: 'danger', label: 'Удаление аккаунта' } as const]),
   ]
 
@@ -424,6 +425,18 @@ function AccountSettingsContent({
           </div>
         )}
 
+        {activeTab === 'invitations' && (
+          <div id="account-panel-invitations" role="tabpanel" aria-labelledby="account-tab-invitations">
+            {profile.email_verified ? <InvitationForm key={profile.id} /> : (
+              <div className="account-settings-form">
+                <p>Чтобы приглашать других, подтвердите свою почту.</p>
+                <button className="account-btn account-btn--primary" type="button"
+                  onClick={() => setActiveTab('email')}>Перейти к подтверждению</button>
+              </div>
+            )}
+          </div>
+        )}
+
         {activeTab === 'ai' && (
           <div id="account-panel-ai" role="tabpanel" aria-labelledby="account-tab-ai">
             <ByokSettingsPanel />
@@ -641,5 +654,50 @@ export function AccountSettingsModal({
         />
       )}
     </dialog>
+  )
+}
+
+function InvitationForm() {
+  const [address, setAddress] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await accountApi.invite(address.trim())
+      setNotice('Если у получателя ещё нет аккаунта, ему придёт письмо с кодом.')
+      setAddress('')
+    } catch (reason) {
+      setError(errorMessage(reason, 'Не удалось отправить приглашение. Попробуйте позже.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="account-settings-form" onSubmit={send}>
+      <Field id="invitation-email" name="invitation-email" type="email" label="Почта получателя"
+        placeholder="name@example.com" autoComplete="off" required disabled={busy}
+        aria-describedby="invite-description" value={address} onChange={event => {
+          setAddress(event.target.value)
+          setError('')
+          setNotice('')
+        }} />
+      <p className="field-hint" id="invite-description">Код подойдёт только для этой почты и действует 7 дней.
+        Можно отправить до 5 приглашений за сутки, по одному на адрес.</p>
+      {error && <p role="alert" className="field-error">{error}</p>}
+      {notice && <p role="status" className="account-settings-notice">{notice}</p>}
+      <div className="account-settings-footer">
+        <button type="submit" className="account-btn account-btn--primary" disabled={busy}>
+          {busy ? 'Отправляем…' : 'Отправить приглашение'}
+        </button>
+      </div>
+    </form>
   )
 }

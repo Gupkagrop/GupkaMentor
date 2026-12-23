@@ -30,6 +30,18 @@ async function updateSession(
 
 /** HTTP-клиент аутентификации и профиля пользователя. */
 export const accountApi = {
+  registrationPolicy(signal: AbortSignal) {
+    return apiRequest<{ mode: 'open' | 'closed' | 'invite_only' }>('/auth/registration-policy', {
+      auth: false, signal,
+    })
+  },
+
+  invite(email: string) {
+    return apiRequest<{ accepted: boolean }>('/auth/invitations', {
+      method: 'POST', body: { email },
+    })
+  },
+
   /** Регистрирует нового пользователя и сохраняет полученный JWT-токен. */
   async register(payload: RegisterRequest, signal?: AbortSignal): Promise<AuthTokenResponse> {
     const response = await apiRequest<AuthTokenResponse>('/auth/register', {

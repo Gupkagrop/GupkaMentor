@@ -2,21 +2,30 @@
 
 from fastapi import APIRouter, Request, Response, status
 
-from app.api.deps import LocksDep, RateLimiterDep, SessionFactoryDep, SettingsDep
+from app.api.deps import DbSessionDep, LocksDep, RateLimiterDep, SessionFactoryDep, SettingsDep
 from app.core.errors import COMMON_ERROR_RESPONSES
 from app.core.rate_limit import extract_client_ip
 from app.core.security import CurrentUserDep
 from app.schemas.auth import (
     AuthTokenResponse,
+    InvitationRequest,
     LoginRequest,
     PasswordChange,
     PasswordConfirmation,
     ProfileUpdate,
     RegisterRequest,
+    RegistrationPolicy,
     UserOut,
 )
 from app.services.accounts import change_password, delete_own_account, update_profile
-from app.services.auth import account_profile, login_user, logout_user, register_user
+from app.services.auth import (
+    account_profile,
+    check_email_domain,
+    login_user,
+    logout_user,
+    register_user,
+)
+from app.services.invitations import invite, policy
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"], responses=COMMON_ERROR_RESPONSES)
 
@@ -132,3 +141,24 @@ async def delete_me(
     _limit_account_write(current_user, settings, limiter)
     await delete_own_account(factory, current_user, payload.current_password, settings, locks)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/registration-policy")
+async def registration_policy(session: DbSessionDep, settings: SettingsDep) -> RegistrationPolicy:
+    """Режим доступа без раскрытия кода."""
+    return await policy(session, settings)
+
+
+@router.post("/invitations", status_code=202)
+async def send_invitation(
+    payload: InvitationRequest,
+    user: CurrentUserDep,
+    factory: SessionFactoryDep,
+    settings: SettingsDep,
+    limiter: RateLimiterDep,
+) -> dict[str, bool]:
+    """Отправить персональное приглашение."""
+    limiter.check_ip_limit("registration_invitation", user.id, 10, enabled=True)
+    check_email_domain(payload.email, settings)
+    await invite(factory, settings, user, payload.email)
+    return {"accepted": True}

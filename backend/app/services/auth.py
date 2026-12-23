@@ -1,7 +1,5 @@
 """Сервисный слой регистрации и входа пользователей с защитой от DoS на Argon2 и перебора."""
 
-import hmac
-
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -12,11 +10,8 @@ from app.core.errors import AppError
 from app.core.rate_limit import RateLimiter
 from app.core.security import check_account_ban, create_access_token, hash_password, verify_password
 from app.schemas.auth import AuthTokenResponse, LoginRequest, RegisterRequest, UserOut
-from app.services.quotas import (
-    KEY_REGISTRATION_MODE,
-    get_runtime_value,
-    touch_user_activity,
-)
+from app.services.invitations import check_access
+from app.services.quotas import touch_user_activity
 from app.storage.database import begin_immediate
 from app.storage.models import User, utc_now
 
@@ -38,44 +33,6 @@ async def _get_dummy_password_hash(
         if not _DUMMY_HASH_HOLDER:
             _DUMMY_HASH_HOLDER.append(computed)
     return _DUMMY_HASH_HOLDER[0]
-
-
-def _check_registration_gate(
-    normalized_email: str,
-    invite_code: str | None,
-    settings: Settings,
-    *,
-    registration_mode: str = "env",
-) -> None:
-    """Проверяет режим регистрации, инвайт-код и allowlist доменов строго до вызова Argon2."""
-    if registration_mode == "closed":
-        raise AppError(
-            code="REGISTRATION_CLOSED",
-            message="Регистрация новых пользователей временно закрыта",
-            status_code=403,
-        )
-
-    expected_invite = settings.registration_invite_code
-    if registration_mode == "invite_only":
-        provided = invite_code or ""
-        if not expected_invite or not hmac.compare_digest(
-            provided.encode("utf-8"), expected_invite.encode("utf-8")
-        ):
-            raise AppError(
-                code="REGISTRATION_INVITE_REQUIRED",
-                message="Для регистрации требуется действительный инвайт-код",
-                status_code=403,
-            )
-    elif registration_mode != "open" and expected_invite is not None:
-        provided = invite_code or ""
-        if not hmac.compare_digest(provided.encode("utf-8"), expected_invite.encode("utf-8")):
-            raise AppError(
-                code="REGISTRATION_INVITE_REQUIRED",
-                message="Для регистрации требуется действительный инвайт-код",
-                status_code=403,
-            )
-
-    check_email_domain(normalized_email, settings)
 
 
 def check_email_domain(normalized_email: str, settings: Settings) -> None:
@@ -103,14 +60,8 @@ async def register_user(
 
     # Быстрая read-проверка режима и дубля до тяжёлого Argon2.
     async with session_factory() as read_session:
-        raw_mode = await get_runtime_value(read_session, KEY_REGISTRATION_MODE, "env")
-        registration_mode = str(raw_mode) if isinstance(raw_mode, str) else "env"
-        _check_registration_gate(
-            normalized_email,
-            payload.invite_code,
-            settings,
-            registration_mode=registration_mode,
-        )
+        await check_access(read_session, settings, normalized_email, payload.invite_code)
+        check_email_domain(normalized_email, settings)
         precheck_id = await read_session.scalar(
             select(User.id).where(User.email == normalized_email)
         )
@@ -129,6 +80,7 @@ async def register_user(
     )
 
     async with begin_immediate(session_factory) as session:
+        await check_access(session, settings, normalized_email, payload.invite_code, consume=True)
         existing_id = await session.scalar(select(User.id).where(User.email == normalized_email))
         if existing_id is not None:
             raise AppError(

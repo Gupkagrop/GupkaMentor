@@ -179,3 +179,11 @@ class PasswordConfirmation(BaseModel):
 
 class PasswordChange(PasswordConfirmation):
     new_password: str = Field(min_length=8, max_length=128)
+
+
+class RegistrationPolicy(BaseModel):
+    mode: Literal["closed", "invite_only", "open"]
+
+
+class InvitationRequest(BaseModel):
+    email: EmailField

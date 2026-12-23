@@ -517,7 +517,7 @@ test('A-P2-13: маршрут /invite#token сохраняется в sessionSto
   assert.match(appSrc, /savePendingInviteRoute/)
 })
 
-test('A-P1-8: Registration скрывает invite_code по умолчанию и открывает/фокусирует поле при REGISTRATION_INVITE_REQUIRED / INVALID', () => {
+test('A-P1-8: Registration проверяет режим до отправки, скрывает код до ответа и фокусирует при ошибке', () => {
   const defaultHtml = renderToStaticMarkup(createElement(registrationMod.Registration, { profile: null, onComplete: () => {} }))
   assert.doesNotMatch(defaultHtml, /id="invite_code"/)
   assert.doesNotMatch(defaultHtml, /Код приглашения/)
@@ -537,6 +537,10 @@ test('A-P1-8: Registration скрывает invite_code по умолчанию 
   )
 
   const regSrc = readSrc('Registration.tsx')
+  assert.match(regSrc, /accountApi\.registrationPolicy\(controller.signal\)/)
+  assert.match(regSrc, /setInviteRequired\(mode === 'invite_only'\)/)
+  assert.match(regSrc, /required=\{inviteRequired\}/)
+  assert.match(regSrc, /disabled=\{saving \|\| checking \|\| closed\}/)
   assert.match(regSrc, /id="invite_code"/)
   assert.match(regSrc, /autoComplete="off"/)
   assert.match(regSrc, /invite_code:/)

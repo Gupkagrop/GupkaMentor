@@ -8,6 +8,8 @@ from app.export_openapi import default_openapi_path
 
 _EXPECTED_ENDPOINTS: set[tuple[str, str]] = {
     ("GET", "/api/v1/health"),
+    ("GET", "/api/v1/auth/registration-policy"),
+    ("POST", "/api/v1/auth/invitations"),
     ("POST", "/api/v1/auth/register"),
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/auth/logout"),
@@ -287,5 +289,5 @@ def test_openapi_matches_committed_snapshot(app: FastAPI) -> None:
         for method in methods
         if method.lower() in {"get", "post", "put", "patch", "delete"}
     }
-    assert len(actual_endpoints) == 130
+    assert len(actual_endpoints) == 132
     assert actual_endpoints == _EXPECTED_ENDPOINTS
