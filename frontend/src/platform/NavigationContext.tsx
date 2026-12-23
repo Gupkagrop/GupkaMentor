@@ -6,47 +6,16 @@ import { chatApi, type ChatThreadOut } from '../api/chat'
 import { projectApi } from '../api/projects'
 import type { ProjectOut } from '../api/types'
 import { navigate, type Route } from '../router'
-import { changeNavigation, destinations, initialNavigation, resolvePins, type Change, type Destination } from './navigation'
+import { destinations, resolvePins, type Destination } from './navigation'
 import { getVisibleAppModules } from './appModules'
 import { useInbox } from './useInbox'
-import { readNavigation } from './navigationStorage'
+import { useSettings } from './useSettings'
 import { NavigationDialog } from './NavigationDialog'
 import './navigation.css'
 
 type Catalog = { projects: ProjectOut[]; chats: ChatThreadOut[]; admin: boolean }
 type Navigate = (path: string) => void
 const empty: Catalog = { projects: [], chats: [], admin: false }
-
-function useSettings(id: string) {
-  const [settings, setSettings] = useState(initialNavigation)
-  const [mobile, setMobile] = useState(false)
-  const [temporary, setTemporary] = useState(false)
-  const device = mobile ? 'mobile' : 'desktop'
-  const update = useCallback((edit?: Change) => {
-    void readNavigation(id, device, edit).then(value => {
-      setSettings(value)
-      setTemporary(false)
-    }).catch(() => {
-      if (edit) setSettings(previous => changeNavigation(previous, device, edit))
-      setTemporary(true)
-    })
-  }, [device, id])
-
-  useEffect(() => {
-    const screen = matchMedia('(max-width: 767px)')
-    const sync = () => setMobile(screen.matches)
-    const reload = () => update()
-    sync()
-    reload()
-    screen.addEventListener('change', sync)
-    window.addEventListener('focus', reload)
-    return () => {
-      screen.removeEventListener('change', sync)
-      window.removeEventListener('focus', reload)
-    }
-  }, [update])
-  return { settings, layout: settings[device], mobile, update, temporary }
-}
 
 async function listChats(signal: AbortSignal) {
   const result: ChatThreadOut[] = []
@@ -159,8 +128,9 @@ export function Favorite({ id, label }: { id: Destination['key']; label: string 
   const nav = useNavigation()
   if (!nav) return null
   const selected = nav.settings.favorites.includes(id)
-  const title = (selected ? 'Убрать из избранного' : 'В избранное') + ' · ' + label
-  return <button type="button" className="gm-pin" aria-label={title} title={title}
+  const full = !selected && nav.settings.favorites.length >= 50
+  const title = full ? 'В избранном уже 50 объектов. Уберите один, чтобы добавить новый.' : (selected ? 'Убрать из избранного' : 'В избранное') + ' · ' + label
+  return <button type="button" className="gm-pin" disabled={full} aria-label={title} title={title}
     aria-pressed={selected} onClick={() => {
       nav.update({ list: 'favorites', key: id })
       if (!selected) nav.refresh()

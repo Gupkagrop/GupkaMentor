@@ -341,7 +341,7 @@ function updateDraftInDialog(
     changed = true
     return {
       ...msg,
-      draft: { ...msg.draft, status, appliedVersion },
+      draft: { ...msg.draft, status, applied_version: appliedVersion },
       ...(rationale !== undefined ? { applied_rationale: rationale } : {}),
     }
   })

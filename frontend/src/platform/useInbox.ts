@@ -9,6 +9,8 @@ export function useInbox(route:Route) {
   const [dismissed,hide] = useState('')
   const [banner,show] = useState<Banner|null>(null)
   const [warning,warn] = useState('')
+  const [maintenance,service] = useState('')
+  const reads = useRef(0)
   const last = useRef(0)
   const pending = useRef<AbortController|null>(null)
   const active = !['home','legal','invite','share','login','register','help','unknown'].includes(route.name)
@@ -19,28 +21,41 @@ export function useInbox(route:Route) {
     pending.current?.abort()
     pending.current=request
     const {signal} = request
-    void apiRequest<{total_unread:number}>('/notifications/unread-count',{signal}).then(v=>{
-      if (!signal.aborted) set(v.total_unread)
+    const snapshot = reads.current
+    void apiRequest<{total_unread:number;maintenance_mode:boolean;maintenance_message:string|null}>('/notifications/unread-count',{signal}).then(v=>{
+      if (signal.aborted) return
+      if (snapshot === reads.current) set(v.total_unread)
+      service(v.maintenance_mode ? v.maintenance_message || 'Идёт техническое обслуживание' : '')
     }).catch(()=>undefined)
     void apiRequest<Banner|null>('/notifications/banner',{signal}).then(v=>{
       if (!signal.aborted) show(v)
     }).catch(()=>undefined)
   },[active])
-  useEffect(()=>{ refresh() },[route,refresh])
   useEffect(()=>{
-    function handle(e:Event) { warn((e as CustomEvent<string>).detail) }
+    const timer=setTimeout(refresh,0)
+    return ()=>clearTimeout(timer)
+  },[route,refresh])
+  useEffect(()=>{
+    if (!active) return
+    const timer=window.setInterval(refresh, 31000)
+    function handle(e:Event) {
+      const {code,message}=(e as CustomEvent<{code:string;message:string}>).detail
+      if (code==='MAINTENANCE_MODE') service(message)
+      else warn(message)
+    }
     window.addEventListener('gm-service-warning',handle)
     window.addEventListener('focus',refresh)
     document.addEventListener('visibilitychange',refresh)
     return ()=>{
+      window.clearInterval(timer)
       last.current=0
       pending.current?.abort()
       window.removeEventListener('gm-service-warning',handle)
       window.removeEventListener('focus',refresh)
       document.removeEventListener('visibilitychange',refresh)
     }
-  },[refresh])
-  return {unread, read:(all=false)=>{ pending.current?.abort(); set(n=>all?0:Math.max(0,n-1)) },
-    message:active ? warning || (banner && dismissed!==banner.id?banner.title+' · '+banner.text:'') : '',
-    dismiss:()=>{if(warning)warn('');else if(banner)hide(banner.id)}}
+  },[active,refresh])
+  return {unread, read:(all=false)=>{ reads.current++; set(n=>all?0:Math.max(0,n-1)) },
+    message:active ? maintenance || warning || (banner && dismissed!==banner.id?banner.title+' · '+banner.text:'') : '',
+    dismiss:()=>{if(maintenance)service('');else if(warning)warn('');else if(banner)hide(banner.id)}}
 }

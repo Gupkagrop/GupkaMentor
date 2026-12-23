@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { ArrowUpRight, ChevronRight, Folder, Plus, SlidersHorizontal } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { backlogApi, BACKLOG_PRIORITY_LABELS, BACKLOG_STATUS_LABELS } from '../api/backlog'
-import type { BacklogStatus, ProjectOut } from '../api/types'
+import type { BacklogStatus, ProjectOut, SprintOut } from '../api/types'
 import { navigate } from '../router'
-import { assignments, recent, type Assignment } from './preview'
+import { taskPath, type Assignment, type TaskPage } from '../api/hub'
+import { useResource } from '../platform/useResource'
 
 function problem(error: unknown) {
   if (error instanceof ApiError) {
@@ -16,33 +17,12 @@ function problem(error: unknown) {
   return 'Не удалось получить ответ сервера. Проверьте соединение.'
 }
 
-export function Block<T>({ load, children, retry }: {
-  load: (signal: AbortSignal) => Promise<T>
-  children: (value: T) => ReactNode
-  retry: () => void
-}) {
-  const [result, set] = useState<{ value: T } | { error: string }>()
-  useEffect(() => {
-    const controller = new AbortController()
-    const { signal } = controller
-    load(signal).then(value => {
-      if (!signal.aborted) set({ value })
-    }, reason => {
-      if (!signal.aborted) set({ error: problem(reason) })
-    })
-    return () => controller.abort()
-  }, [load])
-  if (!result) return <p className="dc-state" role="status">Загрузка…</p>
-  if ('error' in result) return <Notice message={result.error} retry={retry} />
-  return children(result.value)
-}
-
 function Notice({ message, retry }: { message: string; retry: () => void }) {
   return <p className="dc-state" role="alert">{message} <button onClick={retry}>Обновить</button></p>
 }
 
 export function Projects({ projects }: { projects: ProjectOut[] }) {
-  const ready = recent(projects.filter(p => p.onboarding_completed)).slice(0, 4)
+  const ready = projects.filter(p => p.onboarding_completed).slice(0, 4)
   const drafts = projects.filter(p => !p.onboarding_completed)
   return <section className="dc-recent">
     <div className="dc-heading"><h2>Недавние проекты</h2><a href="/projects">Все <ArrowUpRight /></a></div>
@@ -89,38 +69,50 @@ function TaskRow({ task, retry }: { task: Assignment; retry: () => void }) {
   </li>
 }
 
-export function Tasks({ projects, userId, retry }: {
-  projects: ProjectOut[]; userId: string; retry: () => void
-}) {
-  const [filter, setFilter] = useState('open')
-  const [project, setProject] = useState('')
-  const [revision, refresh] = useState(0)
-  const load = useAssignments(projects, userId)
+export function Tasks({projects,refreshHub}:{projects?:ProjectOut[];refreshHub:()=>void}) {
+  const [status,filter] = useState('all')
+  const [selected,pick] = useState('')
+  const [priority,rank] = useState('')
+  const [sprint,choose] = useState('')
+  const [offset,page] = useState(0)
+  const project = !projects || projects.some(p=>p.id===selected) ? selected : ''
+  const sprints = useResource<SprintOut[]>(project?'/projects/'+encodeURIComponent(project)+'/sprints':null)
+  const {data,error,reload} = useResource<TaskPage>(taskPath({project,priority,sprint,status,offset}))
+  const retry = () => {
+    if (offset && data?.items.length===1) page(offset-20)
+    else reload()
+    refreshHub()
+  }
   return <section className="dc-tasks">
     <div className="dc-heading">
       <h2>Мои задачи</h2>
-      <label className="dc-filter"><SlidersHorizontal />
-        <select aria-label="Проект" value={project} onChange={e => setProject(e.target.value)}>
+      <label className="dc-filter"><SlidersHorizontal/>
+        <select aria-label="Проект" value={project} onChange={e=>{pick(e.target.value);choose('');page(0)}}>
           <option value="">Все проекты</option>
-          {projects.filter(p => p.onboarding_completed).map(p => <option value={p.id} key={p.id}>{p.title}</option>)}
+          {projects?.filter(p=>p.onboarding_completed).map(p=><option value={p.id} key={p.id}>{p.title}</option>)}
         </select>
       </label>
     </div>
     <div className="dc-tabs">
-      {Object.entries({ open: 'Открытые', in_progress: 'В работе', done: 'Готовые', all: 'Все' }).map(([id, title]) =>
-        <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{title}</button>)}
+      {Object.entries({all:'Все',todo:'К выполнению',in_progress:'В работе',done:'Готовые'}).map(([id,title])=>
+        <button key={id} aria-pressed={status===id} onClick={()=>{filter(id);page(0)}}>{title}</button>)}
     </div>
-    <Block key={revision} load={load} retry={retry}>
-      {rows => {
-        const visible = rows.filter(t => (!project || project === t.project_id) &&
-          (filter === 'open' ? t.status !== 'done' : filter === 'all' || t.status === filter))
-        if (!visible.length) return <p className="dc-state">Задач в этом списке пока нет.</p>
-        return <ul>{visible.map(task => <TaskRow key={task.id} task={task} retry={() => refresh(n => n + 1)} />)}</ul>
-      }}
-    </Block>
+    <div className="dc-filter">
+      <select aria-label="Приоритет" value={priority} onChange={e=>{rank(e.target.value);page(0)}}>
+        <option value="">Все приоритеты</option>
+        {Object.entries(BACKLOG_PRIORITY_LABELS).map(([id,label])=><option value={id} key={id}>{label}</option>)}
+      </select>
+      {!!sprints.data?.length && <select aria-label="Спринт" value={sprint} onChange={e=>{choose(e.target.value);page(0)}}>
+        <option value="">Все спринты</option>{sprints.data.map(s=><option value={s.id} key={s.id}>{s.title}</option>)}
+      </select>}
+      {sprints.error && <button onClick={sprints.reload}>Повторить загрузку спринтов</button>}
+    </div>
+    {error ? <Notice message={error} retry={reload}/> : !data ? <p role="status">Загружаем задачи…</p> :
+      data.items.length ? <ul>{data.items.map(task=><TaskRow key={task.id} task={task} retry={retry}/>)}</ul> :
+        <p className="dc-state">Задач в этом списке пока нет.</p>}
+    <div className="dc-filter">
+      {offset>0 && <button onClick={()=>page(offset-20)}>Назад</button>}
+      {data && offset+data.limit<data.total && <button onClick={()=>page(offset+data.limit)}>Далее</button>}
+    </div>
   </section>
-}
-
-function useAssignments(projects: ProjectOut[], userId: string) {
-  return useCallback((signal: AbortSignal) => assignments(projects, userId, signal), [projects, userId])
 }

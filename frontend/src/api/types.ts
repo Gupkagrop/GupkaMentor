@@ -279,7 +279,12 @@ export interface WorkspaceOut {
   updated_at: string | null
 }
 
+export type NavigationLayout = { quick: string[]; collapsed: string[] }
+export type NavigationPreferences = { desktop: NavigationLayout; mobile: NavigationLayout; favorites: string[] }
+
 export interface UserPreferencesOut {
+  navigation: NavigationPreferences
+  navigation_revision: number
   theory_seen_tools: string[]
   updated_at: string | null
 }
@@ -824,7 +829,7 @@ export interface AgentStepOut {
 }
 
 export interface DraftOut {
-  appliedVersion?: number|null
+  applied_version?: number|null
   applied_rationale?: string | null
   id: string
   status: DraftStatus | (string & {})

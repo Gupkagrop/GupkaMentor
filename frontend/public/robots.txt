@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+Disallow: /dashboard
 Disallow: /projects/
 Disallow: /projects
 Disallow: /chat/
@@ -14,6 +15,7 @@ Disallow: /share/
 User-agent: Yandex
 Allow: /
 Disallow: /api/
+Disallow: /dashboard
 Disallow: /projects/
 Disallow: /projects
 Disallow: /chat/

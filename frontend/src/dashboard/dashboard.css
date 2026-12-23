@@ -48,7 +48,12 @@
 .dc-tasks { grid-column: 1/-1 }
 .dc-filter { display: flex; align-items: center; gap: 7px; color: var(--gm-body) }
 .dc-filter select { max-width: 150px; height: 44px }
-.dc-tabs { display: flex; gap: 24px; border-bottom: var(--line); margin-top: 4px }
+.dc-actions li { border-bottom:var(--line); padding-block:12px }
+.dc-actions .dc-task { min-height:44px }
+.dc-tasks > .dc-filter { flex-wrap:wrap; gap:12px; font-size:14px }
+.dc-tasks > .dc-filter :is(button,select) { max-width:100%; min-height:44px }
+.dc-tasks > .dc-filter button { color:var(--gm-accent-blue) }
+.dc-tabs { display: flex; flex-wrap:wrap; gap: 24px; border-bottom: var(--line); margin-top: 4px }
 .dc-tabs button { font-size: 14px; height: 44px; color: var(--gm-faint); border-bottom: 2px solid transparent }
 .dc-tabs [aria-pressed=true] { border-color: var(--gm-accent-blue); color: var(--gm-heading); font-weight: 550 }
 .dc-tasks ul { list-style: none; padding: 0 }
@@ -56,7 +61,7 @@
 .dc-task { display: grid; gap: 3px; text-align: left; overflow-wrap: anywhere; min-height: 44px }
 .dc-task strong { font-size: 15px; font-weight: 530; letter-spacing: -.015em }
 .dc-task small, .dc-state { color: var(--gm-faint); font-size: 13px }
-.dc-row select { width: 100%; border-radius: 9px; padding: 0 8px; height: 36px; font-size: 13px; background: var(--gm-subsurface); color: var(--gm-body) }
+.dc .dc-row select { width: 100%; border-radius: 9px; padding: 0 8px; height: 36px; font-size: 13px; background: var(--gm-subsurface); color: var(--gm-body) }
 .dc-row select[data-status=in_progress] { background: var(--gm-accent-soft); color: var(--gm-accent-blue) }
 .dc-row select[data-status=done] { background: var(--gm-ok-bg); color: var(--gm-ok-fg) }
 .dc-priority { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--gm-body) }
@@ -78,7 +83,7 @@
   .dc-grid { gap: 30px 26px; grid-template-columns: minmax(0,1.8fr) minmax(214px,1fr) }
   .dc-resume { padding: 22px }
   .dc-row { grid-template-columns: 1fr 100px 138px }
-  .dc-row select { height: 44px }
+  .dc .dc-row select { height: 44px }
 }
 @media (max-width: 900px) {
   .dc-grid { grid-template-columns: 1fr }
@@ -99,8 +104,9 @@
   .dc h2:not(.dc-resume h2) { font-size: 18px }
   .dc-tabs { justify-content: space-between; gap: 4px; margin-top: 0 }
   .dc-tabs button,.dc-filter select { font-size: 13px }
-  .dc-filter select { max-width: 122px }
-  .dc-row { grid-template-columns: 1fr 136px; gap: 6px; padding: 12px 0 }
+  .dc .dc-filter select { max-width: 122px; font-size: 13px }
+  .dc .dc-tasks > .dc-filter select { max-width: 100% }
+  .dc-row { grid-template-columns: minmax(0,1fr) 144px; gap: 6px; padding: 12px 0 }
   .dc-task { grid-column: 1/-1 }
 }
 @media (max-width: 375px) {
@@ -109,7 +115,8 @@
   .dc-resume { padding: 16px }
   .dc-resume > div:not(.dc-art) { width: 72% }
   .dc-art { left: 62% }
-  .dc-filter select { max-width: 112px }
+  .dc .dc-filter select { max-width: 112px }
+  .dc-priority { font-size: 12px; gap: 4px }
 }
 @media (prefers-reduced-motion:no-preference) {
   .dc-art { animation: dc-in .24s ease-out }

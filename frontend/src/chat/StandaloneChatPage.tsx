@@ -108,7 +108,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
 
   const abortRef = useRef<AbortController | null>(null)
   const skipNextLoadIdRef = useRef<string | null>(null)
-  const restoreOnAbortRef = useRef(false)
+  const retryRef = useRef<{ key: string; id: string } | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const endRef = useRef<HTMLDivElement | null>(null)
 
@@ -139,8 +139,8 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
       skipNextLoadIdRef.current = null
       return
     }
+    retryRef.current = null
     if (abortRef.current) {
-      restoreOnAbortRef.current = false
       abortRef.current.abort()
       abortRef.current = null
       setSending(false)
@@ -203,7 +203,6 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
   const openThread = useCallback(
     (nextId?: string) => {
       if (abortRef.current) {
-        restoreOnAbortRef.current = false
         abortRef.current.abort()
         abortRef.current = null
         setSending(false)
@@ -218,11 +217,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
   )
 
   const handleStop = useCallback(() => {
-    restoreOnAbortRef.current = true
     abortRef.current?.abort()
-    abortRef.current = null
-    setSending(false)
-    setStatusLabel('')
   }, [])
 
   const handleAttachFiles = useCallback(
@@ -355,7 +350,10 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
     const controller = new AbortController()
     abortRef.current = controller
     const pendingAttachments = [...attachments]
-    const clientMessageId = makeClientMessageId()
+    const key = JSON.stringify([activeThread?.id, content, pendingAttachments,
+      activeThread ? null : [draftProjectId, draftSystemPrompt]])
+    const clientMessageId = retryRef.current?.key === key ? retryRef.current.id : makeClientMessageId()
+    retryRef.current = { key, id: clientMessageId }
 
     setSending(true)
     setStatusLabel(CHAT_STATUS_LABELS.thinking)
@@ -392,7 +390,8 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
             },
           })
 
-      if (controller.signal.aborted) return
+      controller.signal.throwIfAborted()
+      retryRef.current = null
       setActiveThread(response.thread)
       setMessages(prev =>
         activeThread
@@ -410,24 +409,16 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
         onNavigate?.(routePath({ name: 'chat', threadId: response.thread.id }), { replace: true })
       }
     } catch (error) {
-      if (controller.signal.aborted) {
-        const shouldRestore = restoreOnAbortRef.current
-        restoreOnAbortRef.current = false
-        if (shouldRestore) {
-          setComposer(content)
-          setAttachments(pendingAttachments)
-        }
-        return
-      }
+      if (abortRef.current !== controller) return
       setComposer(content)
       setAttachments(pendingAttachments)
-      setChatError(errorMessage(error, 'Не удалось получить ответ ассистента.'))
+      if (!controller.signal.aborted) setChatError(errorMessage(error, 'Не удалось получить ответ ассистента.'))
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null
+        setSending(false)
+        setStatusLabel('')
       }
-      setSending(false)
-      setStatusLabel('')
     }
   }, [
     activeThread,
@@ -780,8 +771,8 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
             <div className="chat-error" role="alert">
               <span>{chatError}</span>
               {threadId && !activeThread && nav && <button className="chat-bar-btn" type="button"
-                onClick={() => nav.go(import.meta.env.DEV ? '/dashboard' : '/projects')}>
-                {import.meta.env.DEV ? 'В рабочий центр' : 'К проектам'}
+                onClick={() => nav.go('/dashboard')}>
+                В рабочий центр
               </button>}
               <button
                 type="button"

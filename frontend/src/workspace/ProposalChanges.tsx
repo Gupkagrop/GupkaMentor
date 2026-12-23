@@ -1,3 +1,4 @@
+import { undoPair } from '../api/hub'
 import { ProjectDocument } from './ProjectDocument'
 import { use, useState } from 'react'
 import type { ArtifactVersionDetail, DraftOut } from '../api/types'
@@ -21,19 +22,19 @@ export function ProposalChanges({draft}:{draft:DraftOut}) {
     : draft.target_kind==='team_review' ? teamReviews.find(r=>r.id===draft.target_id)
     : draft.target_kind==='backlog' ? {items:backlog} : data?.data
   const before = Object.fromEntries(Object.keys(draft.patch).map(k=>[k,source && Reflect.get(source,k)]))
-  const applied = draft.appliedVersion
+  const undo = undoPair(draft)
   return <>
     <details className="ev-diff" onToggle={e=>toggle(e.currentTarget.open)}>
       <summary>Было → Станет</summary>
       {expanded && <><strong>Было</strong>{loading?<p>Загрузка…</p>:error?<p role="alert">{error}</p>:source?<ProjectDocument value={before}/>:<p>Нет данных</p>}
         <strong>Станет</strong><ProjectDocument value={draft.patch}/></>}
     </details>
-    {module && version>0 && applied===version+1 && draft.status==='applied' && !undone &&
+    {module && undo && !undone &&
       <button type="button" className="ev-button" disabled={action.busy} onClick={()=>action.run(async()=>{
-        await ctx.actions.restoreArtifactVersion(module,version,applied)
+        await ctx.actions.restoreArtifactVersion(module,undo.previous,undo.expected)
         set(true)
       })}>Отменить применение</button>}
-    {undone && <p role="status">Восстановлена версия {version}</p>}
+    {undone && <p role="status">{version===0?'Восстановлен пустой документ':'Восстановлена версия '+version}</p>}
     {action.notice}
   </>
 }

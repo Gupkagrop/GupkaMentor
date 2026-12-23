@@ -43,8 +43,8 @@ function Settings({ nav }: { nav: NavigationState }) {
       {nav.layout.collapsed.includes('favorites') ? 'Показывать избранное в меню' : 'Свернуть избранное в меню'}
     </button>}
     <Order nav={nav} list="favorites" items={nav.favorites} />
-    <p>{nav.temporary ? 'Хранилище недоступно. Изменения действуют до закрытия страницы.' :
-      'Настройки этого аккаунта сохраняются в данном браузере.'}</p>
+    {nav.temporary ? <p role="alert">Меню не синхронизировано. До сохранения не закрывайте страницу. <button onClick={() => nav.update()}>Повторить</button></p> :
+      <p>Меню синхронизируется с аккаунтом. Для телефона и компьютера можно выбрать разные разделы.</p>}
   </div>
 }
 

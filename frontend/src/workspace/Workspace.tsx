@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { apiRequest, errorMessage } from '../api/client'
 import { Ellipsis } from 'lucide-react'
 import { AppHeader, SkipLink } from '../ui'
 import { ArtifactHistory } from './ArtifactHistory'
@@ -144,13 +145,18 @@ function WorkspaceShell() {
     return () => viewport.removeEventListener('resize', sync)
   }, [])
 
+  const [visitError,setVisitError] = useState('')
+  const [visitAttempt,retryVisit] = useState(0)
   useEffect(() => {
-    if (import.meta.env.DEV) {
-      void import('../dashboard/preview').then(({ rememberVisit }) => {
-        rememberVisit(state.profile.id, state.project.id)
-      })
-    }
-  }, [state.profile.id, state.project.id])
+    const controller = new AbortController()
+    const {signal} = controller
+    const timer = window.setTimeout(()=>{
+      void apiRequest('/projects/'+encodeURIComponent(state.project.id)+'/open',{method:'POST',signal})
+        .then(()=>{ if (!signal.aborted) setVisitError('') })
+        .catch(error=>{ if (!signal.aborted) setVisitError(errorMessage(error,'Не удалось запомнить открытие проекта.')) })
+    },0)
+    return ()=>{ window.clearTimeout(timer); controller.abort() }
+  },[state.profile.id,state.project.id,visitAttempt])
 
   const searchTarget = useRef<string | null>(null)
   const openedSearchResult = useRef(false)
@@ -280,6 +286,11 @@ function WorkspaceShell() {
     const params = new URLSearchParams(window.location.search)
     const tool = toolIds.find(stage => stage === params.get('tool'))
     if (!tool) return
+    const reviewId = params.get('review')
+    if (tool==='sprints' && reviewId) {
+      actions.navigateToSearchTarget({kind:'review',reviewId})
+      return
+    }
     if (tool === 'backlog' && params.has('item')) {
       actions.dispatchLayout({ type: 'open-trainer-beside', stage: tool })
     }
@@ -491,6 +502,7 @@ function WorkspaceShell() {
           onProfileChange={actions.onProfileChange}
           onAccountDeleted={actions.onAccountDeleted}
         />
+        {visitError && <p className="workspace-error-banner" role="alert">{visitError} <button onClick={()=>retryVisit(n=>n+1)}>Повторить</button></p>}
         {state.workspaceError && <p className="workspace-error-banner" role="alert">{state.workspaceError}</p>}
         {state.isMobile && state.visiblePanels.length === 1 && state.visiblePanels[0].active !== 'trainer' && (
           <div className="workspace-mobile-panels workspace-narrow-panels" role="group" aria-label="Переключение панелей">

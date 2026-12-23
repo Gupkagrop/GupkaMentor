@@ -40,8 +40,8 @@ const ProjectExport = lazy(() => import('./ProjectExport'))
 const Search = lazy(() => import('./Search'))
 const StandaloneChatPage = lazy(() => import('./chat/StandaloneChatPage'))
 const Notifications = lazy(() => import('./Notifications'))
-const Dashboard = import.meta.env.DEV ? lazy(() => import('./dashboard/Dashboard')) : null
-const signedInHome = import.meta.env.DEV ? '/dashboard' : '/projects'
+const Dashboard = lazy(() => import('./dashboard/Dashboard'))
+const signedInHome = '/dashboard'
 const Workspace = lazy(() => import('./workspace/Workspace').then(m => ({ default: m.Workspace })))
 
 type ProjectLoad = { key: string; projects: ProjectOut[]; error: string; notFound?: boolean; status?: number }
@@ -533,7 +533,7 @@ function SessionApp({route,go}:{route:ReturnType<typeof useRoute>[0];go:ReturnTy
     }
 
     if (!sessionUser) return null
-    if (route.name === 'dashboard' && Dashboard) {
+    if (route.name === 'dashboard') {
       return <Suspense fallback={landingFallback}>
         <Dashboard {...headerProps} key={sessionUser.id} profile={sessionUser} />
       </Suspense>
@@ -643,7 +643,7 @@ function SessionApp({route,go}:{route:ReturnType<typeof useRoute>[0];go:ReturnTy
             profile={sessionUser}
             project={project}
             onProjects={openProjects}
-            onDashboard={Dashboard ? () => go('/dashboard') : undefined}
+            onDashboard={() => go('/dashboard')}
             onOpenChat={() => go('/chat')}
             onNavigate={go}
             onLogout={handleLogout}

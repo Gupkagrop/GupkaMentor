@@ -90,7 +90,7 @@ export function parseRoute(pathname = window.location.pathname, hash = window.lo
   if (path === '/invite') return { name: 'invite', token: hash.slice(1) }
   if (path === '/login') return { name: 'login' }
   if (path === '/register') return { name: 'register' }
-  if (import.meta.env.DEV && path === '/dashboard') return { name: 'dashboard' }
+  if (path === '/dashboard') return { name: 'dashboard' }
   if (path === '/projects') return { name: 'projects' }
   if (path === '/projects/new') return { name: 'project-new' }
   if (path === '/admin') return { name: 'admin' }

@@ -1,5 +1,5 @@
 import type { Profile } from '../api/account'
-import type { ProjectOut } from '../api/types'
+import type { NavigationLayout, NavigationPreferences, ProjectOut } from '../api/types'
 import type { ChatThreadOut } from '../api/chat'
 import { dashboardModule, getVisibleAppModules, type AppModuleIcon } from './appModules'
 import { WORKSPACE_TOOLS } from '../workspace/toolRegistry'
@@ -11,17 +11,15 @@ export type Destination = {
   href: string
   icon: AppModuleIcon | 'home' | 'tool'
 }
-type Layout = { quick: string[]; collapsed: string[] }
-export type Navigation = Record<Surface, Layout> & { favorites: string[] }
-export type Change = { list: keyof Layout | 'favorites'; key: string; move?: -1 | 1; neighbor?: string }
+export type Navigation = NavigationPreferences
+export type Change = { list: keyof NavigationLayout | 'favorites'; key: string; move?: -1 | 1; neighbor?: string }
 
 export function initialNavigation(): Navigation {
-  const first = import.meta.env.DEV ? ['module:dashboard'] : []
-  const quick = [...first, 'module:projects', 'module:chat']
+  const quick = ['module:dashboard', 'module:projects', 'module:chat']
   return {
     favorites: [],
     desktop: { quick: [...quick, 'module:search', 'module:notifications'], collapsed: [] },
-    mobile: { quick: first.length ? quick : [...quick, 'module:search'], collapsed: [] },
+    mobile: { quick: quick, collapsed: [] },
   }
 }
 
@@ -62,7 +60,7 @@ export function destinations(
   chats: Pick<ChatThreadOut, 'id' | 'title' | 'project_access_lost'>[],
 ): Destination[] {
   const modules = [...new Set([...getVisibleAppModules(profile, 'desktop'), ...getVisibleAppModules(profile, 'mobile')])]
-  const sections = import.meta.env.DEV ? [dashboardModule, ...modules] : modules
+  const sections = [dashboardModule, ...modules]
   const result: Destination[] = sections.map(({ id, label, icon, href }) => ({
     key: 'module:' + id, label: id === 'dashboard' ? 'Рабочий центр' : label, icon, href,
   }))

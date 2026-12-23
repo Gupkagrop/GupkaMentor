@@ -347,7 +347,7 @@ function buildHttpApiError(response: Response, rawText: string, ctx: RequestCont
   }
 
   if (ctx.useAuth && typeof window!=='undefined' && (code==='MAINTENANCE_MODE' || code==='AI_DAILY_QUOTA_EXCEEDED')) {
-    window.dispatchEvent(new CustomEvent('gm-service-warning',{detail:message}))
+    window.dispatchEvent(new CustomEvent('gm-service-warning',{detail:{code,message}}))
   }
   return new ApiError(response.status, code, message, details, retryAfterSeconds)
 }

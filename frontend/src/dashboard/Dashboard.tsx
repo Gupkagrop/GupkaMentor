@@ -1,65 +1,66 @@
-import { useCallback, useState } from 'react'
 import { ArrowRight, Boxes, MessageSquare } from 'lucide-react'
 import type { AccountMenuProps } from '../AccountMenu'
 import { AppShell } from '../platform/AppShell'
-import { projectApi } from '../api/projects'
-import type { ProjectOut } from '../api/types'
+import { useResource } from '../platform/useResource'
+import { actionPath, resumePath, type Hub } from '../api/hub'
+import type { WorkspaceOut } from '../api/types'
 import { navigate } from '../router'
+import { resolveToolIdForModuleKey } from '../workspace/toolRegistry'
 import { toolIds, tools } from '../workspace/tools'
-import { Block, Projects, Tasks } from './Blocks'
-import { resumeDetails, resumeTarget } from './preview'
+import { Projects, Tasks } from './Blocks'
 import './dashboard.css'
 
-function Resume({ projects, userId, retry }: {
-  projects: ProjectOut[]; userId: string; retry: () => void
-}) {
-  const target = resumeTarget(projects, userId)
-  const id = target?.project_id
-  const load = useCallback((signal: AbortSignal) => {
-    if (!id) throw new Error('Проект для продолжения не выбран.')
-    return resumeDetails(id, signal)
-  }, [id])
+function Resume({ hub }: {hub:Hub}) {
+  const target = hub.resume_target
+  const path = resumePath(target,hub.projects)
+  const setup = path?.endsWith('/onboarding')
+  const {data} = useResource<WorkspaceOut>(path && !setup ? path+'/workspace' : null)
+  const tool = toolIds.find(key=>key===target?.active_tab_id) ?? resolveToolIdForModuleKey(target?.active_module_key)
+  const last = target?.source==='last_opened'
   return <section className="dc-resume">
-    <div className="dc-art" aria-hidden="true" />
-    {target ? <Block load={load} retry={retry}>{detail => {
-      const tool = toolIds.find(key => key === detail.active_tool)
-      const last = target.source === 'last_opened'
-      return <div>
-        <small>{last ? 'Продолжить работу' : 'Недавно обновлено'}</small>
-        <h2>{target.project_title}</h2>
-        <p><Boxes />{tool ? tools[tool].label : 'Обзор проекта'}</p>
-        {detail.has_trainer_draft && <p>Черновик у наставника</p>}
-        {detail.has_material_draft && <p>Черновик материала</p>}
-        <button className="dc-key" onClick={() => navigate('/projects/' + target.project_id)}>
-          {last ? 'Продолжить' : 'Открыть проект'} <ArrowRight />
-        </button>
-      </div>
-    }}</Block> : <div>
-      <small>Начало работы</small><h2>{projects.length ? 'Завершите настройку' : 'Ваш первый проект'}</h2>
-      <a className="dc-key" href={projects.length ? '/projects/' + projects[0].id + '/onboarding' : '/projects/new'}>
-        {projects.length ? 'Продолжить' : 'Создать проект'} <ArrowRight />
+    <div className="dc-art" aria-hidden="true"/>
+    {target && path ? <div>
+      <small>{last?'Продолжить работу':'Недавно обновлено'}</small>
+      <h2>{target.project_title}</h2>
+      <p><Boxes/>{setup?'Завершите настройку':tool?tools[tool].label:'Обзор проекта'}</p>
+      {data?.state.trainer_draft && <p>Черновик у наставника</p>}
+      {data?.state.material_draft && <p>Черновик материала</p>}
+      <button className="dc-key" onClick={()=>navigate(path)}>{last?'Продолжить':'Открыть проект'} <ArrowRight/></button>
+    </div> : <div>
+      <small>Начало работы</small><h2>{hub.projects.length?'Выберите проект':'Ваш первый проект'}</h2>
+      <a className="dc-key" href={hub.projects.length?'/projects':'/projects/new'}>
+        {hub.projects.length?'К проектам':'Создать проект'} <ArrowRight/>
       </a>
     </div>}
   </section>
 }
 
-export default function Dashboard(props: AccountMenuProps) {
-  const [revision, setRevision] = useState(0)
-  const retry = () => setRevision(n => n + 1)
-  const userId = props.profile.id
+function Actions({hub}:{hub:Hub}) {
+  const links = hub.action_items.filter(a=>a.kind!=='backlog').flatMap(a=>{
+    const path = actionPath(a,hub.projects)
+    return path ? [<li key={a.project_id+a.kind+a.id}>
+      <button className="dc-task" onClick={()=>navigate(path)}>
+        <strong>{a.title}</strong><small>{a.project_title} · {a.kind==='needs_review'?'Пересмотр':'Обязательство ретро'}</small>
+      </button>
+    </li>] : []
+  })
+  return links.length ? <section className="dc-tasks dc-actions"><h2>Требуют внимания</h2><ul>{links}</ul></section> : null
+}
+
+export default function Dashboard(props:AccountMenuProps) {
+  const {data,error,reload} = useResource<Hub>('/projects/hub')
   return <AppShell {...props} mainClassName="gm-center">
     <div className="dc">
       <div className="dc-heading dc-title"><h1>Рабочий центр</h1>
-        <a href="/chat" className="dc-chat"><MessageSquare /> Новый чат</a>
+        <a href="/chat" className="dc-chat"><MessageSquare/> Новый чат</a>
       </div>
-      <Block key={revision} load={projectApi.listProjects} retry={retry}>
-        {projects => <div className="dc-grid">
-          <Resume projects={projects} userId={userId} retry={retry} />
-          <Projects projects={projects} />
-          <Tasks projects={projects} userId={userId} retry={retry} />
-        </div>}
-      </Block>
-      <footer>Демо · Сводка собрана на устройстве. Последний открытый проект запоминается до перезагрузки.</footer>
+      <div className="dc-grid">
+        {data ? <><Resume hub={data}/><Projects projects={data.projects}/></> :
+          error ? <p className="dc-state" role="alert">{error} <button onClick={reload}>Обновить</button> · <a href="/projects">К проектам</a></p> :
+          <p role="status">Загружаем проекты…</p>}
+        <Tasks projects={data?.projects} refreshHub={reload}/>
+        {data && <Actions hub={data}/>}
+      </div>
     </div>
   </AppShell>
 }

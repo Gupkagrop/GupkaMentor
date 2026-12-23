@@ -14,7 +14,7 @@ export function ErrorPage({ code, retry }: { code: keyof typeof labels; retry?: 
   return (
     <SupportPageLayout>
       <article className="project-card legal-document support-card">
-        {nav && import.meta.env.DEV ? <BackLink href="/dashboard" label="В рабочий центр" /> :
+        {nav ? <BackLink href="/dashboard" label="В рабочий центр" /> :
           <BackLink href="/projects" label="К проектам" />}
         <h1>{title}</h1>
         <p className="support-lead">{description}</p>
