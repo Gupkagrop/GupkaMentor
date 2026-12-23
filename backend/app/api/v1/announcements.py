@@ -3,13 +3,14 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import and_, select
 
 from app.api.deps import DbSessionDep, SessionFactoryDep
 from app.api.v1.admin import AdminDep
 from app.core.errors import COMMON_ERROR_RESPONSES, AppError
+from app.core.maintenance import resolve_maintenance_state
 from app.core.security import CurrentUserDep
 from app.services.admin import write_audit_event
 from app.services.notifications import (
@@ -108,11 +109,18 @@ async def get_active_banner(
 
 @router.get("/notifications/unread-count")
 async def get_notifications_unread_count(
+    request: Request,
     user: CurrentUserDep,
     session: DbSessionDep,
 ) -> UnreadCountOut:
-    """Возвращает счётчики непрочитанных объявлений и событий доступных проектов."""
-    return await get_unread_counts(session, user.id)
+    """Возвращает счётчики непрочитанных уведомлений и состояние режима обслуживания."""
+    maintenance_mode, maintenance_message = resolve_maintenance_state(request.app.state)
+    return await get_unread_counts(
+        session,
+        user.id,
+        maintenance_mode=maintenance_mode,
+        maintenance_message=maintenance_message,
+    )
 
 
 @router.get("/notifications/feed")

@@ -807,3 +807,238 @@ async def test_b5_trainer_sse_disconnect_before_and_after_start_and_retry(
             == ok_events[-1][1]["assistant_message"]["id"]
         )
         assert provider.calls == calls_before + 1
+
+
+async def test_unread_count_exposes_maintenance_state_independently_of_banner(
+    app_client_factory: ClientOpener,
+    test_settings_factory: Callable[..., Settings],
+) -> None:
+    """unread-count отдаёт флаг и текст обслуживания независимо от прочтения баннеров."""
+    from app.core.maintenance import _DEFAULT_MAINTENANCE_MESSAGE
+
+    settings = test_settings_factory(db_name="b5_1_maint_unread.sqlite")
+    async with app_client_factory(settings=settings) as (test_app, client):
+        admin_h, admin_id = await _register(client, email="adm-b51@example.com", name="Admin")
+        user_h, _ = await _register(client, email="usr-b51@example.com", name="User")
+        test_app.state.settings.admin_user_ids = admin_id
+
+        # 1. До включения обслуживания флаги выключены.
+        cnt_off = await client.get("/api/v1/notifications/unread-count", headers=user_h)
+        assert cnt_off.status_code == 200
+        body_off = cnt_off.json()
+        assert body_off["maintenance_mode"] is False
+        assert body_off["maintenance_message"] is None
+
+        # 2. Объявление-баннер прочитано пользователем -> /notifications/banner пуст.
+        ann = await client.post(
+            "/api/v1/admin/announcements",
+            headers=admin_h,
+            json={"title": "Релиз", "text": "Обновление готово", "is_banner": True},
+        )
+        assert ann.status_code == 201
+        ann_id = ann.json()["id"]
+        assert (
+            await client.put(f"/api/v1/notifications/{ann_id}/read", headers=user_h)
+        ).status_code == 204
+        assert (await client.get("/api/v1/notifications/banner", headers=user_h)).json() is None
+
+        # 3. Включение обслуживания без текста -> дефолтное сообщение совпадает с 503.
+        ops_on = await client.patch(
+            "/api/v1/admin/ops",
+            headers=admin_h,
+            json={"maintenance_mode": True, "maintenance_message": None},
+        )
+        assert ops_on.status_code == 200
+        cnt_default = (
+            await client.get("/api/v1/notifications/unread-count", headers=user_h)
+        ).json()
+        assert cnt_default["maintenance_mode"] is True
+        assert cnt_default["maintenance_message"] == _DEFAULT_MAINTENANCE_MESSAGE
+        assert (await client.get("/api/v1/notifications/banner", headers=user_h)).json() is None
+
+        fb_503_default = await client.post(
+            "/api/v1/feedback/reports",
+            headers=user_h,
+            json={"kind": "bug", "message": "Проверка 503"},
+        )
+        assert fb_503_default.status_code == 503
+        err_default = fb_503_default.json()["error"]
+        assert err_default["code"] == "MAINTENANCE_MODE"
+        assert err_default["message"] == _DEFAULT_MAINTENANCE_MESSAGE
+
+        # 4. Кастомное сообщение обслуживания видно и в unread-count, и в 503; чтение работает.
+        custom_msg = "Плановые работы до 14:00 UTC+5."
+        ops_custom = await client.patch(
+            "/api/v1/admin/ops",
+            headers=admin_h,
+            json={"maintenance_mode": True, "maintenance_message": custom_msg},
+        )
+        assert ops_custom.status_code == 200
+        cnt_custom = (await client.get("/api/v1/notifications/unread-count", headers=user_h)).json()
+        assert cnt_custom["maintenance_mode"] is True
+        assert cnt_custom["maintenance_message"] == custom_msg
+        fb_503_custom = await client.post(
+            "/api/v1/feedback/reports",
+            headers=user_h,
+            json={"kind": "idea", "message": "С кастомным текстом"},
+        )
+        assert fb_503_custom.status_code == 503
+        assert fb_503_custom.json()["error"]["message"] == custom_msg
+        assert (await client.get("/api/v1/auth/me", headers=user_h)).status_code == 200
+        assert (await client.get("/api/v1/health")).status_code == 200
+
+        # 5. Выключение обслуживания сразу снимает предупреждение и разблокирует запись.
+        ops_off = await client.patch(
+            "/api/v1/admin/ops",
+            headers=admin_h,
+            json={"maintenance_mode": False},
+        )
+        assert ops_off.status_code == 200
+        cnt_after = (await client.get("/api/v1/notifications/unread-count", headers=user_h)).json()
+        assert cnt_after["maintenance_mode"] is False
+        assert cnt_after["maintenance_message"] is None
+        fb_ok = await client.post(
+            "/api/v1/feedback/reports",
+            headers=user_h,
+            json={"kind": "bug", "message": "После обслуживания"},
+        )
+        assert fb_ok.status_code == 201
+
+
+async def test_artifact_draft_applied_version_and_restore_version_zero(
+    app_client_factory: ClientOpener,
+    test_settings_factory: Callable[..., Settings],
+) -> None:
+    """DraftOut.applied_version переживает повторное чтение, restore/0 сохраняет историю и 409."""
+    settings = test_settings_factory(db_name="b5_1_draft_restore_zero.sqlite")
+    async with app_client_factory(settings=settings) as (_test_app, client):
+        owner_h, _ = await _register(client, email="own-b51@example.com", name="Владелец")
+        member_h, _ = await _register(client, email="mem-b51@example.com", name="Участник")
+
+        proj = await client.post("/api/v1/projects", headers=owner_h, json={"title": "Undo Zero"})
+        assert proj.status_code == 201
+        pid = proj.json()["id"]
+        root = f"/api/v1/projects/{pid}"
+        assert (
+            await client.post(
+                f"{root}/members",
+                headers=owner_h,
+                json={"email": "mem-b51@example.com"},
+            )
+        ).status_code in (200, 201)
+
+        # 1. На пустом документе (ikr, version=0) создаём черновик: applied_version ещё None.
+        assert (await client.get(f"{root}/artifacts/ikr", headers=owner_h)).json()["version"] == 0
+        did = str(uuid.uuid4())
+        turn_resp = await client.post(
+            f"{root}/dialogs/first-message",
+            headers=owner_h,
+            json={
+                "dialog_id": did,
+                "client_message_id": "b51-ikr-1",
+                "module_type": "ikr",
+                "mode": "ikr",
+                "content": "Сформулируй ИКР",
+            },
+        )
+        assert turn_resp.status_code == 200, turn_resp.text
+        draft_before = turn_resp.json()["assistant_message"]["draft"]
+        assert draft_before is not None
+        assert draft_before["base_revisions"]["artifact"] == 0
+        assert draft_before["applied_version"] is None
+
+        # 2. Применяем черновик -> v1, повторное чтение диалога возвращает applied_version=1.
+        apply_resp = await client.post(f"{root}/drafts/{draft_before['id']}/apply", headers=owner_h)
+        assert apply_resp.status_code == 200, apply_resp.text
+        assert apply_resp.json()["artifact_version"] == 1
+
+        dlg_detail = await client.get(f"{root}/dialogs/{did}", headers=member_h)
+        assert dlg_detail.status_code == 200
+        draft_after = dlg_detail.json()["turns"][0]["assistant_message"]["draft"]
+        assert draft_after["status"] == "applied"
+        assert draft_after["base_revisions"]["artifact"] == 0
+        assert draft_after["applied_version"] == 1
+
+        # 3. GET .../versions/0 остаётся запрещённым (422).
+        assert (
+            await client.get(f"{root}/artifacts/ikr/versions/0", headers=owner_h)
+        ).status_code == 422
+
+        # 4. Отмена первого применения (v0, expected=1) -> v2 not_started с историей.
+        restored = await client.post(
+            f"{root}/artifacts/ikr/versions/0/restore",
+            headers=owner_h,
+            json={"expected_version": 1},
+        )
+        assert restored.status_code == 200, restored.text
+        r_body = restored.json()
+        assert r_body["version"] == 2
+        assert r_body["status"] == "not_started"
+        assert r_body["data"]["level_1_self_service"] == ""
+        assert r_body["data"]["funnel_levels"] == []
+
+        versions = (await client.get(f"{root}/artifacts/ikr/versions", headers=owner_h)).json()
+        assert [v["version"] for v in versions] == [2, 1]
+        assert versions[0]["source"] == "restore"
+        assert versions[1]["source"] == "ai_draft"
+
+        # 5. Чужая правка между применением и отменой -> 409 с сохранением чужой правки.
+        did_s = str(uuid.uuid4())
+        sm_turn = await client.post(
+            f"{root}/dialogs/first-message",
+            headers=owner_h,
+            json={
+                "dialog_id": did_s,
+                "client_message_id": "b51-sm-1",
+                "module_type": "smarter",
+                "mode": "smarter",
+                "style": "autonomous",
+                "content": "Сформулируй SMARTER",
+            },
+        )
+        assert sm_turn.status_code == 200, sm_turn.text
+        sm_draft = sm_turn.json()["assistant_message"]["draft"]
+        assert sm_draft is not None
+        assert sm_draft["base_revisions"]["artifact"] == 0
+        sm_apply = await client.post(f"{root}/drafts/{sm_draft['id']}/apply", headers=owner_h)
+        assert sm_apply.status_code == 200, sm_apply.text
+        assert sm_apply.json()["artifact_version"] == 1
+        sm_data = sm_apply.json()["updated_data"]
+
+        colleague_edit = {**sm_data, "specific": "Правка коллеги, которую нельзя потерять"}
+        colleague_put = await client.put(
+            f"{root}/artifacts/smarter",
+            headers=member_h,
+            json={"expected_version": 1, "data": colleague_edit},
+        )
+        assert colleague_put.status_code == 200, colleague_put.text
+        assert colleague_put.json()["version"] == 2
+
+        conflict = await client.post(
+            f"{root}/artifacts/smarter/versions/0/restore",
+            headers=owner_h,
+            json={"expected_version": 1},
+        )
+        assert conflict.status_code == 409, conflict.text
+        c_err = conflict.json()["error"]
+        assert c_err["code"] == "ARTIFACT_VERSION_CONFLICT"
+        assert c_err["details"] == {"expected_version": 1, "current_version": 2}
+        sm_current = (await client.get(f"{root}/artifacts/smarter", headers=owner_h)).json()
+        assert sm_current["version"] == 2
+        assert sm_current["data"]["specific"] == "Правка коллеги, которую нельзя потерять"
+
+        # 6. Несуществующий артефакт -> 404; архивный проект -> 409 PROJECT_ARCHIVED.
+        missing = await client.post(
+            f"{root}/artifacts/canvas/versions/0/restore",
+            headers=owner_h,
+            json={"expected_version": 1},
+        )
+        assert missing.status_code == 404
+        assert (await client.post(f"{root}/archive", headers=owner_h)).status_code == 200
+        archived = await client.post(
+            f"{root}/artifacts/ikr/versions/0/restore",
+            headers=owner_h,
+            json={"expected_version": 2},
+        )
+        assert archived.status_code == 409
+        assert archived.json()["error"]["code"] == "PROJECT_ARCHIVED"

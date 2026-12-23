@@ -182,6 +182,7 @@ class DraftOut(BaseModel):
     base_revisions: dict[str, Any]
     cited_source_ids: list[str]
     applied_rationale: str | None = None
+    applied_version: int | None = None
 
 
 class UserMessageOut(BaseModel):

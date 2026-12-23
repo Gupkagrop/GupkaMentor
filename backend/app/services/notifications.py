@@ -37,11 +37,13 @@ _DEDUP_WINDOW = timedelta(minutes=15)
 
 
 class UnreadCountOut(BaseModel):
-    """Счётчики непрочитанных объявлений и событий проектов."""
+    """Счётчики непрочитанных объявлений, событий проектов и флаг режима обслуживания."""
 
     announcements_unread: int = Field(ge=0)
     events_unread: int = Field(ge=0)
     total_unread: int = Field(ge=0)
+    maintenance_mode: bool = False
+    maintenance_message: str | None = None
 
 
 class NotificationFeedItemOut(BaseModel):
@@ -180,8 +182,14 @@ def _accessible_events_clause(user_id: str) -> object:
     )
 
 
-async def get_unread_counts(session: AsyncSession, user_id: str) -> UnreadCountOut:
-    """Считает непрочитанные объявления и актуально доступные события пользователя."""
+async def get_unread_counts(
+    session: AsyncSession,
+    user_id: str,
+    *,
+    maintenance_mode: bool = False,
+    maintenance_message: str | None = None,
+) -> UnreadCountOut:
+    """Считает непрочитанные объявления, доступные события и статус обслуживания."""
     announcements_unread = int(
         (
             await session.scalar(
@@ -215,6 +223,8 @@ async def get_unread_counts(session: AsyncSession, user_id: str) -> UnreadCountO
         announcements_unread=announcements_unread,
         events_unread=events_unread,
         total_unread=announcements_unread + events_unread,
+        maintenance_mode=maintenance_mode,
+        maintenance_message=maintenance_message,
     )
 
 

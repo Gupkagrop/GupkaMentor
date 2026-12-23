@@ -84,8 +84,15 @@ def to_user_message_out(message: Message, author_name: str | None = None) -> Use
 
 def to_draft_out(draft: AiDraft) -> DraftOut:
     """Преобразует ORM AiDraft в DTO черновика."""
-    rationale = (
-        (draft.applied_ref_json or {}).get("rationale") if draft.status == "applied" else None
+    applied_ref = (
+        draft.applied_ref_json
+        if draft.status == "applied" and isinstance(draft.applied_ref_json, dict)
+        else None
+    )
+    rationale = applied_ref.get("rationale") if applied_ref is not None else None
+    raw_version = applied_ref.get("artifact_version") if applied_ref is not None else None
+    applied_version = (
+        raw_version if isinstance(raw_version, int) and not isinstance(raw_version, bool) else None
     )
     return DraftOut(
         id=draft.id,
@@ -101,6 +108,7 @@ def to_draft_out(draft: AiDraft) -> DraftOut:
         base_revisions=copy.deepcopy(draft.base_revisions_json),
         cited_source_ids=list(draft.cited_source_ids_json),
         applied_rationale=rationale if isinstance(rationale, str) else None,
+        applied_version=applied_version,
     )
 
 

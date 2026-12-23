@@ -257,6 +257,24 @@ def test_openapi_matches_committed_snapshot(app: FastAPI) -> None:
         "sprint",
         "team_review",
     ]
+    assert "applied_version" in draft_out_schema["properties"]
+
+    unread_schema = schemas["UnreadCountOut"]
+    assert unread_schema["properties"]["maintenance_mode"]["type"] == "boolean"
+    assert unread_schema["properties"]["maintenance_mode"]["default"] is False
+    assert "maintenance_message" in unread_schema["properties"]
+
+    restore_params = live_schema["paths"][
+        "/api/v1/projects/{project_id}/artifacts/{module}/versions/{version}/restore"
+    ]["post"]["parameters"]
+    restore_version_param = next(p for p in restore_params if p["name"] == "version")
+    assert restore_version_param["schema"]["minimum"] == 0
+
+    get_version_params = live_schema["paths"][
+        "/api/v1/projects/{project_id}/artifacts/{module}/versions/{version}"
+    ]["get"]["parameters"]
+    get_version_param = next(p for p in get_version_params if p["name"] == "version")
+    assert get_version_param["schema"]["minimum"] == 1
 
     apply_op = live_schema["paths"]["/api/v1/projects/{project_id}/drafts/{draft_id}/apply"]["post"]
     apply_body = apply_op.get("requestBody")

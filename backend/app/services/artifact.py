@@ -390,10 +390,26 @@ async def restore_version(
     version: int,
     expected_version: int,
 ) -> ArtifactOut:
+    """Восстанавливает версию >= 1 либо возвращает документ к пустому состоянию (version=0)."""
     async with begin_immediate(factory) as session:
-        artifact, snapshot, _ = await _load_version(
-            session, project_id, user_id, module, version, for_write=True
-        )
+        if version == 0:
+            await require_active_project(session, project_id, user_id)
+            artifact = await session.scalar(
+                select(Artifact).where(
+                    Artifact.project_id == project_id,
+                    Artifact.module_type == module,
+                )
+            )
+            if artifact is None:
+                raise AppError("NOT_FOUND", "Версия артефакта не найдена", 404)
+            candidate_data: dict[str, Any] = {}
+            rationale = "Возврат к пустому документу (версия 0)"
+        else:
+            artifact, snapshot, _ = await _load_version(
+                session, project_id, user_id, module, version, for_write=True
+            )
+            candidate_data = snapshot.data_json
+            rationale = f"Восстановлена версия {version}"
         if expected_version != artifact.current_version:
             raise AppError(
                 "ARTIFACT_VERSION_CONFLICT",
@@ -411,10 +427,10 @@ async def restore_version(
             module=module,
             artifact=artifact,
             current_version=expected_version,
-            candidate_data=snapshot.data_json,
+            candidate_data=candidate_data,
             source="restore",
             created_by=user_id,
-            rationale=f"Восстановлена версия {version}",
+            rationale=rationale,
         )
         await session.flush()
         after_review_map = await load_project_needs_review_map(session, project_id)

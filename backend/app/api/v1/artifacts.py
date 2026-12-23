@@ -75,11 +75,12 @@ async def get_artifact_version(
 async def restore_artifact_version(
     project_id: str,
     module: ArtifactModule,
-    version: Annotated[int, Path(ge=1)],
+    version: Annotated[int, Path(ge=0)],
     user: CurrentUserDep,
     factory: SessionFactoryDep,
     payload: ArtifactRestoreRequest,
 ) -> ArtifactOut:
+    """Восстанавливает указанную версию (или 0 для пустого документа) с сохранением истории."""
     return await artifact_service.restore_version(
         factory, project_id, user.id, module, version, payload.expected_version
     )

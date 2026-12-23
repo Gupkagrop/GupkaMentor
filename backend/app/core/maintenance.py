@@ -13,6 +13,21 @@ _ADMIN_PREFIX = "/api/v1/admin/"
 _DEFAULT_MAINTENANCE_MESSAGE = "Платформа временно на техническом обслуживании. Попробуйте позже."
 
 
+def resolve_maintenance_state(state: object) -> tuple[bool, str | None]:
+    """Возвращает (включён ли режим обслуживания, сообщение для пользователя)."""
+    maint_state = getattr(state, "maintenance_state", (False, None))
+    is_enabled = bool(maint_state[0]) if isinstance(maint_state, tuple) else False
+    if not is_enabled:
+        return False, None
+    custom_msg = maint_state[1] if isinstance(maint_state, tuple) and len(maint_state) > 1 else None
+    message = (
+        custom_msg.strip()
+        if isinstance(custom_msg, str) and custom_msg.strip()
+        else _DEFAULT_MAINTENANCE_MESSAGE
+    )
+    return True, message
+
+
 class MaintenanceMiddleware:
     """Блокирует обычные изменения (503) по in-memory состоянию app.state.maintenance_state."""
 
@@ -37,22 +52,15 @@ class MaintenanceMiddleware:
 
         app_state = scope.get("app")
         state = getattr(app_state, "state", None)
-        maint_state = getattr(state, "maintenance_state", (False, None))
-        is_enabled = bool(maint_state[0]) if isinstance(maint_state, tuple) else False
-        custom_msg = (
-            maint_state[1] if isinstance(maint_state, tuple) and len(maint_state) > 1 else None
-        )
+        is_enabled, message = resolve_maintenance_state(state)
         if not is_enabled:
             await self.app(scope, receive, send)
             return
 
-        message = (
-            custom_msg.strip()
-            if isinstance(custom_msg, str) and custom_msg.strip()
-            else _DEFAULT_MAINTENANCE_MESSAGE
-        )
         payload = ErrorResponse(
-            error=ErrorDetail(code="MAINTENANCE_MODE", message=message)
+            error=ErrorDetail(
+                code="MAINTENANCE_MODE", message=message or _DEFAULT_MAINTENANCE_MESSAGE
+            )
         ).model_dump()
         response = JSONResponse(
             status_code=503,

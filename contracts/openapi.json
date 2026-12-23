@@ -3622,6 +3622,17 @@
             ],
             "title": "Applied Rationale"
           },
+          "applied_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied Version"
+          },
           "artifact_type": {
             "enum": [
               "ikr",
@@ -8074,7 +8085,7 @@
         "type": "object"
       },
       "UnreadCountOut": {
-        "description": "Счётчики непрочитанных объявлений и событий проектов.",
+        "description": "Счётчики непрочитанных объявлений, событий проектов и флаг режима обслуживания.",
         "properties": {
           "announcements_unread": {
             "minimum": 0.0,
@@ -8085,6 +8096,22 @@
             "minimum": 0.0,
             "title": "Events Unread",
             "type": "integer"
+          },
+          "maintenance_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maintenance Message"
+          },
+          "maintenance_mode": {
+            "default": false,
+            "title": "Maintenance Mode",
+            "type": "boolean"
           },
           "total_unread": {
             "minimum": 0.0,
@@ -18459,7 +18486,7 @@
     },
     "/api/v1/notifications/unread-count": {
       "get": {
-        "description": "Возвращает счётчики непрочитанных объявлений и событий доступных проектов.",
+        "description": "Возвращает счётчики непрочитанных уведомлений и состояние режима обслуживания.",
         "operationId": "announcements_get_notifications_unread_count",
         "responses": {
           "200": {
@@ -21180,6 +21207,7 @@
     },
     "/api/v1/projects/{project_id}/artifacts/{module}/versions/{version}/restore": {
       "post": {
+        "description": "Восстанавливает указанную версию (или 0 для пустого документа) с сохранением истории.",
         "operationId": "artifacts_restore_artifact_version",
         "parameters": [
           {
@@ -21213,7 +21241,7 @@
             "name": "version",
             "required": true,
             "schema": {
-              "minimum": 1,
+              "minimum": 0,
               "title": "Version",
               "type": "integer"
             }
