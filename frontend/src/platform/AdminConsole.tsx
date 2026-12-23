@@ -1,0 +1,149 @@
+import { useState } from 'react'
+import { apiRequest } from '../api/client'
+import { SupportPageLayout,type HeaderAccountProps } from '../ui'
+import { Modal,useAction } from './Actions'
+import { Accounts,Download,Panel,Table } from './AdminControls'
+import { Messages,Ratings } from './AdminMessages'
+import { useResource } from './useResource'
+
+type Triage = {new_feedback_reports:number;down_ai_ratings_7d:number;ai_errors_24h:number;stale_running_runs:number;users_at_quota_today:number;maintenance_mode:boolean}
+type Product = {total_users:number;dau:number;wau:number;mau:number;daily_activity:{day:string;active_users:number}[]
+  funnel:{label:string;users_count:number;conversion_from_prev_pct:number|null}[]
+  retention:{period:string;cohort_size:number;retained_users:number;retention_pct:number}[]}
+type Usage = {turns:number;model_requests:number;errors:number;prompt_tokens:number;completion_tokens:number}
+type Ai = {errors_by_code:Record<string,number>;days:({day:string}&Record<string,string|number>)[]}
+function usageRows(data:Ai) {
+  return Object.entries(data).flatMap(([key,value])=>{
+    if (!value || typeof value!=='object' || !('turns' in value)) return []
+    const r = value as Usage
+    const name = key==='billable'?'Сервер':key==='byok'?'Свой ключ':'Тестовый'
+    return [[name,r.turns,r.model_requests,r.errors,r.prompt_tokens+' / '+r.completion_tokens]]
+  })
+}
+type Runtime = {maintenance_mode:boolean;maintenance_message:string|null;registration_mode:string;daily_turn_limit_per_user:number;daily_turn_limit_global:number;has_global_limit_override:boolean;has_user_limit_override:boolean}
+type Ops = {runtime:Runtime;build_sha:string;db_size_bytes:number;sqlite_quick_check:string;fts_in_sync:boolean;running_agent_runs:number;running_chat_runs:number;stale_agent_runs:number;stale_chat_runs:number}
+const tabs = ['Обзор','ИИ и квоты','Аккаунты и аудит','Объявления и обратная связь','Система']
+
+function Chart({title,points}:{title:string;points:[string,number][]}) {
+  const max = Math.max(1,...points.map(([,n])=>n))
+  return <figure className="ev-chart">
+    <figcaption>{title}</figcaption>
+    <div aria-hidden="true">{points.map(([date,n])=><i key={date} title={date+' · '+n} style={{height:Math.max(2,100*n/max)+'%',opacity:n?1:.18}}/>)}</div>
+    <details><summary>По дням · {points.length}</summary><Table name={title} columns={['Дата','Количество']} rows={points}/></details>
+  </figure>
+}
+function Stats({values}:{values:Record<string,number|string>}) {
+  return <dl className="ev-stats">{Object.entries(values).map(([label,n])=><div key={label}><dt>{label}</dt><dd>{n}</dd></div>)}</dl>
+}
+function Period({value,set}:{value:string;set:(s:string)=>void}) {
+  return <select aria-label="Период" value={value} onChange={e=>set(e.target.value)}>
+    {[7,14,30,90].map(n=><option key={n} value={n}>{n} дней</option>)}</select>
+}
+function Overview({issues}:{issues:Triage}) {
+  const [days,set] = useState('30')
+  const product = useResource<Product>('/admin/analytics/product?days='+days)
+  return <>
+    <div className="ev-row"><h2>Активность пользователей</h2><Period value={days} set={set}/></div>
+    <Panel source={product}>{p=><>
+      <Stats values={{'Всего':p.total_users,'За день':p.dau,'За неделю':p.wau,'За месяц':p.mau}}/>
+      <Chart title="Активные пользователи" points={p.daily_activity.map(d=>[d.day,d.active_users])}/>
+      <h2>Требуют внимания</h2>
+      <Stats values={{'Новые обращения':issues.new_feedback_reports,'Ошибки ИИ за сутки':issues.ai_errors_24h,'Негативные оценки за неделю':issues.down_ai_ratings_7d,'Достигли лимита':issues.users_at_quota_today,'Зависшие запуски':issues.stale_running_runs}}/>
+      <Table name="Путь пользователя" columns={['Этап','Участники','Конверсия']} rows={p.funnel.map(r=>[r.label,r.users_count,r.conversion_from_prev_pct==null?'—':r.conversion_from_prev_pct+'%'])}/>
+      <Table name="Возвращаемость" columns={['Период','Когорта','Вернулись','Доля']} rows={p.retention.map(r=>[r.period,r.cohort_size,r.retained_users,r.cohort_size?r.retention_pct+'%':'—'])}/>
+    </>}</Panel>
+  </>
+}
+
+function RuntimeEditor({runtime,quota,close,refresh}:{runtime:Runtime;quota:boolean;close:()=>void;refresh:()=>void}) {
+  const [user,setUser] = useState(runtime.has_user_limit_override?String(runtime.daily_turn_limit_per_user):'')
+  const [global,setGlobal] = useState(runtime.has_global_limit_override?String(runtime.daily_turn_limit_global):'')
+  const [maintenance,toggle] = useState(runtime.maintenance_mode)
+  const [message,set] = useState(runtime.maintenance_message??'')
+  const [registration,pick] = useState(runtime.registration_mode)
+  const [clean,reap] = useState(false)
+  const [reason,write] = useState('')
+  const [confirm,ask] = useState(false)
+  const action = useAction()
+  function submit() {
+    void action.run(async()=>{
+      const values = quota ? {daily_turn_limit_per_user:user?Number(user):null,daily_turn_limit_global:global?Number(global):null}
+        : {registration_mode:registration,maintenance_mode:maintenance,maintenance_message:message||null,reap_stale_runs_now:clean}
+      await apiRequest('/admin/ops',{method:'PATCH',body:{...values,reason:reason.trim()}})
+      close()
+      refresh()
+    })
+  }
+  return <Modal title={quota?'Суточные лимиты ИИ':'Настройки системы'} close={close} busy={action.busy}>
+    <fieldset disabled={confirm}>
+      {quota ? <>
+        <p>Пустое поле возвращает настройку окружения.</p>
+        <label>На пользователя<input type="number" min="1" max="100000" value={user} onChange={e=>setUser(e.target.value)}/></label>
+        <label>На платформу<input type="number" min="1" max="1000000" value={global} onChange={e=>setGlobal(e.target.value)}/></label>
+      </> : <>
+        <label>Регистрация<select value={registration} onChange={e=>pick(e.target.value)}>
+          <option value="env">Из окружения</option><option value="open">Открыта</option><option value="invite_only">По приглашению</option><option value="closed">Закрыта</option>
+        </select></label>
+        <label><input type="checkbox" checked={maintenance} onChange={e=>toggle(e.target.checked)}/> Режим обслуживания</label>
+        <label>Сообщение<textarea maxLength={300} value={message} onChange={e=>set(e.target.value)}/></label>
+        <label><input type="checkbox" checked={clean} onChange={e=>reap(e.target.checked)}/> Завершить зависшие запуски</label>
+      </>}
+      <label>Причина<textarea value={reason} maxLength={300} onChange={e=>write(e.target.value)}/></label>
+    </fieldset>
+    {action.notice}
+    {confirm && <p>Изменения затронут всю платформу.{!quota&&maintenance?' Пользователи временно не смогут сохранять изменения.':''}</p>}
+    <footer>{confirm && <button disabled={action.busy} onClick={()=>ask(false)}>Назад</button>}
+      <button disabled={reason.trim().length<3||action.busy} onClick={()=>confirm?submit():ask(true)}>{confirm?'Подтвердить':'Проверить изменения'}</button></footer>
+  </Modal>
+}
+
+function Operations({quota=false,changed}:{quota?:boolean;changed:()=>void}) {
+  const data = useResource<Ops>('/admin/ops')
+  const [open,show] = useState(false)
+  return <Panel source={data}>{ops=><>
+    <div className="ev-row"><h2>{quota?'Лимиты в сутки':'Состояние системы'}</h2><button onClick={()=>show(true)}>{quota?'Изменить лимиты':'Настройки системы'}</button></div>
+    {quota ? <Stats values={{'На пользователя':ops.runtime.daily_turn_limit_per_user,'На платформу':ops.runtime.daily_turn_limit_global}}/> :
+      <Table name="Диагностика" columns={['Показатель','Значение']} rows={[
+        ['Сборка',ops.build_sha],['База данных',(ops.db_size_bytes/1048576).toFixed(2)+' МБ'],['Проверка SQLite',ops.sqlite_quick_check],
+        ['Поисковый индекс',ops.fts_in_sync?'Синхронизирован':'Есть расхождения'],['Запуски ИИ',ops.running_agent_runs+ops.running_chat_runs],
+        ['Зависшие',ops.stale_agent_runs+ops.stale_chat_runs],['Регистрация',ops.runtime.registration_mode],['Обслуживание',ops.runtime.maintenance_mode?'Включено':'Выключено'],
+      ]}/>}
+    {open && <RuntimeEditor runtime={ops.runtime} quota={quota} close={()=>show(false)} refresh={()=>{data.reload();changed()}}/>}
+  </>}</Panel>
+}
+
+function Models() {
+  const [days,set] = useState('14')
+  const ai = useResource<Ai>('/admin/analytics/ai?days='+days)
+  return <>
+    <div className="ev-row"><h2>Использование ИИ</h2><Period value={days} set={set}/><Download dataset="ai_runs"/></div>
+    <Panel source={ai}>{a=><>
+      <Chart title="Обращения к ИИ" points={a.days.map(d=>[d.day,Object.entries(d).reduce((total,[key,n])=>key.endsWith('_turns') ? total+Number(n) : total,0)])}/>
+      <Table name="Режимы" columns={['Источник','Обращения','Запросы','Ошибки','Вход / выход']} rows={usageRows(a)}/>
+      {Object.keys(a.errors_by_code).length>0 && <Stats values={a.errors_by_code}/>}
+    </>}</Panel>
+    <Ratings/>
+  </>
+}
+
+export function AdminConsole({header,legacy}:{header:HeaderAccountProps;legacy:React.ReactNode}) {
+  const [tab,pick] = useState(0)
+  const info = useResource<Triage>('/admin/triage')
+  if (info.status===404) return legacy
+  return <SupportPageLayout {...header}>
+    <article className="ev-console">
+      <h1>Администрирование</h1>
+      <div className="ev-row ev-summary" role="group" aria-label="Разделы администрирования">
+        {tabs.map((name,i)=><button key={name} aria-pressed={tab===i} onClick={()=>pick(i)}>{name}</button>)}
+      </div>
+      <Panel source={info}>{issues=><>
+        {issues.maintenance_mode && <p className="ev-banner">Идёт техническое обслуживание</p>}
+        {tab===0 && <Overview issues={issues}/>}
+        {tab===1 && <><Operations quota changed={info.reload}/><Models/></>}
+        {tab===2 && <Accounts/>}
+        {tab===3 && <Messages/>}
+        {tab===4 && <Operations changed={info.reload}/>}
+      </>}</Panel>
+    </article>
+  </SupportPageLayout>
+}

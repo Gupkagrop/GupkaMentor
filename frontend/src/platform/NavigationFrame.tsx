@@ -15,13 +15,14 @@ function NavLink({ row, nav, mobile = false }: { row: Destination; nav: Navigati
   const active = mod ? mod.isActive(nav.route) : row.key === 'module:dashboard' && nav.route.name === 'dashboard'
   const short = row.key === 'module:dashboard' ? 'Главная' : mod?.shortLabel
   return <a className={mobile ? 'app-shell-mobile-link' : 'gm-link'} href={row.href}
-    aria-label={row.label} title={row.label} aria-current={active ? 'page' : undefined}
+    aria-label={row.label+(row.icon==='bell' && nav.inbox.unread?' · Непрочитанных '+nav.inbox.unread:'')} title={row.label} aria-current={active ? 'page' : undefined}
     onClick={e => {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return
       e.preventDefault()
       nav.go(row.href)
     }}>
     <Icon size={18} /><span>{mobile && short ? short : row.label}</span>
+    {row.icon==='bell' && nav.inbox.unread>0 && <b className="ev-badge">{nav.inbox.unread>99?'99+':nav.inbox.unread}</b>}
   </a>
 }
 
@@ -74,7 +75,7 @@ export function NavigationFrame({ nav, account, children, mainClassName, mobileB
     {footer && <PublicFooter isAuthenticated />}
     {mobileBar && <nav className="app-shell-mobile-bar" aria-label="Навигация разделов">
       {nav.quick.slice(0, 3).map(row => <NavLink key={row.key} row={row} nav={nav} mobile />)}
-      <button className="app-shell-mobile-link" onClick={nav.open}><Menu size={18} /><span>Ещё</span></button>
+      <button className="app-shell-mobile-link" onClick={nav.open}><Menu size={18} /><span>Ещё</span>{nav.inbox.unread>0 && !nav.quick.some(r=>r.icon==='bell') && <b className="ev-badge">{nav.inbox.unread}</b>}</button>
     </nav>}
   </div>
 }

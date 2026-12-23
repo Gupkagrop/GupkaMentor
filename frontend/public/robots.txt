@@ -9,6 +9,7 @@ Disallow: /admin
 Disallow: /search
 Disallow: /notifications
 Disallow: /invite
+Disallow: /share/
 
 User-agent: Yandex
 Allow: /
@@ -21,6 +22,7 @@ Disallow: /admin
 Disallow: /search
 Disallow: /notifications
 Disallow: /invite
+Disallow: /share/
 Clean-param: from&utm_source&utm_medium&utm_campaign&utm_content&utm_term&yclid /
 
 Sitemap: /sitemap.xml

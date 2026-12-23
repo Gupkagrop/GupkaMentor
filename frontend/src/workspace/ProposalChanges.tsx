@@ -1,16 +1,10 @@
+import { ProjectDocument } from './ProjectDocument'
 import { use, useState } from 'react'
 import type { ArtifactVersionDetail, DraftOut } from '../api/types'
 import { useAction } from '../platform/Actions'
 import { useResource } from '../platform/useResource'
 import { WorkspaceContext } from './WorkspaceContext'
 import { documents } from './projectMap'
-
-function lines(value:unknown):string {
-  if (Array.isArray(value)) return value.map(lines).join('\n')
-  if (value && typeof value==='object') return Object.entries(value).filter(([k])=>!['id','project_id','author_user_id'].includes(k))
-    .map(([k,v])=>k+' · '+lines(v)).join('\n')
-  return String(value ?? '—')
-}
 
 export function ProposalChanges({draft}:{draft:DraftOut}) {
   const ctx = use(WorkspaceContext)
@@ -31,8 +25,8 @@ export function ProposalChanges({draft}:{draft:DraftOut}) {
   return <>
     <details className="ev-diff" onToggle={e=>toggle(e.currentTarget.open)}>
       <summary>Было → Станет</summary>
-      {expanded && <><strong>Было</strong><pre>{loading?'Загрузка…':error ?? (source?lines(before):'Нет данных')}</pre>
-        <strong>Станет</strong><pre>{lines(draft.patch)}</pre></>}
+      {expanded && <><strong>Было</strong>{loading?<p>Загрузка…</p>:error?<p role="alert">{error}</p>:source?<ProjectDocument value={before}/>:<p>Нет данных</p>}
+        <strong>Станет</strong><ProjectDocument value={draft.patch}/></>}
     </details>
     {module && version>0 && applied===version+1 && draft.status==='applied' && !undone &&
       <button type="button" className="ev-button" disabled={action.busy} onClick={()=>action.run(async()=>{

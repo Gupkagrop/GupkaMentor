@@ -1,3 +1,4 @@
+import { AdminConsole } from './platform/AdminConsole'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { apiRequest, errorMessage } from './api/client'
 import { LegalLinks } from './Legal'
@@ -236,6 +237,10 @@ export function AdminPanelView({
 }
 
 export default function Admin(headerProps: HeaderAccountProps = {}) {
+  return <AdminConsole header={headerProps} legacy={<LegacyAdmin {...headerProps}/>}/>
+}
+
+function LegacyAdmin(headerProps:HeaderAccountProps) {
   const [activeTab, setActiveTab] = useState<AdminSectionTab>('observe')
   const [accounts, setAccounts] = useState<Account[] | null>(null)
   const [offset, setOffset] = useState(0)

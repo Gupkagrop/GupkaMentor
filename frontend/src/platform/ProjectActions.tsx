@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { apiDownload, apiRequest } from '../api/client'
 import { triggerBlobDownload } from '../api/projects'
 import type { ProjectOut } from '../api/types'
+import { ShareSettings } from './ShareSettings'
 import { Modal, useAction } from './Actions'
 import { useResource } from './useResource'
 
@@ -39,7 +40,7 @@ export function ProjectActions({project,refresh}:{project:ProjectOut;refresh:()=
     <button className="ev-button" aria-label={'Действия · '+project.title} onClick={()=>{ask(null);set(true)}}>•••</button>
     {open && <Modal title={project.title} close={()=>set(false)} busy={action.busy}>
       {confirm===null ? <div className="ev-row">
-        {!project.archived_at && <button disabled={action.busy} onClick={()=>change('duplicate')}>Создать копию</button>}
+        <button disabled={action.busy} onClick={()=>change('duplicate')}>Создать копию</button>
         {project.role==='owner' && <>
           <button disabled={action.busy} onClick={()=>change(project.archived_at?'unarchive':'archive')}>{project.archived_at?'Восстановить':'В архив'}</button>
           <button className="ev-danger" disabled={action.busy} onClick={()=>ask('')}>Удалить проект</button>
@@ -67,6 +68,7 @@ export function ProjectPulse({project}:{project:ProjectOut}) {
       <span>Открыто после ретро · {data.open_retro_commitments}</span>
     </>}
     {error && <button onClick={reload}>Повторить загрузку показателей</button>}
+    {project.role==='owner' && <ShareSettings path={path}/>}
     <button disabled={action.busy} onClick={()=>action.run(async()=>{
       const file = await apiDownload(path+'/export?format=agent_spec')
       triggerBlobDownload(file.blob,'SPEC.md')

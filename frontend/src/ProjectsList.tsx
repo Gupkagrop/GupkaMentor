@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ProjectActions, ProjectTabs } from './platform/ProjectActions'
 import { useResource } from './platform/useResource'
-import { Favorite } from './platform/NavigationContext'
+import { Favorite, useNavigation } from './platform/NavigationContext'
 import type { ProjectOut } from './api/types'
 import { routePath } from './router'
 
@@ -74,6 +74,7 @@ export function ProjectsListCard({
   onOpenDemo,
   onNavigate,
 }: ProjectsListCardProps) {
+  const nav = useNavigation()
   const [archive,toggle] = useState(false)
   const [changed,mark] = useState(false)
   const extended = Boolean(projects && (!projects.length || projects[0].role))
@@ -183,7 +184,7 @@ export function ProjectsListCard({
                             : 'projects-status-badge projects-status-badge--onboarding'
                         }
                       >
-                        {item.onboarding_completed ? 'Рабочая область' : 'Нужен онбординг'}
+                        {archive ? 'В архиве' : item.onboarding_completed ? 'Рабочая область' : 'Нужен онбординг'}
                       </span>
                       <span className="projects-item-updated">
                         Обновлён{' '}
@@ -197,7 +198,7 @@ export function ProjectsListCard({
                     </span>
                   </a>
                   {!archive && <Favorite id={'project:' + item.id} label={item.title} />}
-                  {item.role && (!archive || item.role==='owner') && <ProjectActions project={item} refresh={()=>{mark(true);list.reload()}}/>}
+                  {item.role && <ProjectActions project={item} refresh={()=>{mark(true);list.reload();nav?.refresh()}}/>}
                 </div>
               )
             })}

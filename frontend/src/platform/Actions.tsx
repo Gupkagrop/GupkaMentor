@@ -17,15 +17,17 @@ export function Modal({ title,close,children,busy }: { title:string; close:()=>v
 }
 
 export function useAction() {
+  const lock = useRef(false)
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
   async function run(action:()=>Promise<void>) {
-    if (busy) return
+    if (lock.current) return
+    lock.current = true
     setBusy(true)
     setError('')
     try { await action() }
     catch (e) { setError(errorMessage(e,'Не удалось выполнить действие. Повторите ещё раз.')) }
-    finally { setBusy(false) }
+    finally { lock.current = false; setBusy(false) }
   }
   return { busy,run,error,notice:error ? <p className="field-error" role="alert">{error}</p> : null }
 }

@@ -77,8 +77,17 @@ export function canApplySessionMutation(params: {
   return true
 }
 
+const PublicShare = lazy(()=>import('./platform/PublicShare'))
+
 export function App() {
   const [route, go] = useRoute()
+  if (route.name === 'share') return <Suspense fallback={<p role="status">Загружаем витрину…</p>}>
+    <PublicShare key={route.token} token={route.token}/>
+  </Suspense>
+  return <SessionApp route={route} go={go}/>
+}
+
+function SessionApp({route,go}:{route:ReturnType<typeof useRoute>[0];go:ReturnType<typeof useRoute>[1]}) {
   const pendingWorkspace = useRef<string | null>(null)
   const [sessionUser, setSessionUser] = useState<Profile | null>(null)
   const [authLoading, setAuthLoading] = useState(() => accountApi.hasToken())

@@ -8,6 +8,7 @@ import type { ProjectOut } from '../api/types'
 import { navigate, type Route } from '../router'
 import { changeNavigation, destinations, initialNavigation, resolvePins, type Change, type Destination } from './navigation'
 import { getVisibleAppModules } from './appModules'
+import { useInbox } from './useInbox'
 import { readNavigation } from './navigationStorage'
 import { NavigationDialog } from './NavigationDialog'
 import './navigation.css'
@@ -100,6 +101,7 @@ function useCatalog(profile: Profile, route: Route, includeChats: boolean, enabl
 }
 
 function useController(profile: Profile, route: Route) {
+  const inbox = useInbox(route)
   const prefs = useSettings(profile.id)
   const maps = useRef(new Map<string, MapState>())
   const [view, setView] = useState<'commands' | 'settings' | null>(null)
@@ -134,7 +136,7 @@ function useController(profile: Profile, route: Route) {
     if (guard.current) guard.current(path)
     else navigate(path)
   }
-  return { ...prefs, maps, rows, sections, choices, quick, favorites, view, setView, open, go, guard, refresh, failed, route }
+  return { ...prefs, inbox, maps, rows, sections, choices, quick, favorites, view, setView, open, go, guard, refresh, failed, route }
 }
 
 export type NavigationState = ReturnType<typeof useController>
@@ -146,6 +148,8 @@ export function NavigationProvider({ profile, route, children }: {
 }) {
   const state = useController(profile, route)
   return <Context.Provider value={state}>
+    {state.inbox.message && <div className={'ev-banner'+(route.name==='workspace'?' ev-workspace-banner':'')} role="status">{state.inbox.message}
+      <button onClick={state.inbox.dismiss} aria-label="Закрыть сообщение">×</button></div>}
     {children}
     {state.view && <NavigationDialog nav={state} />}
   </Context.Provider>

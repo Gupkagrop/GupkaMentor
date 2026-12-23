@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { listArtifactVersions } from '../api/artifacts'
 import { BACKLOG_STATUS_LABELS } from '../api/backlog'
-import type { BacklogStatus } from '../api/types'
+import { ProjectDocument } from './ProjectDocument'
+import { Modal } from '../platform/Actions'
+import type { ArtifactVersionDetail, BacklogStatus } from '../api/types'
 import { useResource } from '../platform/useResource'
 import { useWorkspaceContext } from './WorkspaceContext'
 import { resolveToolIdForModuleKey } from './toolRegistry'
@@ -25,6 +27,25 @@ function Changes({ id }: { id:string }) {
     {error && <li><button onClick={reload}>Повторить загрузку изменений</button></li>}
     {data?.next_cursor && <li><button onClick={() => { setOld(entries); setCursor(data.next_cursor!) }}>Ещё изменения</button></li>}
   </>
+}
+
+function VersionChange({id,entry,close}:{id:string;entry:RecordEntry;close:()=>void}) {
+  const path = '/projects/'+id+'/artifacts/'+entry.artifact+'/versions/'
+  const version = entry.version ?? 1
+  const current = useResource<ArtifactVersionDetail>(path+version)
+  const previous = useResource<ArtifactVersionDetail>(version>1 ? path+(version-1) : null)
+  const before = previous.data?.data ?? {}
+  const after = current.data?.data ?? {}
+  const keys = [...new Set([...Object.keys(before),...Object.keys(after)])].filter(k=>JSON.stringify(before[k])!==JSON.stringify(after[k]))
+  const changed = (source:typeof before) => Object.fromEntries(keys.map(k=>[k,source[k]??'—']))
+  return <Modal title={version>1?'Версии '+(version-1)+' → '+version:'Первая версия'} close={close}>
+    {current.loading || previous.loading ? <p role="status">Загружаем изменения…</p>
+      : current.error || previous.error ? <p role="alert">Сравнение недоступно. <button onClick={()=>{current.reload();previous.reload()}}>Повторить</button></p>
+      : !keys.length ? <p>Поля не изменились.</p> : <>
+        {version>1 && <><h3>Было</h3><ProjectDocument value={changed(before)}/></>}
+        <h3>{version>1?'Стало':'Содержимое'}</h3><ProjectDocument value={changed(after)}/>
+      </>}
+  </Modal>
 }
 
 function useHistory(id:string, revision:string) {
@@ -55,7 +76,13 @@ export function ProjectMap({ children }: { children:ReactNode }) {
   const { project,overview,backlog,sprints,teamReviews } = state
   const steps = overview.phases.flatMap(p => p.modules)
   const [selected,select] = useState('')
-  const [lean,show] = useState(() => new URLSearchParams(location.search).get('section') === 'lean')
+  const [preview,open] = useState<RecordEntry|null>(null)
+  const [limit,extend] = useState(12)
+  const [lean,show] = useState(() => {
+    if (typeof window==='undefined') return false
+    const params = new URLSearchParams(window.location.search)
+    return params.get('section')==='lean' || (params.get('tool')==='canvas' && params.has('item'))
+  })
   const {history,partial} = useHistory(project.id,JSON.stringify(overview.phases)+state.canvasEditor.version)
   const events = activity(backlog,sprints,teamReviews,history)
   const stage = steps.find(s => s.key === selected)
@@ -75,11 +102,13 @@ export function ProjectMap({ children }: { children:ReactNode }) {
     </div>
     {partial && <p role="status">Не вся история документов доступна.</p>}
     {!entries.length && <p>Пока нет сохранённых изменений.</p>}
-    <ol>{entries.slice(0,stage ? 50 : 8).map((e,i) => <li key={e.module+e.date+i}>
+    {preview && <VersionChange entry={preview} id={project.id} close={()=>open(null)}/>}
+    <ol>{entries.slice(0,limit).map((e,i) => <li key={e.module+e.date+i}>
       <time dateTime={e.date}>{new Date(e.date).toLocaleString('ru-RU',{ dateStyle:'short',timeStyle:'short' })}</time>
-      {e.artifact ? <button onClick={() => actions.openArtifactHistory(e.artifact!)}>{steps.find(s=>s.key===e.module)?.title} · {e.title}</button> : e.title}
+      {e.artifact ? <button onClick={() => open(e)}>{steps.find(s=>s.key===e.module)?.title} · {e.title}</button> : e.title}
       {e.author && <small>{e.author}</small>}
     </li>)}</ol>
+    {limit<entries.length && <button onClick={()=>extend(limit+20)}>Показать ещё</button>}
     {project.role && selected === 'backlog' && <><h2>Смена статусов</h2><ol><Changes id={project.id}/></ol></>}
   </section>
 }

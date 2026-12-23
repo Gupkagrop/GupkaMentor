@@ -22,6 +22,47 @@ test('Daily, Demo и Retro сохраняют ручной ввод и не уд
     assert.equal(first.items.planned.length,kind==='daily'?1:0)
   }
 })
+test('Публичная витрина не попадает в SEO, а ссылки ленты остаются в приложении',async()=>{
+  const {parseRoute,routePath} = await server.ssrLoadModule('/src/router.ts')
+  const {resolveRouteSeo} = await server.ssrLoadModule('/src/seo.ts')
+  const {safeTarget} = await server.ssrLoadModule('/src/platform/Feed.tsx')
+  const route=parseRoute('/share/a_test-token','')
+  assert.equal(route.name,'share')
+  assert.equal(routePath(route),'/share/a_test-token')
+  assert.equal(resolveRouteSeo(route).robots,'noindex, nofollow')
+  assert.equal(resolveRouteSeo(route).canonicalPath,null)
+  for(const path of ['//example.org','https://example.org','javascript:x','/admin','/share/private']) assert.equal(safeTarget(path),null)
+  assert.equal(safeTarget('/projects/p?tool=backlog&item=t'),'/projects/p?tool=backlog&item=t')
+})
+test('Витрина не посылает токен и не сбрасывает сеанс даже при 401',async()=>{
+  const api=await server.ssrLoadModule('/src/api/client.ts')
+  const original=globalThis.fetch
+  const token=crypto.randomUUID()
+  const requests=[]
+  try {
+    api.setAccessToken(token)
+    globalThis.fetch=async (url,options)=>{
+      requests.push([url,new Headers(options.headers).has('Authorization')])
+      return new Response('{}',{status:401,headers:{'Content-Type':'application/json'}})
+    }
+    await assert.rejects(api.apiRequest('/public/share/sample',{auth:false}),e=>e.status===401)
+    assert.deepEqual(requests,[['/api/v1/public/share/sample',false]])
+    assert.equal(api.getAccessToken(),token)
+  } finally {
+    globalThis.fetch=original
+    api.clearAccessToken()
+  }
+})
+test('Мобильная раскладка помещает семь этапов на узком экране без пересечений', async()=>{
+  const {fit,position}=await model()
+  const view=fit(300,380,7,2)
+  const cards=Array.from({length:7},(_,i)=>position(i,2))
+  for (const [i,point] of cards.entries()){
+    assert.ok(view.x+(point.x+202)*view.scale<=300)
+    assert.ok(view.y+(point.y+120)*view.scale<=380)
+    assert.ok(cards.slice(i+1).every(p=>Math.abs(p.x-point.x)>=202 || Math.abs(p.y-point.y)>=120))
+  }
+})
 const model = () => server.ssrLoadModule('/src/workspace/projectMap.ts')
 
 test('Карта учитывает только реальные события, без автора из назначения и плановых дат', async () => {

@@ -1,3 +1,4 @@
+import { FeedPage } from './platform/Feed'
 import { useEffect, useRef, useState } from 'react'
 import { apiRequest, errorMessage } from './api/client'
 import { BackLink, SupportPageLayout, type HeaderAccountProps } from './ui'
@@ -85,6 +86,10 @@ export function NotificationsList({
 }
 
 export default function Notifications(props: HeaderAccountProps = {}) {
+  return <FeedPage header={props} legacy={<LegacyNotifications {...props}/>}/>
+}
+
+function LegacyNotifications(props: HeaderAccountProps) {
   const [items, setItems] = useState<Notice[] | null>(null)
   const [offset, setOffset] = useState(0)
   const [error, setError] = useState('')

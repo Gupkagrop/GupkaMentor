@@ -162,6 +162,8 @@ export function resolveRouteSeo(
         robots: 'index, follow',
         canonicalPath: `/${route.document}`,
       }
+    case 'share':
+      return { title:'Витрина проекта · GupkaMentor', description:'Просмотр опубликованных разделов проекта.', robots:'noindex, nofollow', canonicalPath:null }
     case 'invite':
       return {
         ...privateDescriptions.invite,

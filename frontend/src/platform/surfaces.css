@@ -5,7 +5,7 @@
   text-wrap: balance;
 }
 .registration-content h2 { font-size: clamp(24px, 3vw, 30px); line-height: 1.18 }
-.registration-main .registration-content, .gm-frame :is(.onboarding-card, .project-card) {
+.registration-main .registration-content, .gm-frame :is(.onboarding-card, .project-card:not(.projects-card)) {
   background: var(--gm-raised);
   border: 1px solid var(--gm-frame-edge);
   box-shadow: var(--gm-shadow-card);
@@ -30,6 +30,11 @@
   .byok-panel .byok-btn--primary:enabled:hover { background: var(--gm-key-dark-hover); color: var(--gm-key-dark-fg) }
 }
 @media (max-width: 767px) {
+  .gm-frame .projects-sort { min-width:0; max-width:100%; flex-wrap:wrap }
+  .gm-frame .projects-sort select { min-width:0; max-width:100%; flex:1 1 200px }
+  .gm-frame .projects-actions > * { flex:1 1 auto }
+  .gm-frame .projects-card .ev-summary { gap:8px }
+  .gm-frame .ev-weeks { margin-left:0 }
   :is(.registration-form, .platform-modal-body, .workspace) :is(input:not([type=checkbox],[type=radio]), textarea, select) { font-size: 16px }
   .registration-topbar { padding-top: max(12px, env(safe-area-inset-top)) }
   .registration-main { padding-bottom: max(24px, env(safe-area-inset-bottom)) }

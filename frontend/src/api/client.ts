@@ -346,6 +346,9 @@ function buildHttpApiError(response: Response, rawText: string, ctx: RequestCont
     unauthorizedHandler?.(ctx.sentToken)
   }
 
+  if (ctx.useAuth && typeof window!=='undefined' && (code==='MAINTENANCE_MODE' || code==='AI_DAILY_QUOTA_EXCEEDED')) {
+    window.dispatchEvent(new CustomEvent('gm-service-warning',{detail:message}))
+  }
   return new ApiError(response.status, code, message, details, retryAfterSeconds)
 }
 
