@@ -27,6 +27,8 @@ class ChatCompletionRequest:
     response_format: dict[str, Any] | None = None
     model: str | None = None
     temperature: float | None = None
+    on_delta: Callable[[str], Awaitable[None]] | None = field(default=None, repr=False)
+    first_delta_at: float | None = field(default=None, init=False)
 
 
 BeforePhysicalSendHook = Callable[[ChatCompletionRequest, bool], None]

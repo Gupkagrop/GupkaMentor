@@ -406,7 +406,7 @@ export async function sendTurnWithRecovery(
       if (!(error instanceof ApiError)) throw error
 
       const isRateLimit = error.status === 429 && (error.code === 'LLM_BUSY' || error.code === 'RATE_LIMITED')
-      if (isRateLimit && attempt < maxRetries) {
+      if (isRateLimit && !(useStream && error.code === 'LLM_BUSY') && attempt < maxRetries) {
         const waitSeconds = error.retryAfterSeconds ?? 3
         onStatus?.(`Модель занята, повторная отправка через ${waitSeconds} с…`)
         const delayMs = retryDelayMsOverride ?? waitSeconds * 1000

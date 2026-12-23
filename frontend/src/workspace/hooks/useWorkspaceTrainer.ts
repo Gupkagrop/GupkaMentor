@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { MAX_MESSAGE_CHARS, messageLength } from '../../api/messageLimits'
+import { useRetryDelay } from '../../useGeneration'
 import { ApiError, errorMessage } from '../../api/client'
 import {
   dialogDetailToView,
@@ -473,6 +474,7 @@ export function useWorkspaceTrainer(params: {
     return generation
   }, [])
   const sendAbortRef = useRef<AbortController | null>(null)
+  const { remaining, pause } = useRetryDelay()
   const [pendingDialog, setPendingDialog] = useState<string>()
   const [chatError, setChatError] = useState('')
   const [sendError, setSendError] = useState<{ mode: TrainerMode; details: string }>()
@@ -604,7 +606,7 @@ export function useWorkspaceTrainer(params: {
               : null
       const preserveComposer = shouldPreserveComposerOnSend({ override, quickReplySourceIds, topic })
       const hasTooManyMaterials = !useOriginalSources && quickReplySourceIds === undefined && materialIds.length > 20
-      if (sendLock.current || content.length < 1 || messageLength(content) > MAX_MESSAGE_CHARS || hasTooManyMaterials) return
+      if (remaining || sendLock.current || content.length < 1 || messageLength(content) > MAX_MESSAGE_CHARS || hasTooManyMaterials) return
       if (!override && !useOriginalSources && quickReplySourceIds === undefined && content === draft.trim() && draftMode !== trainerMode) return
 
       const effectiveDialogScope = override?.mode
@@ -841,6 +843,7 @@ export function useWorkspaceTrainer(params: {
           return
         }
         if (seq !== sendSeqRef.current) return
+        pause(error)
         if (!preserveComposer) lastFailedDraftRef.current = content
         const failedParams = buildFailedSendSnapshot({
           text,
@@ -897,6 +900,8 @@ export function useWorkspaceTrainer(params: {
       }
     },
     [
+      pause,
+      remaining,
       activeDialogs,
       activeField,
       authorName,
@@ -1132,6 +1137,7 @@ export function useWorkspaceTrainer(params: {
     draftOperations,
     applyingModules,
     pendingDialog,
+    retrySeconds: remaining,
     chatError,
     sendError: sendError?.mode === trainerMode ? sendError.details : undefined,
     canRetrySend: Boolean(lastFailedSend && lastFailedSend.mode === trainerMode),

@@ -25,6 +25,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { useElapsed, useRetryDelay } from '../useGeneration'
 import { errorMessage } from '../api/client'
 import {
   CHAT_STATUS_LABELS,
@@ -95,6 +96,14 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
 
   // Выполнение хода
   const [sending, setSending] = useState(false)
+  const { remaining, pause } = useRetryDelay()
+  const elapsed = useElapsed(sending)
+  const [partial, setPartial] = useState('')
+  const [question, setQuestion] = useState('')
+  const follow = useRef(true)
+  useEffect(() => {
+    if (partial && sending && follow.current) endRef.current?.scrollIntoView({ block: 'end' })
+  }, [partial, sending])
   const [statusLabel, setStatusLabel] = useState('')
   const [chatError, setChatError] = useState('')
   const [limitExceeded, setLimitExceeded] = useState(false)
@@ -349,7 +358,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
 
   const handleSend = useCallback(async () => {
     const content = composer.trim()
-    if (!content || sending || extractBusy || messageLength(content) > MAX_MESSAGE_CHARS) return
+    if (!content || remaining || sending || extractBusy || messageLength(content) > MAX_MESSAGE_CHARS) return
 
     const controller = new AbortController()
     abortRef.current = controller
@@ -361,6 +370,19 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
 
     setLimitExceeded(false)
     setSending(true)
+    follow.current = true
+    setPartial('')
+    setQuestion(content)
+    let buffer = ''
+    let frame = 0
+    const onDelta = (text: string) => {
+      if (controller.signal.aborted) return
+      buffer += text
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0
+        if (!controller.signal.aborted && abortRef.current === controller) setPartial(buffer)
+      })
+    }
     setStatusLabel(CHAT_STATUS_LABELS.thinking)
     setChatError('')
     setComposer('')
@@ -377,6 +399,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
             },
             options: {
               signal: controller.signal,
+              onDelta,
               onStatus: status => setStatusLabel(CHAT_STATUS_LABELS[status] ?? 'Формирую ответ…'),
             },
           })
@@ -391,6 +414,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
             },
             options: {
               signal: controller.signal,
+              onDelta,
               onStatus: status => setStatusLabel(CHAT_STATUS_LABELS[status] ?? 'Формирую ответ…'),
             },
           })
@@ -415,10 +439,12 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
       }
     } catch (error) {
       if (abortRef.current !== controller) return
+      if (!controller.signal.aborted) pause(error)
       setComposer(content)
       setAttachments(pendingAttachments)
       if (!controller.signal.aborted) setChatError(errorMessage(error, 'Не удалось получить ответ ассистента.'))
     } finally {
+      cancelAnimationFrame(frame)
       if (abortRef.current === controller) {
         abortRef.current = null
         setSending(false)
@@ -434,6 +460,8 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
     extractBusy,
     onNavigate,
     sending,
+    pause,
+    remaining,
   ])
 
   const handleComposerKeyDown = useCallback(
@@ -704,10 +732,12 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
             </div>
           )}
 
-          <div className="chat-messages">
+          <div className="chat-messages" onScroll={({ currentTarget: box }) => {
+            follow.current = box.scrollHeight - box.scrollTop - box.clientHeight < 72
+          }}>
             {threadLoading && <p className="chat-empty-state" role="status">Загрузка сообщений…</p>}
 
-            {!threadLoading && messages.length === 0 && (
+            {!threadLoading && !sending && messages.length === 0 && (
               <div className="chat-welcome">
                 <h1>Свободный чат</h1>
                 <p>
@@ -762,10 +792,19 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
               </article>
             ))}
 
+            {sending && <article className="chat-msg chat-msg--user">
+              <div className="chat-msg-meta">Вы</div>
+              <p className="chat-user-text">{question}</p>
+            </article>}
+            {sending && partial && <article className="chat-msg chat-msg--assistant chat-partial" aria-busy="true">
+              <div className="chat-msg-meta">Ассистент</div>
+              <p className="chat-user-text">{partial}</p>
+            </article>}
             {sending && (
               <div className="chat-live-status" role="status" aria-live="polite">
                 <span className="chat-live-dot" aria-hidden="true" />
-                <span>{statusLabel || 'Формирую ответ…'}</span>
+                <span>{partial ? 'Печатаю…' : statusLabel || 'Формирую ответ…'}</span>
+                <span aria-hidden="true">{elapsed}</span>
               </div>
             )}
 
@@ -877,11 +916,11 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
                 <button
                   type="button"
                   className="chat-send-btn"
-                  disabled={!composer.trim() || extractBusy}
+                  disabled={!composer.trim() || extractBusy || remaining > 0}
                   onClick={() => void handleSend()}
                 >
                   <Send size={14} aria-hidden="true" />
-                  <span>Отправить</span>
+                  <span>{remaining ? `Повтор через ${remaining} с` : 'Отправить'}</span>
                 </button>
               )}
             </div>

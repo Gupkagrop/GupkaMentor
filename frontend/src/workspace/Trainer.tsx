@@ -1,3 +1,4 @@
+import { useElapsed } from '../useGeneration'
 import { MAX_MESSAGE_CHARS, MESSAGE_LIMIT_NOTICE, messageCounter, messageLength } from '../api/messageLimits'
 import { AnswerTools } from '../platform/AnswerTools'
 import { ProposalChanges } from './ProposalChanges'
@@ -269,6 +270,7 @@ type TrainerProps = {
   staleDrafts?: Record<string, StaleDraftInfo>
   draftOperations: ReadonlyMap<string, DraftOperation>
   busy: boolean
+  retrySeconds?: number
   statusNotice?: string
   liveSteps?: TrainerStreamStep[]
   memoryCount?: number
@@ -760,6 +762,7 @@ export function Trainer({
   staleDrafts = {},
   draftOperations,
   busy,
+  retrySeconds,
   statusNotice,
   liveSteps = [],
   memoryCount = 0,
@@ -791,7 +794,8 @@ export function Trainer({
   const [limitExceeded, setLimitExceeded] = useState(false)
   const counter = messageCounter(draft)
   const valid = draft.trim().length > 0 && messageLength(draft) <= MAX_MESSAGE_CHARS
-  const canSend = !busy && valid && (!draftMode || draftMode === mode)
+  const elapsed = useElapsed(Boolean(busy))
+  const canSend = !retrySeconds && !busy && valid && (!draftMode || draftMode === mode)
   const availableMaterials = materials.filter(item => !materialIds.includes(item.code))
   const modeLabel = TRAINER_MODE_LABELS[mode]
   const multiTargets = detectTrainerMultiTargets(draft, mode)
@@ -1138,7 +1142,7 @@ export function Trainer({
             <div className="trainer-live-card" role="status" aria-live="polite">
               <div className="trainer-live-status">
                 <span className="trainer-live-dot" aria-hidden="true" />
-                <span>{statusNotice || 'Обдумывает запрос…'}</span>
+                <span>{statusNotice || 'Обдумывает запрос…'}<span aria-hidden="true">{elapsed}</span></span>
               </div>
               {liveSteps.length > 0 && (
                 <ul className="trainer-live-steps">

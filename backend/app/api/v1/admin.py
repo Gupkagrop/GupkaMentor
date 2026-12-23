@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import DbSessionDep, SessionFactoryDep, SettingsDep
 from app.core.errors import COMMON_ERROR_RESPONSES, AppError
 from app.core.security import CurrentUserDep
+from app.llm.metrics import ProviderStats, provider_stats
 from app.services.accounts import erase_account
 from app.services.admin import (
     AdminAccountOut,
@@ -73,6 +74,7 @@ class AdminDayUsage(BaseModel):
 
 
 class AdminMetrics(BaseModel):
+    providers: list[ProviderStats]
     timezone: str = "Asia/Yekaterinburg"
     build_sha: str = "dev"
     llm_model: str = "mock"
@@ -145,6 +147,7 @@ async def admin_metrics(
         )
     ).all()
     return AdminMetrics(
+        providers=provider_stats(),
         build_sha=settings.app_build_sha,
         llm_model=settings.active_llm_model,
         retained_projects_created=(

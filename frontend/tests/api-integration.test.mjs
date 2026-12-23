@@ -1586,3 +1586,14 @@ test('гигиена frontend/src: 0 mock*.ts, 0 импортов mock* и local
   assert.deepEqual(mockImports, [])
   assert.deepEqual(storageHits, ['api/client.ts'])
 })
+
+test('SSE наставника передаёт задержку LLM_BUSY без автоматического повтора', async () => {
+  mockFetch(() => new Response('event: error\ndata: {"status_code":429,"code":"LLM_BUSY","retry_after_seconds":17}\n\n',
+    { headers: { 'Content-Type': 'text/event-stream' } }))
+  await assert.rejects(trainerMod.sendTurnWithRecovery({
+    projectId: 'p1', dialogId: 'd1', isFirst: false, useStream: true,
+    payload: { client_message_id: 'cm-busy', content: 'Вопрос', mode: 'general' },
+    retryDelayMsOverride: 0,
+  }), { status: 429, code: 'LLM_BUSY', retryAfterSeconds: 17 })
+  assert.equal(fetchCalls.length, 1)
+})

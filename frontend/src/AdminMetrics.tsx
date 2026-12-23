@@ -16,6 +16,15 @@ type Day = {
 }
 
 type Metrics = {
+  providers?: Array<{
+    provider: string
+    model: string
+    attempts: number
+    errors: number
+    repairs: number
+    p95_ms: number
+    first_text_p95_ms: number | null
+  }>
   timezone: string
   build_sha?: string
   llm_model?: string
@@ -65,6 +74,22 @@ export function AdminMetricsContent({ metrics }: { metrics: Metrics }) {
     <p className="admin-note">
       Сборка: <code>{metrics.build_sha ?? '—'}</code> · Модель ИИ: <code>{metrics.llm_model ?? '—'}</code>.
     </p>
+    {!!metrics.providers?.length && <section>
+      <h3>Скорость моделей</h3>
+      <p className="admin-note">До 200 последних вызовов каждой модели с запуска сервера, включая очередь. P95 — время, в которое укладываются 95% вызовов. Первый текст измеряется в потоковом чате.</p>
+      <div className="admin-table-wrap" tabIndex={0} role="region" aria-label="Скорость моделей">
+        <table className="admin-table">
+          <thead><tr>{['Провайдер и модель', 'Вызовы', 'Ошибки', 'Исправления', 'Первый текст P95', 'Всего P95'].map(title => <th scope="col" key={title}>{title}</th>)}</tr></thead>
+          <tbody>{metrics.providers.map(row => <tr key={row.provider}>
+            <th scope="row">{row.provider} · {row.model}</th>
+            <td>{row.attempts}</td><td>{row.errors} ({number.format(100 * row.errors / row.attempts)}%)</td>
+            <td>{row.repairs}</td>
+            <td>{row.first_text_p95_ms == null ? '—' : number.format(row.first_text_p95_ms) + ' мс'}</td>
+            <td>{number.format(row.p95_ms)} мс</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </section>}
     <p className="admin-note">Создано за период и сейчас доступно {metrics.retained_projects_created}. Всего сохранённых проектов {metrics.retained_projects_total}.</p>
     <p className="admin-note">Дни по {metrics.timezone}. Ошибки считаются среди завершённых попыток с вызовом модели. Среднее время включает подготовку и повторный синтез. <code>0 / 0</code> — зафиксированный нулевой расход; «Нет замера (до учёта токенов)» — старые вызовы без счётчика; «—» — запросов не было.</p>
     <div className="admin-table-wrap" tabIndex={0} role="region" aria-label="Таблица активности ИИ-провайдеров">

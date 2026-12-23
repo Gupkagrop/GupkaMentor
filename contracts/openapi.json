@@ -554,6 +554,13 @@
             "title": "Llm Model",
             "type": "string"
           },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderStats"
+            },
+            "title": "Providers",
+            "type": "array"
+          },
           "retained_projects_created": {
             "title": "Retained Projects Created",
             "type": "integer"
@@ -569,6 +576,7 @@
           }
         },
         "required": [
+          "providers",
           "retained_projects_created",
           "retained_projects_total",
           "days",
@@ -6342,6 +6350,56 @@
           }
         },
         "title": "ProjectsHubOut",
+        "type": "object"
+      },
+      "ProviderStats": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "first_text_p95_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Text P95 Ms"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "p95_ms": {
+            "title": "P95 Ms",
+            "type": "integer"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "repairs": {
+            "title": "Repairs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "attempts",
+          "errors",
+          "repairs",
+          "p95_ms",
+          "first_text_p95_ms"
+        ],
+        "title": "ProviderStats",
         "type": "object"
       },
       "PublicShareBacklogItemOut": {

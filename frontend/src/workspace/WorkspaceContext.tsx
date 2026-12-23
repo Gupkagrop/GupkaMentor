@@ -162,6 +162,7 @@ export interface WorkspaceState {
   pendingDialog: string | undefined
   assemblingCanvas: boolean
   chatError: string
+  retrySeconds?: number
   sendError?: string
   canRetrySend: boolean
   chatStatusNotice: string
@@ -878,6 +879,7 @@ export function WorkspaceProvider({
         pendingDialog: trainer.pendingDialog,
         assemblingCanvas,
         chatError: trainer.chatError,
+        retrySeconds: trainer.retrySeconds,
         sendError: trainer.sendError,
         canRetrySend: trainer.canRetrySend,
         chatStatusNotice: trainer.chatStatusNotice,

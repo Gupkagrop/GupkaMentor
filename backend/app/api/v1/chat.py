@@ -21,6 +21,7 @@ from app.api.disconnect import (
     is_client_disconnected,
     run_with_disconnect_cancel,
 )
+from app.api.v1.stream_errors import retry_hint
 from app.core.errors import COMMON_ERROR_RESPONSES, AppError
 from app.core.logging import SecretRedactingFilter
 from app.core.rate_limit import extract_client_ip
@@ -86,7 +87,12 @@ def _make_safe_error_event(exc: BaseException) -> ServerSentEvent:
         safe_message = SecretRedactingFilter.redact(exc.message)[:300]
         return ServerSentEvent(
             event="error",
-            data={"code": safe_code, "message": safe_message, "status_code": exc.status_code},
+            data={
+                "code": safe_code,
+                "message": safe_message,
+                "status_code": exc.status_code,
+                **retry_hint(exc),
+            },
         )
     if isinstance(exc, TimeoutError):
         return ServerSentEvent(
@@ -115,7 +121,7 @@ def _stream_chat_sse(
     ],
     request: Request | None = None,
 ) -> AsyncIterable[ServerSentEvent]:
-    """Стримит события status и терминальное done/error для хода свободного чата."""
+    """Передаёт status, фрагменты delta и терминальное done/error для хода свободного чата."""
 
     async def _generator() -> AsyncIterable[ServerSentEvent]:
         if request is not None and await is_client_disconnected(request):
@@ -126,8 +132,9 @@ def _stream_chat_sse(
         disconnected = False
 
         async def _on_event(evt: dict[str, Any]) -> None:
-            with contextlib.suppress(asyncio.QueueFull):
-                queue.put_nowait(ServerSentEvent(event="status", data=evt))
+            await queue.put(
+                ServerSentEvent(event="delta" if evt.get("type") == "delta" else "status", data=evt)
+            )
 
         async def _runner_task() -> None:
             nonlocal terminal_event
@@ -141,14 +148,7 @@ def _stream_chat_sse(
                 raise
             except BaseException as exc:
                 terminal_event = _make_safe_error_event(exc)
-            finally:
-                while True:
-                    try:
-                        queue.put_nowait(_SSE_SENTINEL)
-                        break
-                    except asyncio.QueueFull:
-                        with contextlib.suppress(asyncio.QueueEmpty):
-                            queue.get_nowait()
+            await queue.put(_SSE_SENTINEL)
 
         task = asyncio.create_task(_runner_task())
         try:

@@ -1,9 +1,9 @@
 name: ci
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   push:
-    branches: [main]
+    branches: [main, dev]
 
 permissions:
   contents: read
@@ -65,3 +65,15 @@ jobs:
         run: npm run build
       - name: Test frontend
         run: node --test tests/*.test.mjs
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - name: Browser SSE smoke test
+        working-directory: backend
+        timeout-minutes: 4
+        run: |
+          python -m pip install -r requirements-dev.txt
+          npm install --prefix "$RUNNER_TEMP/sse" --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
+          NODE_PATH="$RUNNER_TEMP/sse/node_modules" python -m scripts.browser_sse

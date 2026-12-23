@@ -1,0 +1,84 @@
+"""Скользящее окно без содержимого сообщений и пользовательских идентификаторов."""
+
+import asyncio
+import math
+from collections import defaultdict, deque
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import NamedTuple
+
+from pydantic import BaseModel
+
+from app.llm.base import ChatCompletionRequest
+
+
+class ProviderStats(BaseModel):
+    provider: str
+    model: str
+    attempts: int
+    errors: int
+    repairs: int
+    p95_ms: int
+    first_text_p95_ms: int | None
+
+
+class Sample(NamedTuple):
+    duration: int
+    first: int | None
+    failed: bool
+    repair: bool
+
+
+_samples: dict[tuple[str, str], deque[Sample]] = defaultdict(lambda: deque(maxlen=200))
+
+
+@contextmanager
+def observe(
+    provider: str, model: str, request: ChatCompletionRequest, repair: bool
+) -> Iterator[None]:
+    if provider in ("mock", "byok"):
+        yield
+        return
+    clock = asyncio.get_running_loop().time
+    start = clock()
+    failed = False
+    try:
+        yield
+    except Exception:
+        failed = True
+        raise
+    finally:
+        task = asyncio.current_task()
+        if not task or not task.cancelling():
+            first = request.first_delta_at
+            _samples[provider, model].append(
+                Sample(
+                    round((clock() - start) * 1000),
+                    round((first - start) * 1000) if first else None,
+                    failed,
+                    repair,
+                )
+            )
+
+
+def _p95(values: list[int]) -> int:
+    return sorted(values)[math.ceil(len(values) * 0.95) - 1]
+
+
+def provider_stats() -> list[ProviderStats]:
+    result = []
+    for (provider, model), window in sorted(_samples.items()):
+        samples = list(window)
+        first = [s.first for s in samples if s.first is not None]
+        result.append(
+            ProviderStats(
+                provider=provider,
+                model=model,
+                attempts=len(samples),
+                errors=sum(s.failed for s in samples),
+                repairs=sum(s.repair for s in samples),
+                p95_ms=_p95([s.duration for s in samples]),
+                first_text_p95_ms=_p95(first) if first else None,
+            )
+        )
+    return result

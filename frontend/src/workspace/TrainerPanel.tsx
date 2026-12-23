@@ -263,6 +263,7 @@ export function TrainerPanel() {
           draftErrors={draftErrors}
           staleDrafts={staleDrafts}
           draftOperations={draftOperations}
+          retrySeconds={state.retrySeconds}
           busy={Boolean(pendingDialog)}
           statusNotice={chatStatusNotice}
           liveSteps={state.liveSteps}
@@ -302,7 +303,7 @@ export function TrainerPanel() {
             <button
               type="button"
               className="text-button"
-              disabled={!canTriggerTrainerRetry(pendingDialog, draft, state.canRetrySend)}
+              disabled={Boolean(state.retrySeconds) || !canTriggerTrainerRetry(pendingDialog, draft, state.canRetrySend)}
               onClick={() => {
                 if (state.canRetrySend) {
                   void actions.retryLastSend()
@@ -313,7 +314,7 @@ export function TrainerPanel() {
                 }
               }}
             >
-              {trainerMode === 'research_analysis' ? 'Повторить анализ' : 'Повторить'}
+              {state.retrySeconds ? `Повтор через ${state.retrySeconds} с` : trainerMode === 'research_analysis' ? 'Повторить анализ' : 'Повторить'}
             </button>
             {trainerMode === 'research_analysis' && <button type="button" className="text-button" onClick={openManualFinding}>Ввести вывод вручную</button>}
           </div>

@@ -17,6 +17,7 @@ from app.llm.base import (
     InsufficientRemainingTimeError,
     TurnTelemetry,
 )
+from app.llm.metrics import observe
 from app.llm.registry import ProviderChainTransport, ProviderEntry
 
 __all__ = ["LLMGateway"]
@@ -146,18 +147,21 @@ class LLMGateway:
                     async with asyncio.timeout_at(attempt_deadline):
                         await entry.transport.prepare_auth(deadline=attempt_deadline)
 
-                response = await self._call_single_entry(
-                    entry=entry,
-                    request=request,
-                    attempt_deadline=attempt_deadline,
-                    telemetry=telemetry,
-                    accept_meta=accept_meta,
-                    before_physical_send=_scoped_before_send,
-                    use_legacy_slot=use_legacy_slot,
-                )
+                with observe(entry.name, entry.model, request, telemetry.repair_triggered):
+                    response = await self._call_single_entry(
+                        entry=entry,
+                        request=request,
+                        attempt_deadline=attempt_deadline,
+                        telemetry=telemetry,
+                        accept_meta=accept_meta,
+                        before_physical_send=_scoped_before_send,
+                        use_legacy_slot=use_legacy_slot,
+                    )
             except InsufficientRemainingTimeError:
                 raise
             except AppError as exc:
+                if request.first_delta_at is not None:
+                    raise
                 last_error = exc
                 if (
                     has_next
@@ -175,6 +179,8 @@ class LLMGateway:
                     continue
                 raise
             except TimeoutError as exc:
+                if request.first_delta_at is not None:
+                    raise
                 last_error = exc
                 if has_next and (deadline - loop.time()) >= _FAILOVER_MIN_REMAINING_S:
                     self._failed_in_turn.add(entry.name)

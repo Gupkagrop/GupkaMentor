@@ -419,7 +419,10 @@ function sseFrameToApiError(frame: SseEventFrame): ApiError {
         : 'Ошибка при получении потокового ответа.'
     const details =
       rec.details && typeof rec.details === 'object' ? (rec.details as JsonObject) : null
-    return new ApiError(statusCode, code, message, details)
+    const seconds = rec.retry_after_seconds
+    const delay = code === 'LLM_BUSY' && typeof seconds === 'number' && Number.isInteger(seconds)
+      && seconds >= 1 && seconds <= 60 ? seconds : null
+    return new ApiError(statusCode, code, message, details, delay)
   }
   const fallbackMessage =
     typeof frame.data === 'string' && frame.data.trim()
@@ -494,7 +497,7 @@ export async function apiDownload(
   }
 }
 
-/** Читает SSE-поток (status/step/done/error) поверх fetch + ReadableStream и возвращает полезную нагрузку done. */
+/** Читает SSE-поток (status/step/delta/done/error) поверх fetch + ReadableStream и возвращает полезную нагрузку done. */
 export async function apiStreamSse<TDone>(
   path: string,
   options?: ApiStreamSseOptions,

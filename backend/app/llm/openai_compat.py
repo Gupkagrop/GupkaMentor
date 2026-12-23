@@ -7,6 +7,7 @@ import json
 import logging
 import re
 from collections import deque
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -48,7 +49,7 @@ def _sanitize_retry_after(raw: str | None) -> str:
     if raw is None:
         return "5"
     cleaned = raw.strip()
-    if not cleaned.isascii() or not cleaned.isdigit():
+    if len(cleaned) > 8 or not cleaned.isascii() or not cleaned.isdigit():
         return "5"
     value = int(cleaned)
     if 1 <= value <= 60:
@@ -301,6 +302,88 @@ def _parse_openai_response(
     )
 
 
+def _invalid_stream() -> AppError:
+    return AppError(
+        code="LLM_PROVIDER_ERROR", message="Поток модели прерван или повреждён", status_code=502
+    )
+
+
+async def _stream_frames(response: httpx.Response) -> AsyncIterator[bytes]:
+    # Ограничиваем и служебные поля, и незавершённые строки до разбора JSON.
+    pending = bytearray()
+    lines: list[bytes] = []
+    total = 0
+    async for chunk in response.aiter_bytes():
+        total += len(chunk)
+        if total > 8 * 1024 * 1024:
+            raise _invalid_stream()
+        pending.extend(chunk)
+        parts = pending.split(b"\n")
+        pending = parts.pop()
+        if len(pending) > _MAX_RESPONSE_BYTES:
+            raise _invalid_stream()
+        for part in parts:
+            line = bytes(part).removesuffix(b"\r")
+            if line.startswith(b"data:"):
+                lines.append(line[5:].lstrip())
+            elif not line and lines:
+                yield b"\n".join(lines)
+                lines.clear()
+    if pending or lines:
+        raise _invalid_stream()
+
+
+async def _read_chat_stream(
+    response: httpx.Response, request: ChatCompletionRequest, model: str
+) -> ChatCompletionResponse:
+    assert request.on_delta is not None
+    parts: list[str] = []
+    size = 0
+    reason = None
+    usage = None
+    finished = False
+    async for raw in _stream_frames(response):
+        if raw.strip() == b"[DONE]":
+            finished = True
+            break
+        frame = _decode_json_object(raw)
+        if "error" in frame:
+            raise _invalid_stream()
+        model = _sanitize_model_id(frame.get("model"), model)
+        usage = frame.get("usage") or usage
+        choices = frame.get("choices")
+        if choices == []:
+            continue
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise _invalid_stream()
+        choice = choices[0]
+        if choice.get("error") or choice.get("finish_reason") == "error":
+            raise _invalid_stream()
+        delta = choice.get("delta") or {}
+        if not isinstance(delta, dict):
+            raise _invalid_stream()
+        text = delta.get("content")
+        if isinstance(text, str) and text:
+            size += len(text.encode())
+            if size > _MAX_RESPONSE_BYTES or reason:
+                raise _invalid_stream()
+            parts.append(text)
+            if request.first_delta_at is None:
+                request.first_delta_at = asyncio.get_running_loop().time()
+            await request.on_delta(text)
+        reason = choice.get("finish_reason") or reason
+    if not finished and not reason:
+        raise _invalid_stream()
+    return _parse_openai_response(
+        {
+            "model": model,
+            "usage": usage,
+            "choices": [{"finish_reason": reason, "message": {"content": "".join(parts)}}],
+        },
+        fallback_model=model,
+    )
+
+
 class OpenAICompatibleProvider:
     """Адаптер любого OpenAI-совместимого /chat/completions провайдера (Cloud.ru, OpenRouter)."""
 
@@ -383,7 +466,8 @@ class OpenAICompatibleProvider:
                     )
                 except _TransientRetryableError as exc:
                     if (
-                        transient_retries >= 1
+                        request.first_delta_at is not None
+                        or transient_retries >= 1
                         or (deadline - loop.time()) <= _TRANSIENT_RETRY_MIN_REMAINING_S
                     ):
                         raise exc.app_error from exc
@@ -434,6 +518,9 @@ class OpenAICompatibleProvider:
             **self._extra_headers,
         }
         wire_payload = self._build_wire_payload(request)
+        if request.on_delta is not None:
+            wire_payload["stream"] = True
+            headers["Accept"] = "text/event-stream"
         status_code: int | None = None
 
         if on_completions_http is not None:
@@ -499,6 +586,13 @@ class OpenAICompatibleProvider:
                         status_code=502,
                     )
 
+                if request.on_delta and response.headers.get("content-type", "").lower().startswith(
+                    "text/event-stream"
+                ):
+                    result = await _read_chat_stream(response, request, str(wire_payload["model"]))
+                    if on_completions_http is not None:
+                        on_completions_http(False)
+                    return result
                 raw_body = await _read_limited_bytes(response)
                 if on_completions_http is not None:
                     on_completions_http(False)

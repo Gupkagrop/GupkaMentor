@@ -111,10 +111,13 @@ function isAllowedExtension(ext: string): boolean {
   return (ALLOWED_IMPORT_EXTENSIONS as readonly string[]).includes(ext)
 }
 
-function handleStreamFrame(frame: SseEventFrame, onStatus?: (status: string) => void): void {
+function handleStreamFrame(frame: SseEventFrame, options?: ChatTurnOptions): void {
+  if (frame.event === 'delta' && frame.data && typeof frame.data === 'object' && 'text' in frame.data) {
+    if (typeof frame.data.text === 'string') options?.onDelta?.(frame.data.text)
+  }
   if (frame.event === 'status' && frame.data && typeof frame.data === 'object' && 'status' in frame.data) {
     const value = (frame.data as { status?: unknown }).status
-    if (typeof value === 'string') onStatus?.(value)
+    if (typeof value === 'string') options?.onStatus?.(value)
   }
 }
 
@@ -124,6 +127,7 @@ function shouldFallbackToJson(error: unknown): boolean {
 }
 
 export interface ChatTurnOptions {
+  onDelta?: (text: string) => void
   signal?: AbortSignal
   onStatus?: (status: string) => void
 }
@@ -220,7 +224,7 @@ export const chatApi = {
         signal: options?.signal,
         timeoutMs: CHAT_LLM_TIMEOUT_MS,
         extraHeaders: getLlmRequestHeaders(),
-        onEvent: frame => handleStreamFrame(frame, options?.onStatus),
+        onEvent: frame => handleStreamFrame(frame, options),
       },
     )
   },
@@ -245,7 +249,7 @@ export const chatApi = {
       signal: options?.signal,
       timeoutMs: CHAT_LLM_TIMEOUT_MS,
       extraHeaders: getLlmRequestHeaders(),
-      onEvent: frame => handleStreamFrame(frame, options?.onStatus),
+      onEvent: frame => handleStreamFrame(frame, options),
     })
   },
 
@@ -258,6 +262,10 @@ export const chatApi = {
     let sawEvent = false
     const wrappedOptions: ChatTurnOptions = {
       signal: params.options?.signal,
+      onDelta: text => {
+        sawEvent = true
+        params.options?.onDelta?.(text)
+      },
       onStatus: status => {
         sawEvent = true
         params.options?.onStatus?.(status)

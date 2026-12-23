@@ -815,10 +815,16 @@ async def send_chat_message(
 
         try:
             await gateway.prepare_auth(deadline=deadline)
+
+            async def emit_delta(text: str) -> None:
+                if on_event is not None:
+                    await on_event({"type": "delta", "text": text})
+
             completion = await gateway.call_model(
                 ChatCompletionRequest(
                     messages=wire_messages,
                     session_id=f"chat:{thread_id}",
+                    on_delta=emit_delta if on_event else None,
                     function_call="none",
                     functions=[],
                     max_tokens=settings.llm_max_tokens,

@@ -22,6 +22,7 @@ from app.api.disconnect import (
     is_client_disconnected,
     run_with_disconnect_cancel,
 )
+from app.api.v1.stream_errors import retry_hint
 from app.core.errors import COMMON_ERROR_RESPONSES, AppError
 from app.core.logging import SecretRedactingFilter
 from app.core.rate_limit import extract_client_ip
@@ -103,7 +104,12 @@ def _make_safe_error_event(exc: BaseException) -> ServerSentEvent:
         safe_message = SecretRedactingFilter.redact(exc.message)[:300]
         return ServerSentEvent(
             event="error",
-            data={"code": safe_code, "message": safe_message, "status_code": exc.status_code},
+            data={
+                "code": safe_code,
+                "message": safe_message,
+                "status_code": exc.status_code,
+                **retry_hint(exc),
+            },
         )
     if isinstance(exc, TimeoutError):
         return ServerSentEvent(
@@ -143,6 +149,8 @@ def _stream_turn_sse(
         disconnected = False
 
         async def _on_event(evt: dict[str, Any]) -> None:
+            if evt.get("type") == "status" and evt.get("status") == "thinking":
+                return
             evt_type = str(evt.get("type") or "")
             sse_name = "status" if evt_type == "status" else "step"
             # Неблокирующая отправка: при переполнении промежуточный статус просто пропускается.
