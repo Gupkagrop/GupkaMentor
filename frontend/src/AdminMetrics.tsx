@@ -15,7 +15,15 @@ type Day = {
   avg_response_ms: number | null
 }
 
+export type StorageHealth = {
+  state: 'ok' | 'stale' | 'missing' | 'unknown' | 'disabled'
+  free_bytes: number | null
+  verified_at?: string | null
+  backup_bytes?: number | null
+}
+
 type Metrics = {
+  storage?: StorageHealth
   providers?: Array<{
     provider: string
     model: string
@@ -69,11 +77,33 @@ export function formatTokenUsageCell(
   }
 }
 
+export function StorageSummary({ storage }: { storage: StorageHealth }) {
+  const labels = {
+    ok: 'Копия проверена', stale: 'Копия старше 27 часов', missing: 'Нет подтверждённой копии',
+    unknown: 'Не удалось прочитать статус', disabled: 'Мониторинг не настроен',
+  }
+  const low = storage.free_bytes != null && storage.free_bytes < 1024 ** 3
+  return <section className="admin-storage" aria-label="Хранилище">
+    <div>
+      <span>Диск базы данных</span>
+      <strong>{storage.free_bytes == null ? 'Нет данных' : number.format(storage.free_bytes / 1024 ** 3) + ' ГиБ свободно'}</strong>
+      {low && <span role="alert">Осталось меньше 1 ГиБ</span>}
+    </div>
+    <div>
+      <span>Резервная копия SQLite</span>
+      <strong>{labels[storage.state]}</strong>
+      {storage.verified_at && <span>{new Date(storage.verified_at).toLocaleString('ru-RU')}
+        {storage.backup_bytes != null && ' · ' + number.format(storage.backup_bytes / 1024 ** 2) + ' МиБ'}</span>}
+    </div>
+  </section>
+}
+
 export function AdminMetricsContent({ metrics }: { metrics: Metrics }) {
   return <>
     <p className="admin-note">
       Сборка: <code>{metrics.build_sha ?? '—'}</code> · Модель ИИ: <code>{metrics.llm_model ?? '—'}</code>.
     </p>
+    {metrics.storage && <StorageSummary storage={metrics.storage} />}
     {!!metrics.providers?.length && <section>
       <h3>Скорость моделей</h3>
       <p className="admin-note">До 200 последних вызовов каждой модели с запуска сервера, включая очередь. P95 — время, в которое укладываются 95% вызовов. Первый текст измеряется в потоковом чате.</p>

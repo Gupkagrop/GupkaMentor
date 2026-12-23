@@ -269,6 +269,7 @@ test('Admin, AnnouncementEditor, AdminMetrics и /admin guard в App.tsx', async
     metrics: {
       timezone: 'Asia/Yekaterinburg',
       build_sha: 'a29fa1e',
+      storage: { state: 'stale', free_bytes: 512, verified_at: '2026-01-03T08:00:00Z', backup_bytes: 123456 },
       llm_model: 'openrouter/free',
       retained_projects_created: 3,
       retained_projects_total: 5,
@@ -277,6 +278,8 @@ test('Admin, AnnouncementEditor, AdminMetrics и /admin guard в App.tsx', async
     },
   }))
   assert.match(metricsContentHtml, /Сборка:/)
+  assert.match(metricsContentHtml, /Копия старше 27 часов/)
+  assert.match(metricsContentHtml, /Осталось меньше 1 ГиБ/)
   assert.match(metricsContentHtml, /a29fa1e/)
   assert.match(metricsContentHtml, /Модель ИИ:/)
   assert.match(metricsContentHtml, /openrouter\/free/)

@@ -148,6 +148,30 @@
   font: inherit;
 }
 
+.admin-storage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+}
+
+.admin-storage > div {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 16px;
+  border: 1px solid var(--gm-edge);
+  border-radius: var(--radius);
+  background: var(--gm-panel);
+  font-size: 13px;
+  color: var(--gm-heading-soft);
+}
+
+.admin-storage strong {
+  font-size: 16px;
+  color: var(--gm-heading);
+  font-variant-numeric: tabular-nums;
+}
+
 .admin-note {
   margin: 0;
   color: var(--gm-faint);

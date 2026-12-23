@@ -255,6 +255,8 @@ async def test_announcements_and_daily_metrics(app: FastAPI, client: AsyncClient
             )
     metrics = (await client.get("/api/v1/admin/metrics?days=2", headers=admin)).json()
     assert metrics["build_sha"] == "dev"
+    assert metrics["storage"]["state"] == "disabled"
+    assert metrics["storage"]["free_bytes"] > 0
     assert metrics["llm_model"] == "mock"
     assert metrics["retained_projects_created"] == 1
     assert metrics["errors_by_code"] == {"LLM_INVALID_JSON": 1}

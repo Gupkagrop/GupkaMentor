@@ -1,13 +1,13 @@
 // Проверяем частичный ответ до разрешения завершить генерацию.
 const assert = require('node:assert/strict')
 const { chromium } = require('playwright-core')
-const [, , port, email, password] = process.argv
-const base = 'http://127.0.0.1:' + port
+const [, , port, email, password, scheme] = process.argv
+const base = scheme + '://127.0.0.1:' + port
 
 async function run() {
   const browser = await chromium.launch({ channel: 'chrome' })
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+    const page = await browser.newPage({ ignoreHTTPSErrors: scheme === 'https', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
     page.setDefaultTimeout(9000)
     const errors = []
     const ids = []
@@ -22,6 +22,9 @@ async function run() {
     await page.addInitScript(token => localStorage.setItem('gupkamentor.auth.token.v1', token), (await response.json()).access_token)
     await page.context().addCookies([{ name: 'gm_cookie_notice', value: '1', url: base }])
     await page.goto(base + '/chat')
+    if (scheme === 'https') {
+      assert.equal(await page.evaluate(() => performance.getEntriesByType('navigation')[0].nextHopProtocol), 'h2')
+    }
     const field = page.locator('.chat-composer textarea')
     const button = page.locator('.chat-send-btn')
     await field.fill('Проверка потока')
@@ -53,6 +56,10 @@ async function run() {
     await page.reload()
     await answer.waitFor()
     assert.equal(await page.locator('.chat-msg--assistant').count(), 1)
+    await page.goto(base + '/admin')
+    await page.getByRole('button', { name: 'Система', exact: true }).click()
+    await page.locator('.admin-storage').getByText('Мониторинг не настроен').waitFor()
+    assert.equal(await page.locator('.admin-storage').evaluate(el => el.scrollWidth > el.clientWidth), false)
     assert.deepEqual(errors, [])
     console.log('SSE OK')
   } finally {

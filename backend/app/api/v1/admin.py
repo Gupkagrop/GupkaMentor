@@ -45,6 +45,7 @@ from app.services.admin import (
     list_audit_events,
     write_audit_event,
 )
+from app.services.storage_health import StorageHealth, storage_health
 from app.storage.database import begin_immediate
 from app.storage.models import AgentRun, Project, User, UserFeedback, utc_now
 
@@ -74,6 +75,7 @@ class AdminDayUsage(BaseModel):
 
 
 class AdminMetrics(BaseModel):
+    storage: StorageHealth
     providers: list[ProviderStats]
     timezone: str = "Asia/Yekaterinburg"
     build_sha: str = "dev"
@@ -147,6 +149,7 @@ async def admin_metrics(
         )
     ).all()
     return AdminMetrics(
+        storage=storage_health(settings),
         providers=provider_stats(),
         build_sha=settings.app_build_sha,
         llm_model=settings.active_llm_model,

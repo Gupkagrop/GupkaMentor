@@ -454,6 +454,7 @@ async def test_admin_rbac_users_revoke_audit_exports_banners_feedback_and_modes(
                 )
             )
         ops_before = (await client.get("/api/v1/admin/ops", headers=admin_h)).json()
+        assert ops_before["storage"]["state"] == "disabled"
         assert ops_before["stale_agent_runs"] == 1
         assert ops_before["stale_chat_runs"] == 1
         ops_reaped = (

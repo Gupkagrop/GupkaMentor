@@ -28,6 +28,7 @@ from app.services.quotas import (
     set_runtime_value,
     utc5_day_bounds,
 )
+from app.services.storage_health import StorageHealth, storage_health
 from app.storage.database import reap_stale_runs
 from app.storage.models import (
     AgentRun,
@@ -304,6 +305,7 @@ class AdminOpsOut(BaseModel):
 
     timezone: str = UTC5_NAME
     build_sha: str
+    storage: StorageHealth
     sqlite_journal_mode: str
     sqlite_foreign_keys: bool
     sqlite_quick_check: str
@@ -1717,6 +1719,7 @@ async def get_admin_ops(
 
     snapshot = await get_runtime_settings_snapshot(session, settings)
     return AdminOpsOut(
+        storage=storage_health(settings),
         build_sha=settings.app_build_sha,
         sqlite_journal_mode=journal_mode,
         sqlite_foreign_keys=fk_flag,

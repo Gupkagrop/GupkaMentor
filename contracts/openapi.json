@@ -569,6 +569,9 @@
             "title": "Retained Projects Total",
             "type": "integer"
           },
+          "storage": {
+            "$ref": "#/components/schemas/StorageHealth"
+          },
           "timezone": {
             "default": "Asia/Yekaterinburg",
             "title": "Timezone",
@@ -576,6 +579,7 @@
           }
         },
         "required": [
+          "storage",
           "providers",
           "retained_projects_created",
           "retained_projects_total",
@@ -665,6 +669,9 @@
             "title": "Stale Chat Runs",
             "type": "integer"
           },
+          "storage": {
+            "$ref": "#/components/schemas/StorageHealth"
+          },
           "timezone": {
             "default": "Asia/Yekaterinburg",
             "title": "Timezone",
@@ -684,6 +691,7 @@
         },
         "required": [
           "build_sha",
+          "storage",
           "sqlite_journal_mode",
           "sqlite_foreign_keys",
           "sqlite_quick_check",
@@ -7780,6 +7788,61 @@
           "expected_version"
         ],
         "title": "SprintUpdate",
+        "type": "object"
+      },
+      "StorageHealth": {
+        "properties": {
+          "backup_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Bytes"
+          },
+          "free_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Bytes"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "stale",
+              "missing",
+              "unknown",
+              "disabled"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          }
+        },
+        "required": [
+          "state",
+          "free_bytes"
+        ],
+        "title": "StorageHealth",
         "type": "object"
       },
       "TeamAvailability": {

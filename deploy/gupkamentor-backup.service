@@ -1,0 +1,13 @@
+[Unit]
+Description=GupkaMentor backup
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/gupkamentor/current/deploy/ops.py backup
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/gupkamentor /var/backups/gupkamentor /var/lib/gupkamentor-ops
+TimeoutStartSec=600

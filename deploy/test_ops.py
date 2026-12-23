@@ -1,0 +1,84 @@
+"""Проверки восстановления, ротации и переходов состояния мониторинга."""
+
+import json
+import sqlite3
+import tempfile
+import unittest
+from contextlib import closing
+from pathlib import Path
+from unittest.mock import patch
+
+import ops
+
+
+class Operations(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        patches = patch.multiple(
+            ops,
+            ROOT=self.root,
+            OPS=self.root,
+            CONFIG=self.root,
+            CURRENT=self.root,
+            BACKUPS=self.root,
+            DB=self.root / "data.sqlite",
+        )
+        patches.start()
+        self.addCleanup(patches.stop)
+
+    def test_backup_copies_committed_wal_and_keeps_seven(self):
+        with closing(sqlite3.connect(ops.DB)) as con:
+            con.execute("pragma journal_mode=wal")
+            con.execute("create table alembic_version(version_num text)")
+            con.execute("insert into alembic_version values ('v1')")
+            con.commit()
+            protected = ops.backup("before")
+            for _ in range(8):
+                snap = ops.backup()
+        self.assertEqual(len(list(self.root.glob("daily-*.sqlite"))), 7)
+        self.assertTrue(protected.exists())
+        copy = self.root / "restore.sqlite"
+        ops.copy_db(snap, copy, offline=True)
+        with closing(sqlite3.connect(copy)) as db:
+            self.assertEqual(
+                db.execute("select * from alembic_version").fetchall(), [("v1",)]
+            )
+        marker = json.loads((self.root / "backup.json").read_text())
+        self.assertEqual(marker["bytes"], snap.stat().st_size)
+
+    def test_failed_backup_is_never_published(self):
+        ops.DB.write_bytes(b"corrupt")
+        with self.assertRaises(sqlite3.DatabaseError):
+            ops.backup()
+        self.assertFalse((self.root / "backup.json").exists())
+        self.assertFalse(list(self.root.glob("daily-*")))
+
+    def test_alert_deduplication(self):
+        (self.root / "release.json").write_text(
+            json.dumps({"origin": "https://mentor.example.org", "sha": "abcdef0"})
+        )
+        (self.root / "alert.url").write_text("https://hook.example.org/")
+        with (
+            patch.object(
+                ops,
+                "healthy",
+                side_effect=[False, True, False, False, False, True, True],
+            ),
+            patch.object(ops, "request") as notify,
+        ):
+            for _ in range(7):
+                ops.monitor()
+        self.assertEqual(
+            [json.loads(call.args[1])["event"] for call in notify.call_args_list],
+            ["down", "recovered"],
+        )
+
+    def test_reject_insecure_webhook_and_wrong_release(self):
+        with self.assertRaises(ValueError):
+            ops.request("http://hook.example.org")
+        with patch.object(
+            ops, "request", return_value=b'{"status":"ok","db":"ok","build_sha":"old"}'
+        ):
+            self.assertFalse(ops.healthy("https://mentor.example.org", "new"))

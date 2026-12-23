@@ -3,7 +3,9 @@
 import asyncio
 import secrets
 import socket
+import sys
 import tempfile
+from contextlib import AsyncExitStack
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,6 +17,7 @@ from app.llm.base import ChatCompletionResponse
 from app.llm.mock import MockLLMProvider
 from app.main import create_app
 from app.seed import DEMO_EMAIL, DEMO_PASSWORD, seed_demo_data
+from scripts.sse_proxy import nginx
 
 
 async def run(folder: Path) -> None:
@@ -27,6 +30,7 @@ async def run(folder: Path) -> None:
             llm_provider_chain="mock",
         )
     )
+    cancelled = asyncio.Event()
     release = asyncio.Event()
     calls = 0
     original = MockLLMProvider.complete
@@ -45,7 +49,11 @@ async def run(folder: Path) -> None:
             )
         await request.on_delta("Начало")
         if calls == 3:
-            await asyncio.sleep(12)
+            try:
+                await asyncio.sleep(12)
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
         await asyncio.wait_for(release.wait(), 15)
         await request.on_delta(" ответа")
         return ChatCompletionResponse(finish_reason="stop", model_id="mock", text="Начало ответа")
@@ -54,6 +62,11 @@ async def run(folder: Path) -> None:
     async def finish() -> None:
         release.set()
 
+    async with AsyncExitStack() as stack:
+        await run_server(folder, app, simulated, stack, cancelled, lambda: calls)
+
+
+async def run_server(folder, app, simulated, stack, cancelled, call_count):
     with socket.socket() as sock, patch.object(MockLLMProvider, "complete", simulated):
         sock.bind(("127.0.0.1", 0))
         server = uvicorn.Server(uvicorn.Config(app, access_log=False, timeout_graceful_shutdown=5))
@@ -64,18 +77,24 @@ async def run(folder: Path) -> None:
                     if task.done():
                         await task
                     await asyncio.sleep(0.05)
-            await seed_demo_data(app.state.session_factory)
+            seed = await seed_demo_data(app.state.session_factory)
+            app.state.settings.admin_user_ids = seed.user_id
+            port = sock.getsockname()[1]
+            if "--nginx" in sys.argv:
+                port = await stack.enter_async_context(nginx(folder, port))
             proc = await asyncio.create_subprocess_exec(
                 "node",
                 "scripts/browser_sse.cjs",
-                str(sock.getsockname()[1]),
+                str(port),
                 DEMO_EMAIL,
                 DEMO_PASSWORD,
+                "https" if "--nginx" in sys.argv else "http",
                 stdin=asyncio.subprocess.DEVNULL,
             )
             try:
                 assert await asyncio.wait_for(proc.wait(), 60) == 0
-                assert calls == 3
+                await asyncio.wait_for(cancelled.wait(), 4)
+                assert call_count() == 3
             finally:
                 if proc.returncode is None:
                     proc.kill()

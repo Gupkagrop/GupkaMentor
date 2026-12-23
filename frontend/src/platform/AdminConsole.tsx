@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { StorageSummary, type StorageHealth } from '../AdminMetrics'
 import { apiRequest } from '../api/client'
 import { SupportPageLayout,type HeaderAccountProps } from '../ui'
 import { Modal,useAction } from './Actions'
@@ -21,7 +22,7 @@ function usageRows(data:Ai) {
   })
 }
 type Runtime = {maintenance_mode:boolean;maintenance_message:string|null;registration_mode:string;daily_turn_limit_per_user:number;daily_turn_limit_global:number;has_global_limit_override:boolean;has_user_limit_override:boolean}
-type Ops = {runtime:Runtime;build_sha:string;db_size_bytes:number;sqlite_quick_check:string;fts_in_sync:boolean;running_agent_runs:number;running_chat_runs:number;stale_agent_runs:number;stale_chat_runs:number}
+type Ops = {storage?:StorageHealth;runtime:Runtime;build_sha:string;db_size_bytes:number;sqlite_quick_check:string;fts_in_sync:boolean;running_agent_runs:number;running_chat_runs:number;stale_agent_runs:number;stale_chat_runs:number}
 const tabs = ['Обзор','ИИ и квоты','Аккаунты и аудит','Объявления и обратная связь','Система']
 
 function Chart({title,points}:{title:string;points:[string,number][]}) {
@@ -102,6 +103,7 @@ function Operations({quota=false,changed}:{quota?:boolean;changed:()=>void}) {
   const [open,show] = useState(false)
   return <Panel source={data}>{ops=><>
     <div className="ev-row"><h2>{quota?'Лимиты в сутки':'Состояние системы'}</h2><button onClick={()=>show(true)}>{quota?'Изменить лимиты':'Настройки системы'}</button></div>
+    {!quota && ops.storage && <StorageSummary storage={ops.storage}/>}
     {quota ? <Stats values={{'На пользователя':ops.runtime.daily_turn_limit_per_user,'На платформу':ops.runtime.daily_turn_limit_global}}/> :
       <Table name="Диагностика" columns={['Показатель','Значение']} rows={[
         ['Сборка',ops.build_sha],['База данных',(ops.db_size_bytes/1048576).toFixed(2)+' МБ'],['Проверка SQLite',ops.sqlite_quick_check],

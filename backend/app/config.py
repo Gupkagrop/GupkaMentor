@@ -111,6 +111,7 @@ class Settings(BaseSettings):
     llm_use_json_schema: bool = False
     byok_enabled: bool = False
     byok_allowed_hosts: str = Field(default="", max_length=1024)
+    backup_status_file: str | None = None
     frontend_dist_dir: str | None = Field(default=None, max_length=1024)
 
     database_url: str = "sqlite+aiosqlite:///./gupkamentor.sqlite"

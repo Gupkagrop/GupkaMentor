@@ -1,0 +1,165 @@
+"""Ежедневные копии SQLite и уведомления о недоступности сервиса."""
+
+import contextlib
+import json
+import os
+import sqlite3
+import sys
+import tempfile
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+ROOT = Path("/opt/gupkamentor")
+DATA = Path("/var/lib/gupkamentor")
+DB = DATA / "gupkamentor.sqlite"
+BACKUPS = Path("/var/backups/gupkamentor")
+OPS = Path("/var/lib/gupkamentor-ops")
+CONFIG = Path("/etc/gupkamentor")
+CURRENT = ROOT / "current"
+
+
+@contextlib.contextmanager
+def lock():
+    import fcntl
+
+    with (ROOT / ".deploy.lock").open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def atomic(path, content, mode=0o600):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+        handle.write(content.encode())
+        os.chmod(handle.name, mode)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(handle.name, path)
+
+
+def verify(connection):
+    if connection.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+        raise RuntimeError("Нарушена целостность SQLite")
+    if not connection.execute("SELECT version_num FROM alembic_version").fetchone():
+        raise RuntimeError("Не определена версия схемы")
+
+
+def copy_db(source, target, *, offline=False):
+    if source.is_symlink() or not source.is_file() or source.stat().st_size == 0:
+        raise ValueError("Исходная БД отсутствует или некорректна")
+    start = time.monotonic()
+
+    def progress(status, remaining, total):
+        if time.monotonic() - start > 300:
+            raise TimeoutError("Превышено время копирования")
+
+    with (
+        contextlib.closing(
+            sqlite3.connect(
+                source.as_uri()
+                + (
+                    "?mode=ro&immutable=1"
+                    if offline and not Path(str(source) + "-wal").exists()
+                    else "?mode=ro"
+                ),
+                uri=True,
+            )
+        ) as src,
+        contextlib.closing(sqlite3.connect(target)) as dst,
+    ):
+        src.backup(dst, pages=256, progress=progress)
+        dst.execute("PRAGMA journal_mode=DELETE")
+        verify(dst)
+
+
+def backup(label="daily"):
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    final = BACKUPS / f"{label}-{stamp}.sqlite"
+    with tempfile.NamedTemporaryFile(dir=BACKUPS, delete=False) as tmp:
+        pending = Path(tmp.name)
+    try:
+        copy_db(DB, pending, offline=label != "daily")
+        pending.replace(final)
+    finally:
+        pending.unlink(missing_ok=True)
+    marker = {
+        "verified_at": datetime.now(UTC).isoformat(),
+        "bytes": final.stat().st_size,
+    }
+    atomic(OPS / "backup.json", json.dumps(marker), 0o644)
+    if label == "daily":
+        for old in sorted(BACKUPS.glob("daily-*.sqlite"), reverse=True)[7:]:
+            old.unlink()
+    print("Копия проверена", final.name)
+    return final
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def request(url, data=None):
+    parts = urlsplit(url)
+    if (
+        parts.scheme != "https"
+        or not parts.hostname
+        or parts.username
+        or parts.fragment
+    ):
+        raise ValueError("Нужен HTTPS URL без учётных данных")
+    req = Request(url, data=data, headers={"Content-Type": "application/json"})
+    with build_opener(NoRedirect()).open(req, timeout=8) as response:
+        return response.read(16384)
+
+
+def healthy(origin, sha):
+    try:
+        result = json.loads(request(origin + "/api/v1/health"))
+        return (
+            isinstance(result, dict)
+            and result.get("status") == "ok"
+            and result.get("db") == "ok"
+            and result.get("build_sha") == sha
+        )
+    except (ValueError, OSError):
+        return False
+
+
+def monitor():
+    # Только публичные данные релиза. URL вебхука хранится отдельно от приложения.
+    release = json.loads((CURRENT / "release.json").read_text())
+    path = ROOT / ".monitor.json"
+    old = (
+        json.loads(path.read_text())
+        if path.exists()
+        else {"down": False, "failures": 0}
+    )
+    ok = healthy(release["origin"], release["sha"])
+    failures = 0 if ok else old["failures"] + 1
+    down = failures >= 2
+    if down != old["down"]:
+        event = "down" if down else "recovered"
+        payload = {"event": event, "url": release["origin"], "sha": release["sha"]}
+        print("GupkaMentor", event, release["origin"], flush=True)
+        hook = CONFIG / "alert.url"
+        if hook.exists():
+            request(hook.read_text().strip(), json.dumps(payload).encode())
+    atomic(path, json.dumps({"down": down, "failures": failures}))
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        if sys.argv[1:] == ["backup"]:
+            with lock():
+                backup()
+        elif sys.argv[1:] == ["monitor"]:
+            monitor()
+        else:
+            raise SystemExit("ops.py backup | monitor")
+    except (OSError, ValueError, RuntimeError, sqlite3.Error, KeyError) as exc:
+        # Не заносим в журнал URL вебхука и токены.
+        raise SystemExit(f"Операция не выполнена ({type(exc).__name__})") from None
