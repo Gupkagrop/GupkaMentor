@@ -84,6 +84,7 @@ class Settings(BaseSettings):
     llm_provider_chain: str | None = Field(default=None, max_length=512)
     app_build_sha: str = Field(default="dev", min_length=1, max_length=64)
     llm_turn_deadline_s: int = Field(default=60, ge=5, le=300)
+    llm_trainer_turn_deadline_s: int | None = Field(default=None, ge=5, le=85)
     llm_queue_wait_cap_s: float = Field(default=10.0, gt=0.0, le=60.0)
     llm_max_tokens: int = Field(default=DEFAULT_MAX_OUTPUT_TOKENS, ge=128, le=8192)
 
@@ -247,6 +248,13 @@ class Settings(BaseSettings):
         """Гарантирует, что reaper не затронет активную генерацию в пределах дедлайна."""
         if self.stale_run_seconds <= self.llm_turn_deadline_s:
             raise ValueError("STALE_RUN_SECONDS должен быть строго больше LLM_TURN_DEADLINE_S")
+        if (
+            self.llm_trainer_turn_deadline_s is not None
+            and self.stale_run_seconds <= self.llm_trainer_turn_deadline_s
+        ):
+            raise ValueError(
+                "STALE_RUN_SECONDS должен быть строго больше LLM_TRAINER_TURN_DEADLINE_S"
+            )
         return self
 
     @model_validator(mode="after")

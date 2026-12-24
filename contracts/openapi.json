@@ -9344,6 +9344,16 @@
             "title": "Panels",
             "type": "array"
           },
+          "research_tab": {
+            "default": "plan",
+            "enum": [
+              "plan",
+              "materials",
+              "analysis"
+            ],
+            "title": "Research Tab",
+            "type": "string"
+          },
           "sidebar_collapsed": {
             "default": false,
             "title": "Sidebar Collapsed",

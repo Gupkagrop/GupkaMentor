@@ -18,7 +18,18 @@ export function prefill(review:TeamReviewOut,sprint:SprintDetailOut) {
 }
 
 export type DraftKey = 'trainer_draft'|'material_draft'
-const same = (a:unknown,b:unknown) => JSON.stringify(a??null)===JSON.stringify(b??null)
+function same(a: unknown, b: unknown): boolean {
+  if ((a ?? null) === (b ?? null)) return true
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length &&
+      a.every((value, index) => same(value, b[index]))
+  }
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)])
+  return [...keys].every(key => same(left[key], right[key]))
+}
 export function reconcileDrafts(base:WorkspaceState,local:WorkspaceState,remote:WorkspaceState) {
   const fields:Pick<WorkspaceState,DraftKey> = {}
   const conflicts:DraftKey[] = []

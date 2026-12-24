@@ -274,6 +274,7 @@ export function TrainerPanel() {
           activeField={state.activeField}
           reviewTargetId={state.trainerReviewTargetId}
           reviews={state.teamReviews}
+          sprints={state.sprints}
           needsIdeaHelp={state.project.onboarding.needs_idea_help}
           onOpenOverview={() => actions.openTool('overview')}
           onOpenMemory={() => {

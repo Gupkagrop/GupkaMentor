@@ -223,7 +223,7 @@ export function useWorkspaceArtifacts(params: {
   })
 
   const [materials, setMaterials] = useState<MaterialOut[]>(initialData.materials)
-  const [researchTab, setResearchTab] = useState<ResearchSubtab>('plan')
+  const [researchTab, setResearchTab] = useState<ResearchSubtab>(initialData.workspace.state.research_tab ?? 'plan')
   const materialsMountedRef = useRef(true)
   useEffect(() => {
     materialsMountedRef.current = true

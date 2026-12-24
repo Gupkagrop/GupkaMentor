@@ -102,6 +102,7 @@ class WorkspaceState(BaseModel):
     active_panel_id: str | None = Field(default=None, max_length=64)
     maximized_panel_id: str | None = Field(default=None, max_length=64)
     sidebar_collapsed: bool = False
+    research_tab: Literal["plan", "materials", "analysis"] = "plan"
     active_dialog_id: str | None = Field(default=None, max_length=64)
     trainer_draft: str | None = Field(default=None, max_length=MAX_MESSAGE_CHARS)
     trainer_draft_mode: TrainerMode | None = None

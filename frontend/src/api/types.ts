@@ -257,6 +257,7 @@ export interface WorkspaceState {
   active_panel_id: string | null
   maximized_panel_id: string | null
   sidebar_collapsed: boolean
+  research_tab?: 'plan' | 'materials' | 'analysis'
   active_dialog_id: string | null
   trainer_style?: TrainerStyle
   trainer_draft?: string | null

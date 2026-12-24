@@ -312,6 +312,24 @@ async def test_first_message_retry_after_failed_and_queued_turns(
         assert r_dup.status_code == 409
         assert ErrorResponse.model_validate(r_dup.json()).error.code == "DIALOG_ALREADY_EXISTS"
 
+        r_stream_dup = await client.post(
+            f"/api/v1/projects/{pid}/dialogs/first-message/stream",
+            headers=_auth(tok),
+            json={
+                "dialog_id": dlg_q,
+                "client_message_id": "cm-fm-other",
+                "content": "Другой запрос",
+                "mode": "general",
+            },
+        )
+        assert r_stream_dup.status_code == 200
+        error_frame = next(
+            frame for frame in r_stream_dup.text.split("\n\n") if frame.startswith("event: error")
+        )
+        error_data = json.loads(error_frame.split("\ndata: ", 1)[1])
+        assert error_data["code"] == "DIALOG_ALREADY_EXISTS"
+        assert error_data["status_code"] == 409
+
 
 async def test_shared_dialog_same_cmid_contention_and_read_first_module(
     app_client_factory: ClientOpener,

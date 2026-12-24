@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type Key
 import { MAX_IMPORT_FILE_BYTES, type MaterialImportOptions } from '../api/artifacts'
 import { BACKLOG_TYPE_LABELS } from '../api/backlog'
 import { errorMessage } from '../api/client'
+import { round2 } from '../api/sprints'
 import { TEAM_REVIEW_KIND_LABELS } from '../api/teamReviews'
 import {
   TRAINER_MODE_LABELS,
@@ -23,6 +24,7 @@ import type {
   DraftTargetKind,
   MaterialImportOut,
   SprintDraftPatch,
+  SprintDetailOut,
   TeamReviewDraftPatch,
   TeamReviewOut,
   TrainerMode,
@@ -280,6 +282,7 @@ type TrainerProps = {
   activeField?: string | null
   reviewTargetId?: string | null
   reviews?: TeamReviewOut[]
+  sprints?: SprintDetailOut[]
   needsIdeaHelp?: boolean
   onOpenOverview?: () => void
   onOpenMemory?: () => void
@@ -470,7 +473,19 @@ function formatSprintDateRange(startDate: string | null | undefined, endDate: st
   return 'Даты: не указаны'
 }
 
-function renderPatchSummary(draft: DraftOut, reviews: TeamReviewOut[]) {
+export function sprintPreviewCapacity(patch: SprintDraftPatch, target: SprintDetailOut | undefined) {
+  const proposed = Array.isArray(patch.team_availability?.members) ? patch.team_availability.members : []
+  const members = proposed.length ? proposed : target?.team_availability.members ?? []
+  const reserve = patch.team_availability?.reserve_hours || target?.team_availability.reserve_hours || 0
+  const memberHours = round2(members.reduce((sum, member) => sum + member.hours, 0))
+  const available = round2(Math.max(0, memberHours - reserve))
+  const explicit = patch.capacity_limit
+  const restored = !members.length && patch.capacity_unit === 'hours' && target?.capacity_unit === 'hours'
+    ? target.capacity_limit : null
+  return { memberCount: members.length, memberHours, reserve, limit: explicit ?? restored ?? available }
+}
+
+function renderPatchSummary(draft: DraftOut, reviews: TeamReviewOut[], sprints: SprintDetailOut[]) {
   const patch = draft.patch as Record<string, unknown>
 
   if (draft.target_kind === 'backlog' && Array.isArray(patch.items)) {
@@ -504,13 +519,11 @@ function renderPatchSummary(draft: DraftOut, reviews: TeamReviewOut[]) {
 
   if (draft.target_kind === 'sprint' && typeof patch.sprint_title === 'string') {
     const sprintPatch = patch as unknown as SprintDraftPatch
-    const members = Array.isArray(sprintPatch.team_availability?.members) ? sprintPatch.team_availability.members : []
-    const rawHours = members.reduce((sum, entry) => sum + (typeof entry.hours === 'number' ? entry.hours : 0), 0)
-    const reserve = typeof sprintPatch.team_availability?.reserve_hours === 'number' ? sprintPatch.team_availability.reserve_hours : 0
-    const availableHours = Math.max(0, Number((rawHours - reserve).toFixed(2)))
-    const displayCapacity = draft.target_id && sprintPatch.capacity_limit === null && members.length === 0
+    const target = sprints.find(sprint => sprint.id === draft.target_id)
+    const { memberCount, memberHours, reserve, limit } = sprintPreviewCapacity(sprintPatch, target)
+    const displayCapacity = draft.target_id && !target && memberCount === 0 && sprintPatch.capacity_limit == null
       ? 'По доступности текущего спринта'
-      : `${sprintPatch.capacity_limit ?? availableHours} ${sprintPatch.capacity_unit === 'sp' ? 'SP' : 'ч'}`
+      : `${limit} ${sprintPatch.capacity_unit === 'sp' ? 'SP' : 'ч'}`
     const backlogCount = Array.isArray(sprintPatch.backlog_item_ids) ? sprintPatch.backlog_item_ids.length : 0
     const planSteps = Array.isArray(sprintPatch.implementation_plan) ? sprintPatch.implementation_plan.length : 0
     return (
@@ -522,9 +535,9 @@ function renderPatchSummary(draft: DraftOut, reviews: TeamReviewOut[]) {
         <div>
           Ёмкость: {displayCapacity} · Резерв: {reserve} ч · Задач: {backlogCount} · Шагов плана: {planSteps}
         </div>
-        {members.length === 0 && (
-          <div>Часы по участникам ещё не распределены</div>
-        )}
+        {memberCount > 0 && <div>Доступность участников: {memberHours} ч</div>}
+        {!memberCount && (!draft.target_id || target) && <div>Часы по участникам ещё не распределены</div>}
+        {draft.target_id && !target && !memberCount && <div>Сохранённые часы участников будут учтены при применении</div>}
       </div>
     )
   }
@@ -588,6 +601,7 @@ function ProposalCard({
   staleInfo,
   busy,
   reviews,
+  sprints,
   onApply,
   onDismiss,
   onRebuild,
@@ -595,6 +609,7 @@ function ProposalCard({
   dialogId: string
   draft: DraftOut
   reviews: TeamReviewOut[]
+  sprints: SprintDetailOut[]
   operation?: DraftOperation
   appliedRationale?: string | null
   error?: string
@@ -646,7 +661,7 @@ function ProposalCard({
       </p>
       <p className="trainer-proposal-summary">{draft.summary}</p>
       <ProposalChanges draft={draft}/>
-      {renderPatchSummary(draft, reviews)}
+      {renderPatchSummary(draft, reviews, sprints)}
 
       {status === 'applied' && appliedRationale && (
         <p className="trainer-rationale-note">Комментарий: {appliedRationale}</p>
@@ -772,6 +787,7 @@ export function Trainer({
   activeField,
   reviewTargetId,
   reviews = [],
+  sprints = [],
   needsIdeaHelp = false,
   onOpenOverview,
   onOpenMemory,
@@ -1056,6 +1072,7 @@ export function Trainer({
                     staleInfo={staleDrafts[message.draft.id]}
                     busy={busy}
                     reviews={reviews}
+                    sprints={sprints}
                     appliedRationale={message.applied_rationale}
                     onApply={onApplyDraft}
                     onDismiss={onDismissDraft}

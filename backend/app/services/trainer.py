@@ -1074,7 +1074,9 @@ async def _execute_turn(
     """Общий пайплайн хода тренера: pre-check, lock, Phase 1, AgentRunner, Phase 2."""
     loop = asyncio.get_running_loop()
     started_monotonic = loop.time()
-    deadline = started_monotonic + float(settings.llm_turn_deadline_s)
+    deadline = started_monotonic + float(
+        settings.llm_trainer_turn_deadline_s or settings.llm_turn_deadline_s
+    )
     norm_content, norm_mode, norm_active_field, norm_target_id, norm_material_ids = (
         _normalize_send_payload(payload)
     )

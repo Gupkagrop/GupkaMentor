@@ -616,6 +616,7 @@ export function WorkspaceProvider({
     trainerDraft: trainer.draft,
     trainerDraftMode: trainer.draftMode,
     materialDraft: materialEditor.draft ? { draft: materialEditor.draft, initial: materialEditor.initial } : null,
+    researchTab: artifacts.researchTab,
     enqueue,
   })
 

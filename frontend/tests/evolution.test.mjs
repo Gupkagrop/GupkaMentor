@@ -11,6 +11,32 @@ test('Разные поля объединяются, пересечение ч�
   assert.deepEqual(result.conflicts,['trainer_draft'])
   assert.deepEqual(reconcileDrafts(state('a','1'),state('a','2'),state('a','3')).conflicts,['material_draft'])
 })
+
+test('Очистка сохранённой заметки не конфликтует с серверной нормализацией черновика', async () => {
+  const { reconcileDrafts } = await server.ssrLoadModule('/src/workspace/draftMerge.ts')
+  const base = { material_draft: { draft: { id: null, title: 'M02', content: '' }, initial: null } }
+  const saved = { material_draft: { initial: null, draft: { title: 'M02', content: '', updated_at: null, id: null } } }
+  assert.deepEqual(reconcileDrafts(base, { material_draft: null }, saved).conflicts, [])
+  saved.material_draft.draft.content = 'Правка в другой вкладке'
+  assert.deepEqual(reconcileDrafts(base, { material_draft: null }, saved).conflicts, ['material_draft'])
+})
+
+test('Превью спринта наследует часы и резерв существующего спринта как при применении', async () => {
+  const { sprintPreviewCapacity } = await server.ssrLoadModule('/src/workspace/Trainer.tsx')
+  const patch = {
+    capacity_unit: 'hours', capacity_limit: null,
+    team_availability: { members: [], reserve_hours: 0 },
+  }
+  const sprint = {
+    capacity_unit: 'hours', capacity_limit: 6,
+    team_availability: { members: [{ hours: 8 }], reserve_hours: 2 },
+  }
+  assert.deepEqual(sprintPreviewCapacity(patch, sprint), {
+    memberCount: 1, memberHours: 8, reserve: 2, limit: 6,
+  })
+  assert.equal(sprintPreviewCapacity({ ...patch, capacity_limit: 4 }, sprint).limit, 4)
+  assert.equal(sprintPreviewCapacity(patch, undefined).memberCount, 0)
+})
 test('Daily, Demo и Retro сохраняют ручной ввод и не удваивают пункты',async()=>{
   const {prefill}=await server.ssrLoadModule('/src/workspace/draftMerge.ts')
   const sprint={items:[{title:'Проверить',status:'done',result_url:'javascript:x'},{title:'План',status:'todo'}]}

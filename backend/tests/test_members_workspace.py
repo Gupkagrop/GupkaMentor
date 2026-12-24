@@ -292,6 +292,7 @@ async def test_workspace_320_3_preferences_and_seed_membership(
         )
         assert put1.status_code == 200
         assert put1.json()["revision"] == 1
+        assert put1.json()["state"]["research_tab"] == "plan"
 
         # Старая ревизия -> 409 WORKSPACE_VERSION_CONFLICT.
         conflict = await client.put(
@@ -320,12 +321,14 @@ async def test_workspace_320_3_preferences_and_seed_membership(
             json={
                 "expected_revision": 1,
                 "schema_version": 1,
-                "state": {"trainer_seen_tools": ["smarter"]},
+                "state": {"trainer_seen_tools": ["smarter"], "research_tab": "analysis"},
             },
         )
         assert put2.status_code == 200
         assert put2.json()["revision"] == 2
         assert put2.json()["state"]["trainer_seen_tools"] == ["ikr", "smarter"]
+        restored = await client.get(f"/api/v1/projects/{p_a}/workspace", headers=_auth(tok1))
+        assert restored.json()["state"]["research_tab"] == "analysis"
 
         # /users/me/preferences: монотонное объединение theory_seen_tools.
         pref0 = await client.get("/api/v1/users/me/preferences", headers=_auth(tok1))

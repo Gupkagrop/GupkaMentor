@@ -257,7 +257,10 @@ class AgentRunner:
                 functions=functions,
                 max_tokens=self._settings.llm_max_tokens,
                 response_format=response_format_none if desired_fc == "none" else None,
-                temperature=0.1 if llm_request.mode == "research_analysis" else None,
+                temperature=0.1
+                if desired_fc == "none"
+                or llm_request.mode in {"research_analysis", "smarter", "backlog", "story_map"}
+                else None,
             )
             synthesis_event: asyncio.Task[None] | None = None
 

@@ -424,6 +424,7 @@ export function useWorkspaceSync(params: {
   trainerDraft: string
   trainerDraftMode: TrainerMode
   materialDraft: WorkspaceState['material_draft']
+  researchTab: NonNullable<WorkspaceState['research_tab']>
 }) {
   const {
     projectId,
@@ -461,11 +462,13 @@ export function useWorkspaceSync(params: {
     trainer_draft: params.trainerDraft || null,
     trainer_draft_mode: params.trainerDraft ? params.trainerDraftMode : null,
     material_draft: params.materialDraft ?? null,
+    research_tab: params.researchTab,
   }
   const fingerprint = JSON.stringify(state)
   const latest = useRef({ state, fingerprint })
   const localBaseline = useRef(latest.current)
   const prevTrainerStyleRef = useRef(trainerStyle)
+  const prevResearchTabRef = useRef(params.researchTab)
   const hasChanges = () => latest.current.fingerprint !== localBaseline.current.fingerprint
   function resolveConflict(useRemote:boolean) {
     if (!conflict) return
@@ -564,8 +567,10 @@ export function useWorkspaceSync(params: {
 
   useLayoutEffect(() => {
     latest.current = { state, fingerprint }
-    const flushNow = shouldFlushWorkspaceImmediately(prevTrainerStyleRef.current, trainerStyle)
+    const flushNow = shouldFlushWorkspaceImmediately(prevTrainerStyleRef.current, trainerStyle) ||
+      prevResearchTabRef.current !== params.researchTab
     prevTrainerStyleRef.current = trainerStyle
+    prevResearchTabRef.current = params.researchTab
     if (!hasChanges()) return
     if (flushNow) {
       void flush().catch(() => undefined)
@@ -576,7 +581,7 @@ export function useWorkspaceSync(params: {
       void flush().catch(() => undefined)
     }, 450)
     return clearTimer
-  }, [fingerprint, projectId, trainerStyle])
+  }, [fingerprint, projectId, trainerStyle, params.researchTab])
 
   const hasChangesRef = useRef(hasChanges)
   hasChangesRef.current = hasChanges
