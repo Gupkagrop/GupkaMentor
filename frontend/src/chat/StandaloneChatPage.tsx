@@ -687,7 +687,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
                 className={llmSession.hasActiveByok ? 'chat-bar-btn chat-bar-btn--active' : 'chat-bar-btn'}
                 onClick={() => setByokOpen(true)}
               >
-                <span>{llmSession.hasActiveByok ? 'Модель ИИ · BYOK' : 'Модель ИИ'}</span>
+                <span>{llmSession.hasActiveByok ? 'Модель ИИ · Свой API' : 'Модель ИИ'}</span>
               </button>
             </div>
           </header>

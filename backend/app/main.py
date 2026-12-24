@@ -10,6 +10,7 @@ from fastapi.routing import APIRoute
 
 from app.api.v1 import (
     admin,
+    admin_llm,
     announcements,
     artifacts,
     auth,
@@ -162,6 +163,7 @@ def create_app(
         auth.router,
         email_codes.router,
         admin.router,
+        admin_llm.router,
         announcements.router,
         feedback.router,
         shares.router,

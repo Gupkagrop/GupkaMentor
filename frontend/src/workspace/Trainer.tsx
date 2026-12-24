@@ -955,7 +955,7 @@ export function Trainer({
                 className={hasActiveByok ? 'trainer-bar-btn trainer-bar-btn--active' : 'trainer-bar-btn'}
                 onClick={onOpenByok}
               >
-                {hasActiveByok ? 'Модель ИИ · BYOK' : 'Модель ИИ'}
+                {hasActiveByok ? 'Модель ИИ · Свой API' : 'Модель ИИ'}
               </button>
             )}
           </div>

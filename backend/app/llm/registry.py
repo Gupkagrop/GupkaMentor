@@ -12,6 +12,7 @@ from app.llm.base import (
     ChatTransport,
     OnCompletionsHttpHook,
 )
+from app.llm.limits import ModelLimits
 from app.llm.mock import MockLLMProvider
 from app.llm.openai_compat import OpenAICompatibleProvider
 
@@ -30,6 +31,7 @@ class ProviderEntry:
     transport: ChatTransport
     model: str
     max_concurrency: int = 1
+    limits: ModelLimits | None = None
 
 
 class ProviderChainTransport:
@@ -75,7 +77,9 @@ class ProviderChainTransport:
             raise first_exc
 
 
-def _build_entry(provider_id: str, settings: Settings) -> ProviderEntry:
+def build_environment_entry(
+    provider_id: str, settings: Settings, model_override: str | None = None
+) -> ProviderEntry:
     """Создаёт ProviderEntry по идентификатору провайдера и настройкам приложения."""
     if provider_id == "mock":
         return ProviderEntry(
@@ -93,16 +97,17 @@ def _build_entry(provider_id: str, settings: Settings) -> ProviderEntry:
         )
         if not api_key:
             raise RuntimeError("CLOUDRU_API_KEY обязателен при использовании провайдера cloudru")
+        model = model_override or settings.cloudru_model
         return ProviderEntry(
             name="cloudru",
             transport=OpenAICompatibleProvider(
                 provider_name="cloudru",
                 base_url=settings.cloudru_base_url,
                 api_key=api_key,
-                model=settings.cloudru_model,
+                model=model,
                 timeout_s=float(settings.llm_turn_deadline_s),
             ),
-            model=settings.cloudru_model,
+            model=model,
             max_concurrency=settings.cloudru_max_concurrency,
         )
 
@@ -119,33 +124,35 @@ def _build_entry(provider_id: str, settings: Settings) -> ProviderEntry:
         extra_headers: dict[str, str] = {"X-Title": settings.openrouter_app_title}
         if settings.openrouter_site_url:
             extra_headers["HTTP-Referer"] = settings.openrouter_site_url
+        model = model_override or settings.openrouter_model
         return ProviderEntry(
             name="openrouter",
             transport=OpenAICompatibleProvider(
                 provider_name="openrouter",
                 base_url=settings.openrouter_base_url,
                 api_key=api_key,
-                model=settings.openrouter_model,
+                model=model,
                 timeout_s=float(settings.llm_turn_deadline_s),
                 extra_headers=extra_headers,
             ),
-            model=settings.openrouter_model,
+            model=model,
             max_concurrency=settings.openrouter_max_concurrency,
         )
 
     extra_cfg = settings.extra_llm_providers.get(provider_id)
     if extra_cfg is not None:
+        model = model_override or extra_cfg.model
         return ProviderEntry(
             name=extra_cfg.id,
             transport=OpenAICompatibleProvider(
                 provider_name=extra_cfg.id,
                 base_url=extra_cfg.base_url,
                 api_key=extra_cfg.api_key.get_secret_value(),
-                model=extra_cfg.model,
+                model=model,
                 timeout_s=float(settings.llm_turn_deadline_s),
                 extra_headers=extra_cfg.headers,
             ),
-            model=extra_cfg.model,
+            model=model,
             max_concurrency=extra_cfg.max_concurrency,
         )
 
@@ -157,5 +164,5 @@ def build_llm_transport(settings: Settings) -> ChatTransport:
     chain = settings.resolved_provider_chain
     if chain == ("mock",):
         return MockLLMProvider()
-    entries = tuple(_build_entry(provider_id, settings) for provider_id in chain)
+    entries = tuple(build_environment_entry(provider_id, settings) for provider_id in chain)
     return ProviderChainTransport(entries)

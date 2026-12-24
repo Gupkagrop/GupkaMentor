@@ -483,7 +483,7 @@ async def test_health_and_settings_build_sha_and_llm_model(
         jwt_secret=base.jwt_secret,
         app_build_sha="a29fa1e",
     )
-    assert cloudru_settings.active_llm_model == "Qwen/Qwen3-235B-A22B-Instruct-2507"
+    assert cloudru_settings.active_llm_model == "GigaChat/GigaChat-4-708B-A41"
     async with app_client_factory(settings=cloudru_settings, db_name="health_meta.sqlite") as (
         _test_app,
         test_client,
@@ -493,7 +493,7 @@ async def test_health_and_settings_build_sha_and_llm_model(
         assert resp.json() == {
             "status": "ok",
             "llm_provider": "cloudru",
-            "llm_model": "Qwen/Qwen3-235B-A22B-Instruct-2507",
+            "llm_model": "GigaChat/GigaChat-4-708B-A41",
             "build_sha": "a29fa1e",
             "db": "ok",
         }

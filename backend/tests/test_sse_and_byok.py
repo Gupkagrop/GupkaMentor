@@ -88,6 +88,8 @@ async def _setup_project_and_dialog(
         ("0.0.0.0", False),
         ("::1", False),
         ("::ffff:127.0.0.1", False),
+        ("64:ff9b::a9fe:a9fe", False),
+        ("2002:7f00:1::1", False),
         ("fe80::1%eth0", False),
         ("fc00::1", False),
         ("not-an-ip", False),

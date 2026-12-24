@@ -9,7 +9,7 @@ import socket
 import ssl
 from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated, Any
 from urllib.parse import urlsplit
 
@@ -20,6 +20,7 @@ from fastapi import Depends, Request
 from app.api.deps import SettingsDep
 from app.config import Settings
 from app.core.errors import AppError
+from app.core.security import CurrentUserDep
 from app.llm.base import ChatTransport
 from app.llm.openai_compat import OpenAICompatibleProvider
 from app.llm.registry import ProviderChainTransport, ProviderEntry
@@ -38,11 +39,15 @@ DEFAULT_BYOK_BASE_URL = "https://openrouter.ai/api/v1"
 _HEADER_API_KEY = "x-llm-api-key"
 _HEADER_MODEL = "x-llm-model"
 _HEADER_BASE_URL = "x-llm-base-url"
-_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9._:/-]{1,128}$")
+MODEL_ID_PATTERN = r"^[A-Za-z0-9._:/-]{1,128}$"
+_MODEL_ID_RE = re.compile(MODEL_ID_PATTERN)
 _ALLOWED_HTTPS_PORTS = frozenset({443})
 _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
+_IPV6_TRANSLATION_NETWORKS = tuple(
+    ipaddress.IPv6Network(prefix) for prefix in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16")
+)
 _FORBIDDEN_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".home.arpa")
-_MAX_API_KEY_LEN = 256
+_MAX_API_KEY_LEN = 512
 _MAX_BASE_URL_LEN = 512
 _BYOK_DNS_TIMEOUT_S = 5.0
 
@@ -51,7 +56,7 @@ _BYOK_DNS_TIMEOUT_S = 5.0
 class BYOKOverride:
     """Временная per-request конфигурация пользовательского OpenAI-совместимого провайдера."""
 
-    api_key: str
+    api_key: str = field(repr=False)
     model: str
     base_url: str
     canonical_host: str
@@ -83,7 +88,9 @@ def is_public_global_ip(raw_ip: str) -> bool:
     ):
         return False
 
-    return not (isinstance(ip, ipaddress.IPv4Address) and ip in _CGNAT_NETWORK)
+    if isinstance(ip, ipaddress.IPv4Address):
+        return ip not in _CGNAT_NETWORK
+    return not any(ip in prefix for prefix in _IPV6_TRANSLATION_NETWORKS)
 
 
 def _reject_byok(
@@ -138,10 +145,10 @@ async def _resolve_and_verify_host(canonical_host: str, port: int) -> str:
 async def validate_byok_base_url(
     raw_url: str,
     *,
-    allowed_hosts: tuple[str, ...],
+    allowed_hosts: tuple[str, ...] | None,
 ) -> tuple[str, str, int, str]:
     """Валидирует BYOK base_url (HTTPS, allowlist, SSRF) -> (url, host, port, pinned_ip)."""
-    if not allowed_hosts:
+    if allowed_hosts == ():
         raise _reject_byok(
             "Список разрешённых хостов BYOK пуст",
             status_code=403,
@@ -149,7 +156,11 @@ async def validate_byok_base_url(
         )
 
     cleaned = raw_url.strip().rstrip("/")
-    if not cleaned or len(cleaned) > _MAX_BASE_URL_LEN:
+    if (
+        not cleaned
+        or len(cleaned) > _MAX_BASE_URL_LEN
+        or any(ord(char) <= 32 or ord(char) == 127 or char == "\\" for char in cleaned)
+    ):
         raise _reject_byok("Некорректный адрес BYOK-провайдера")
 
     try:
@@ -159,7 +170,7 @@ async def validate_byok_base_url(
         raise _reject_byok("Некорректный адрес BYOK-провайдера") from exc
     if parsed.scheme.lower() != "https":
         raise _reject_byok("BYOK поддерживает только HTTPS-адреса провайдеров")
-    if parsed.username or parsed.password:
+    if parsed.username is not None or parsed.password is not None:
         raise _reject_byok("Учётные данные в URL BYOK запрещены")
     if parsed.query or parsed.fragment:
         raise _reject_byok("Параметры запроса и фрагменты в URL BYOK запрещены")
@@ -187,7 +198,9 @@ async def validate_byok_base_url(
     else:
         raise _reject_byok("IP-литералы в URL BYOK запрещены")
 
-    if canonical_host not in allowed_hosts:
+    if "." not in canonical_host or not re.fullmatch(r"[a-z0-9.-]+", canonical_host):
+        raise _reject_byok("Укажите публичное доменное имя провайдера")
+    if allowed_hosts is not None and canonical_host not in allowed_hosts:
         raise _reject_byok(
             "Хост BYOK-провайдера не входит в разрешённый список сервера",
             status_code=403,
@@ -271,6 +284,7 @@ class _PinnedAsyncTransport(httpx.AsyncHTTPTransport):
 async def extract_byok_override(
     request: Request,
     settings: SettingsDep,
+    _user: CurrentUserDep,
 ) -> BYOKOverride | None:
     """Извлекает и валидирует временные BYOK-заголовки; ключи никогда не пишутся в БД/логи."""
     raw_key = request.headers.get(_HEADER_API_KEY, "").strip()
@@ -289,7 +303,7 @@ async def extract_byok_override(
 
     if not raw_key:
         raise _reject_byok("Для режима BYOK обязателен заголовок X-LLM-Api-Key")
-    if len(raw_key) > _MAX_API_KEY_LEN or any(ch.isspace() for ch in raw_key):
+    if not valid_provider_key(raw_key):
         raise _reject_byok("Некорректный формат заголовка X-LLM-Api-Key")
 
     resolved_model = raw_model or settings.openrouter_model
@@ -299,7 +313,7 @@ async def extract_byok_override(
     target_base_url = raw_base_url or DEFAULT_BYOK_BASE_URL
     normalized_url, canonical_host, port, pinned_ip = await validate_byok_base_url(
         target_base_url,
-        allowed_hosts=settings.byok_allowed_host_list,
+        allowed_hosts=None if settings.byok_allow_public_hosts else settings.byok_allowed_host_list,
     )
     return BYOKOverride(
         api_key=raw_key,
@@ -314,6 +328,21 @@ async def extract_byok_override(
 BYOKOverrideDep = Annotated[BYOKOverride | None, Depends(extract_byok_override)]
 
 
+def valid_provider_key(key: str) -> bool:
+    """Проверяет пригодность токена для заголовка Authorization."""
+    return 0 < len(key) <= _MAX_API_KEY_LEN and all(33 <= ord(char) <= 126 for char in key)
+
+
+def pinned_client(host: str, port: int, ip: str, timeout_s: float) -> httpx.AsyncClient:
+    """Создаёт клиент с проверкой TLS, закреплённым IP и без редиректов или прокси."""
+    return httpx.AsyncClient(
+        transport=_PinnedAsyncTransport(allowed_host=host, pinned_ip=ip, allowed_port=port),
+        follow_redirects=False,
+        trust_env=False,
+        timeout=httpx.Timeout(timeout_s, connect=10.0),
+    )
+
+
 @asynccontextmanager
 async def resolve_turn_transport(
     default_transport: ChatTransport,
@@ -325,22 +354,8 @@ async def resolve_turn_transport(
         yield default_transport
         return
 
-    transport = _PinnedAsyncTransport(
-        allowed_host=byok.canonical_host,
-        pinned_ip=byok.pinned_ip,
-        allowed_port=byok.port,
-    )
-    timeout = httpx.Timeout(
-        connect=10.0,
-        read=max(5.0, float(settings.llm_turn_deadline_s)),
-        write=10.0,
-        pool=10.0,
-    )
-    async with httpx.AsyncClient(
-        transport=transport,
-        follow_redirects=False,
-        trust_env=False,
-        timeout=timeout,
+    async with pinned_client(
+        byok.canonical_host, byok.port, byok.pinned_ip, float(settings.llm_turn_deadline_s)
     ) as client:
         provider = OpenAICompatibleProvider(
             provider_name="byok",

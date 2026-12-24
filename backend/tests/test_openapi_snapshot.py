@@ -36,6 +36,13 @@ _EXPECTED_ENDPOINTS: set[tuple[str, str]] = {
     ("GET", "/api/v1/admin/feedback/ai"),
     ("GET", "/api/v1/admin/ops"),
     ("PATCH", "/api/v1/admin/ops"),
+    ("GET", "/api/v1/admin/llm"),
+    ("PUT", "/api/v1/admin/llm/policy"),
+    ("PUT", "/api/v1/admin/llm/limits"),
+    ("POST", "/api/v1/admin/llm/check"),
+    ("PUT", "/api/v1/admin/llm/providers/{provider_id}"),
+    ("PUT", "/api/v1/admin/llm/providers/{provider_id}/models"),
+    ("DELETE", "/api/v1/admin/llm/providers/{provider_id}"),
     ("GET", "/api/v1/admin/announcements"),
     ("POST", "/api/v1/admin/announcements"),
     ("PATCH", "/api/v1/admin/announcements/{announcement_id}"),
@@ -122,6 +129,7 @@ _EXPECTED_ENDPOINTS: set[tuple[str, str]] = {
     ("POST", "/api/v1/projects/{project_id}/drafts/{draft_id}/apply"),
     ("POST", "/api/v1/projects/{project_id}/drafts/{draft_id}/dismiss"),
     ("GET", "/api/v1/llm/config"),
+    ("POST", "/api/v1/llm/byok/models"),
     ("GET", "/api/v1/projects/{project_id}/memory"),
     ("POST", "/api/v1/projects/{project_id}/memory"),
     ("DELETE", "/api/v1/projects/{project_id}/memory/{memory_id}"),
@@ -289,5 +297,5 @@ def test_openapi_matches_committed_snapshot(app: FastAPI) -> None:
         for method in methods
         if method.lower() in {"get", "post", "put", "patch", "delete"}
     }
-    assert len(actual_endpoints) == 132
+    assert len(actual_endpoints) == 140
     assert actual_endpoints == _EXPECTED_ENDPOINTS

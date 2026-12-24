@@ -11,7 +11,6 @@ from pydantic import BaseModel
 
 from app.api.deps import (
     DbSessionDep,
-    LLMProviderDep,
     LocksDep,
     RateLimiterDep,
     SessionFactoryDep,
@@ -27,7 +26,15 @@ from app.core.errors import COMMON_ERROR_RESPONSES, AppError
 from app.core.logging import SecretRedactingFilter
 from app.core.rate_limit import extract_client_ip
 from app.core.security import CurrentUserDep
-from app.llm.byok import BYOKOverrideDep, resolve_turn_transport
+from app.llm.byok import BYOKOverrideDep
+from app.llm.catalog import fetch_model_ids
+from app.llm.site import (
+    SiteModel,
+    SiteTurnTransportDep,
+    primary_model,
+    public_models,
+    read_site_configuration,
+)
 from app.schemas.dialog import (
     DialogCreateRequest,
     DialogDetailOut,
@@ -55,6 +62,7 @@ _SAFE_SSE_STATUS_CODES = frozenset(
         "LLM_REFUSED",
         "LLM_INVALID_JSON",
         "LLM_PROVIDER_ERROR",
+        "LLM_INPUT_LIMIT_EXCEEDED",
         "OUTPUT_SECURITY_VIOLATION",
         "SOURCE_NOT_IN_PROJECT",
         "GENERATION_IN_PROGRESS",
@@ -76,8 +84,10 @@ class LLMConfigOut(BaseModel):
 
     byok_enabled: bool
     byok_allowed_hosts: list[str]
+    byok_allow_public_hosts: bool
     default_provider: str
     default_model: str
+    site_models: list[SiteModel]
 
 
 def _enforce_trainer_rate_limit(
@@ -211,14 +221,37 @@ def _stream_turn_sse(
 async def get_llm_config(
     _user: CurrentUserDep,
     settings: SettingsDep,
+    session: DbSessionDep,
 ) -> LLMConfigOut:
     """Возвращает публичную конфигурацию LLM и статус режима BYOK."""
+    config = await read_site_configuration(session)
+    provider, model = primary_model(config, settings)
     return LLMConfigOut(
         byok_enabled=settings.byok_enabled,
         byok_allowed_hosts=list(settings.byok_allowed_host_list),
-        default_provider=settings.primary_llm_provider,
-        default_model=settings.active_llm_model,
+        byok_allow_public_hosts=settings.byok_allow_public_hosts,
+        default_provider=provider,
+        default_model=model,
+        site_models=public_models(config, settings),
     )
+
+
+def _enforce_model_catalog_limit(
+    request: Request,
+    settings: SettingsDep,
+    rate_limiter: RateLimiterDep,
+) -> None:
+    rate_limiter.check_ip_limit(
+        "byok_models", extract_client_ip(request), 8, enabled=settings.rate_limit_enabled
+    )
+
+
+@router.post("/llm/byok/models", dependencies=[Depends(_enforce_model_catalog_limit)])
+async def list_byok_models(byok: BYOKOverrideDep) -> list[str]:
+    """Запрашивает список моделей по пользовательскому ключу без его сохранения."""
+    if byok is None:
+        raise AppError("BYOK_INVALID_CONFIG", "Введите адрес API и ключ провайдера", 400)
+    return await fetch_model_ids(byok)
 
 
 @router.get("/projects/{project_id}/dialogs")
@@ -299,22 +332,20 @@ async def send_first_dialog_message(
     session_factory: SessionFactoryDep,
     settings: SettingsDep,
     locks: LocksDep,
-    llm_provider: LLMProviderDep,
-    byok: BYOKOverrideDep,
+    llm_provider: SiteTurnTransportDep,
 ) -> SendMessageResponse:
     """Атомарно создаёт диалог (320:3) и выполняет первый ход ИИ-тренера."""
 
     async def _execute() -> SendMessageResponse:
-        async with resolve_turn_transport(llm_provider, byok, settings) as active_transport:
-            return await trainer_service.send_first_message(
-                session_factory=session_factory,
-                settings=settings,
-                locks=locks,
-                llm_provider=active_transport,
-                project_id=project_id,
-                owner_id=user.id,
-                payload=payload,
-            )
+        return await trainer_service.send_first_message(
+            session_factory=session_factory,
+            settings=settings,
+            locks=locks,
+            llm_provider=llm_provider,
+            project_id=project_id,
+            owner_id=user.id,
+            payload=payload,
+        )
 
     return await _run_with_disconnect_cancel(request, _execute())
 
@@ -332,25 +363,23 @@ async def stream_first_dialog_message(
     session_factory: SessionFactoryDep,
     settings: SettingsDep,
     locks: LocksDep,
-    llm_provider: LLMProviderDep,
-    byok: BYOKOverrideDep,
+    llm_provider: SiteTurnTransportDep,
 ) -> AsyncIterable[ServerSentEvent]:
     """Атомарно создаёт диалог и стримит безопасные шаги первого хода ИИ-тренера (SSE)."""
 
     async def _run(
         on_event: Callable[[dict[str, Any]], asyncio.Future[None] | Coroutine[Any, Any, None]],
     ) -> SendMessageResponse:
-        async with resolve_turn_transport(llm_provider, byok, settings) as active_transport:
-            return await trainer_service.send_first_message(
-                session_factory=session_factory,
-                settings=settings,
-                locks=locks,
-                llm_provider=active_transport,
-                project_id=project_id,
-                owner_id=user.id,
-                payload=payload,
-                on_event=on_event,
-            )
+        return await trainer_service.send_first_message(
+            session_factory=session_factory,
+            settings=settings,
+            locks=locks,
+            llm_provider=llm_provider,
+            project_id=project_id,
+            owner_id=user.id,
+            payload=payload,
+            on_event=on_event,
+        )
 
     async for event in _stream_turn_sse(run_coro_factory=_run, request=request):
         yield event
@@ -369,23 +398,21 @@ async def send_dialog_message(
     session_factory: SessionFactoryDep,
     settings: SettingsDep,
     locks: LocksDep,
-    llm_provider: LLMProviderDep,
-    byok: BYOKOverrideDep,
+    llm_provider: SiteTurnTransportDep,
 ) -> SendMessageResponse:
     """Отправляет сообщение ИИ-тренеру и возвращает ответ с шагами агента и черновиком."""
 
     async def _execute() -> SendMessageResponse:
-        async with resolve_turn_transport(llm_provider, byok, settings) as active_transport:
-            return await trainer_service.send_message(
-                session_factory=session_factory,
-                settings=settings,
-                locks=locks,
-                llm_provider=active_transport,
-                project_id=project_id,
-                owner_id=user.id,
-                dialog_id=dialog_id,
-                payload=payload,
-            )
+        return await trainer_service.send_message(
+            session_factory=session_factory,
+            settings=settings,
+            locks=locks,
+            llm_provider=llm_provider,
+            project_id=project_id,
+            owner_id=user.id,
+            dialog_id=dialog_id,
+            payload=payload,
+        )
 
     return await _run_with_disconnect_cancel(request, _execute())
 
@@ -404,26 +431,24 @@ async def stream_dialog_message(
     session_factory: SessionFactoryDep,
     settings: SettingsDep,
     locks: LocksDep,
-    llm_provider: LLMProviderDep,
-    byok: BYOKOverrideDep,
+    llm_provider: SiteTurnTransportDep,
 ) -> AsyncIterable[ServerSentEvent]:
     """Отправляет сообщение ИИ-тренеру и стримит безопасные шаги и итог хода (SSE)."""
 
     async def _run(
         on_event: Callable[[dict[str, Any]], asyncio.Future[None] | Coroutine[Any, Any, None]],
     ) -> SendMessageResponse:
-        async with resolve_turn_transport(llm_provider, byok, settings) as active_transport:
-            return await trainer_service.send_message(
-                session_factory=session_factory,
-                settings=settings,
-                locks=locks,
-                llm_provider=active_transport,
-                project_id=project_id,
-                owner_id=user.id,
-                dialog_id=dialog_id,
-                payload=payload,
-                on_event=on_event,
-            )
+        return await trainer_service.send_message(
+            session_factory=session_factory,
+            settings=settings,
+            locks=locks,
+            llm_provider=llm_provider,
+            project_id=project_id,
+            owner_id=user.id,
+            dialog_id=dialog_id,
+            payload=payload,
+            on_event=on_event,
+        )
 
     async for event in _stream_turn_sse(run_coro_factory=_run, request=request):
         yield event

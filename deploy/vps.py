@@ -1,6 +1,7 @@
 """Установка и переключение версий GupkaMentor на Linux с systemd."""
 
 import argparse
+import base64
 import getpass
 import json
 import os
@@ -78,6 +79,9 @@ def initialize(domain, provider):
         provider.upper() + "_API_KEY": key,
         "OPENROUTER_MODEL": "openrouter/free",
         "CLOUDRU_MODEL": "GigaChat/GigaChat-4-708B-A41",
+        "BYOK_ENABLED": "true",
+        "BYOK_ALLOW_PUBLIC_HOSTS": "true",
+        "LLM_CREDENTIALS_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii"),
         "JWT_SECRET": secrets.token_hex(48),
         "REGISTRATION_INVITE_CODE": secrets.token_urlsafe(24),
         "CORS_ORIGINS": "https://" + domain,
@@ -380,7 +384,7 @@ def main():
     parser.add_argument("--restore-snapshot", action="store_true")
     parser.add_argument("--domain")
     parser.add_argument(
-        "--provider", choices=["openrouter", "cloudru"], default="openrouter"
+        "--provider", choices=["openrouter", "cloudru"], default="cloudru"
     )
     args = parser.parse_args()
     if os.geteuid() or sys.version_info < (3, 12):

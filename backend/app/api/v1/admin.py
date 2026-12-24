@@ -12,6 +12,7 @@ from app.api.deps import DbSessionDep, SessionFactoryDep, SettingsDep
 from app.core.errors import COMMON_ERROR_RESPONSES, AppError
 from app.core.security import CurrentUserDep
 from app.llm.metrics import ProviderStats, provider_stats
+from app.llm.site import primary_model, read_site_configuration
 from app.services.accounts import erase_account
 from app.services.admin import (
     AdminAccountOut,
@@ -152,7 +153,7 @@ async def admin_metrics(
         storage=storage_health(settings),
         providers=provider_stats(),
         build_sha=settings.app_build_sha,
-        llm_model=settings.active_llm_model,
+        llm_model=primary_model(await read_site_configuration(session), settings)[1],
         retained_projects_created=(
             await session.scalar(select(func.count(Project.id)).where(Project.created_at >= start))
         )

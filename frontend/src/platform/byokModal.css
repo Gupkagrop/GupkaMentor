@@ -150,6 +150,7 @@
 
 .byok-field input,
 .byok-field select,
+.byok-field textarea,
 .memory-form select,
 .memory-form textarea {
   width: 100%;
@@ -165,6 +166,7 @@
 
 .byok-field input:focus-visible,
 .byok-field select:focus-visible,
+.byok-field textarea:focus-visible,
 .memory-form select:focus-visible,
 .memory-form textarea:focus-visible {
   outline: 2px solid var(--accent);
@@ -189,7 +191,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -254,6 +256,24 @@
   background: var(--gm-danger-bg);
   color: var(--danger);
   font-size: 12.5px;
+}
+
+.llm-admin-models {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.llm-admin-models label {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  gap: 8px;
+  overflow-wrap: anywhere;
 }
 
 .memory-meta-row {

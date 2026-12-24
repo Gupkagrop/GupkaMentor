@@ -497,9 +497,7 @@ def test_run_evals_openrouter_settings_override(
     monkeypatch.setenv("OPENROUTER_MODEL", "openrouter/legacy")
 
     assert evals_mod._resolve_inprocess_models("openrouter", []) == ["openrouter/free"]
-    assert evals_mod._resolve_inprocess_models("cloudru", []) == [
-        "Qwen/Qwen3-235B-A22B-Instruct-2507"
-    ]
+    assert evals_mod._resolve_inprocess_models("cloudru", []) == ["GigaChat/GigaChat-4-708B-A41"]
     settings = evals_mod._build_inprocess_settings(
         provider="openrouter",
         db_path=tmp_path / "or_eval.sqlite",

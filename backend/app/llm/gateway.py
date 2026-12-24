@@ -17,6 +17,7 @@ from app.llm.base import (
     InsufficientRemainingTimeError,
     TurnTelemetry,
 )
+from app.llm.limits import enforce_model_limits
 from app.llm.metrics import observe
 from app.llm.registry import ProviderChainTransport, ProviderEntry
 
@@ -26,7 +27,9 @@ logger = logging.getLogger("gupkamentor.llm.gateway")
 
 _FAILOVER_MIN_REMAINING_S = 6.0
 _FAILOVER_HTTP_STATUSES: frozenset[int] = frozenset({401, 403, 404, 429, 500, 502, 503, 504})
-_FAILOVER_ERROR_CODES: frozenset[str] = frozenset({"LLM_BUSY", "LLM_PROVIDER_ERROR"})
+_FAILOVER_ERROR_CODES: frozenset[str] = frozenset(
+    {"LLM_BUSY", "LLM_PROVIDER_ERROR", "LLM_INPUT_LIMIT_EXCEEDED"}
+)
 
 
 def _is_failover_app_error(exc: AppError) -> bool:
@@ -147,7 +150,10 @@ class LLMGateway:
                     async with asyncio.timeout_at(attempt_deadline):
                         await entry.transport.prepare_auth(deadline=attempt_deadline)
 
-                with observe(entry.name, entry.model, request, telemetry.repair_triggered):
+                with (
+                    enforce_model_limits(request, entry.limits),
+                    observe(entry.name, entry.model, request, telemetry.repair_triggered),
+                ):
                     response = await self._call_single_entry(
                         entry=entry,
                         request=request,
@@ -168,7 +174,8 @@ class LLMGateway:
                     and _is_failover_app_error(exc)
                     and (deadline - loop.time()) >= _FAILOVER_MIN_REMAINING_S
                 ):
-                    self._failed_in_turn.add(entry.name)
+                    if exc.code != "LLM_INPUT_LIMIT_EXCEEDED":
+                        self._failed_in_turn.add(entry.name)
                     logger.warning(
                         "LLM failover: from=%s to=%s code=%s status=%d",
                         entry.name,

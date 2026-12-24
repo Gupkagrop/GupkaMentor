@@ -188,6 +188,23 @@ test('llmSession: хранение BYOK в RAM, заголовки X-LLM-*, кэ
   assert.equal(llm.getLlmSessionSnapshot().serverConfig, null)
 })
 
+test('llmSession: раздельный выбор моделей сайта и личных провайдеров', async () => {
+  const llm = await vite.ssrLoadModule('/src/api/llmSession.ts')
+  llm.resetLlmSession()
+  const personal = { apiKey: 'test-browser-key', baseUrl: 'https://models.example.com/v1', model: 'personal/model' }
+  llm.setByokSession(personal)
+  llm.selectSiteModel('cloudru|example/model')
+  assert.deepEqual(llm.getLlmRequestHeaders(), { 'X-LLM-Site-Model': 'cloudru|example/model' })
+  assert.deepEqual(llm.getLlmSessionSnapshot().profiles, [personal])
+  llm.setByokSession(personal)
+  assert.equal(llm.getLlmRequestHeaders()['X-LLM-Api-Key'], personal.apiKey)
+  assert.equal(llm.getLlmRequestHeaders()['X-LLM-Site-Model'], undefined)
+  llm.removeByokProfile(personal.baseUrl)
+  assert.deepEqual(llm.getLlmRequestHeaders(), {})
+  assert.deepEqual(llm.getLlmSessionSnapshot().profiles, [])
+  assert.equal(storage.size, 0)
+})
+
 test('client.ts: FormData без Content-Type JSON, extraHeaders без перезаписи Authorization, apiDownload и 401', async () => {
   const client = await vite.ssrLoadModule('/src/api/client.ts')
   client.setAccessToken('valid-jwt')

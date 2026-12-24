@@ -10,7 +10,6 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from app.api.deps import (
     DbSessionDep,
-    LLMProviderDep,
     LocksDep,
     RateLimiterDep,
     SessionFactoryDep,
@@ -26,7 +25,7 @@ from app.core.errors import COMMON_ERROR_RESPONSES, AppError
 from app.core.logging import SecretRedactingFilter
 from app.core.rate_limit import extract_client_ip
 from app.core.security import CurrentUserDep
-from app.llm.byok import BYOKOverrideDep, resolve_turn_transport
+from app.llm.site import SiteTurnTransportDep
 from app.schemas.chat import (
     ChatExtractOut,
     ChatFirstMessageRequest,
@@ -51,6 +50,7 @@ _SAFE_SSE_CODES = frozenset(
         "LLM_CANCELLED",
         "LLM_REFUSED",
         "LLM_PROVIDER_ERROR",
+        "LLM_INPUT_LIMIT_EXCEEDED",
         "GENERATION_IN_PROGRESS",
         "CLIENT_MESSAGE_ID_CONFLICT",
         "AI_DAILY_QUOTA_EXCEEDED",
@@ -207,21 +207,19 @@ async def send_first_chat_message(
     session_factory: SessionFactoryDep,
     settings: SettingsDep,
     locks: LocksDep,
-    llm_provider: LLMProviderDep,
-    byok: BYOKOverrideDep,
+    llm_provider: SiteTurnTransportDep,
 ) -> ChatSendResponse:
     """Атомарно создаёт тред и отправляет первое сообщение."""
 
     async def _execute() -> ChatSendResponse:
-        async with resolve_turn_transport(llm_provider, byok, settings) as transport:
-            return await chat_service.create_thread_and_send_first_message(
-                session_factory=session_factory,
-                locks=locks,
-                settings=settings,
-                transport=transport,
-                user_id=user.id,
-                payload=payload,
-            )
+        return await chat_service.create_thread_and_send_first_message(
+            session_factory=session_factory,
+            locks=locks,
+            settings=settings,
+            transport=llm_provider,
+            user_id=user.id,
+            payload=payload,
+        )
 
     return await run_with_disconnect_cancel(request, _execute())
 
@@ -238,24 +236,22 @@ async def stream_first_chat_message(
     session_factory: SessionFactoryDep,
     settings: SettingsDep,
     locks: LocksDep,
-    llm_provider: LLMProviderDep,
-    byok: BYOKOverrideDep,
+    llm_provider: SiteTurnTransportDep,
 ) -> AsyncIterable[ServerSentEvent]:
     """Создаёт тред и стримит первый ход свободного чата через SSE."""
 
     async def _run(
         on_event: Callable[[dict[str, Any]], Coroutine[Any, Any, None]],
     ) -> ChatSendResponse:
-        async with resolve_turn_transport(llm_provider, byok, settings) as transport:
-            return await chat_service.create_thread_and_send_first_message(
-                session_factory=session_factory,
-                locks=locks,
-                settings=settings,
-                transport=transport,
-                user_id=user.id,
-                payload=payload,
-                on_event=on_event,
-            )
+        return await chat_service.create_thread_and_send_first_message(
+            session_factory=session_factory,
+            locks=locks,
+            settings=settings,
+            transport=llm_provider,
+            user_id=user.id,
+            payload=payload,
+            on_event=on_event,
+        )
 
     async for event in _stream_chat_sse(run_coro_factory=_run, request=request):
         yield event
@@ -336,22 +332,20 @@ async def send_chat_thread_message(
     session_factory: SessionFactoryDep,
     settings: SettingsDep,
     locks: LocksDep,
-    llm_provider: LLMProviderDep,
-    byok: BYOKOverrideDep,
+    llm_provider: SiteTurnTransportDep,
 ) -> ChatSendResponse:
     """Отправляет сообщение в существующий тред свободного чата."""
 
     async def _execute() -> ChatSendResponse:
-        async with resolve_turn_transport(llm_provider, byok, settings) as transport:
-            return await chat_service.send_chat_message(
-                session_factory=session_factory,
-                locks=locks,
-                settings=settings,
-                transport=transport,
-                user_id=user.id,
-                thread_id=thread_id,
-                payload=payload,
-            )
+        return await chat_service.send_chat_message(
+            session_factory=session_factory,
+            locks=locks,
+            settings=settings,
+            transport=llm_provider,
+            user_id=user.id,
+            thread_id=thread_id,
+            payload=payload,
+        )
 
     return await run_with_disconnect_cancel(request, _execute())
 
@@ -369,25 +363,23 @@ async def stream_chat_thread_message(
     session_factory: SessionFactoryDep,
     settings: SettingsDep,
     locks: LocksDep,
-    llm_provider: LLMProviderDep,
-    byok: BYOKOverrideDep,
+    llm_provider: SiteTurnTransportDep,
 ) -> AsyncIterable[ServerSentEvent]:
     """Стримит ответ ассистента на сообщение в существующем треде через SSE."""
 
     async def _run(
         on_event: Callable[[dict[str, Any]], Coroutine[Any, Any, None]],
     ) -> ChatSendResponse:
-        async with resolve_turn_transport(llm_provider, byok, settings) as transport:
-            return await chat_service.send_chat_message(
-                session_factory=session_factory,
-                locks=locks,
-                settings=settings,
-                transport=transport,
-                user_id=user.id,
-                thread_id=thread_id,
-                payload=payload,
-                on_event=on_event,
-            )
+        return await chat_service.send_chat_message(
+            session_factory=session_factory,
+            locks=locks,
+            settings=settings,
+            transport=llm_provider,
+            user_id=user.id,
+            thread_id=thread_id,
+            payload=payload,
+            on_event=on_event,
+        )
 
     async for event in _stream_chat_sse(run_coro_factory=_run, request=request):
         yield event

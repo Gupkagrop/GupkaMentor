@@ -5,8 +5,10 @@ import { apiRequest } from './client'
 export interface LlmConfig {
   byok_enabled: boolean
   byok_allowed_hosts: string[]
+  byok_allow_public_hosts: boolean
   default_provider: string
   default_model: string
+  site_models: { id: string; provider: string; provider_name: string; model: string }[]
 }
 
 /** Сессионная конфигурация пользовательского ключа, хранится строго в оперативной памяти вкладки. */
@@ -21,6 +23,8 @@ export interface LlmSessionSnapshot {
   byok: ByokSessionConfig
   hasActiveByok: boolean
   serverConfig: LlmConfig | null
+  siteModel: string
+  profiles: readonly ByokSessionConfig[]
 }
 
 const EMPTY_BYOK: ByokSessionConfig = Object.freeze({
@@ -33,6 +37,8 @@ const INITIAL_SNAPSHOT: LlmSessionSnapshot = Object.freeze({
   byok: EMPTY_BYOK,
   hasActiveByok: false,
   serverConfig: null,
+  siteModel: '',
+  profiles: Object.freeze([]),
 })
 
 let snapshot: LlmSessionSnapshot = INITIAL_SNAPSHOT
@@ -46,12 +52,19 @@ function emitChange(): void {
   }
 }
 
-function updateSnapshot(nextByok: ByokSessionConfig, nextConfig: LlmConfig | null): void {
+function updateSnapshot(
+  nextByok: ByokSessionConfig,
+  nextConfig: LlmConfig | null,
+  siteModel = snapshot.siteModel,
+  profiles = snapshot.profiles,
+): void {
   const hasActiveByok = Boolean(nextByok.apiKey)
   snapshot = Object.freeze({
     byok: Object.freeze(nextByok),
     hasActiveByok,
     serverConfig: nextConfig,
+    siteModel,
+    profiles,
   })
   emitChange()
 }
@@ -88,7 +101,14 @@ export function setByokSession(patch: Partial<ByokSessionConfig>): void {
   ) {
     return
   }
-  updateSnapshot(nextByok, snapshot.serverConfig)
+  let profiles = snapshot.profiles
+  if (nextByok.apiKey) {
+    profiles = Object.freeze([
+      ...profiles.filter(provider => provider.baseUrl !== nextByok.baseUrl),
+      Object.freeze(nextByok),
+    ])
+  }
+  updateSnapshot(nextByok, snapshot.serverConfig, '', profiles)
 }
 
 /** Очищает пользовательский ключ BYOK, сохраняя кэш серверного конфига. */
@@ -97,11 +117,23 @@ export function clearByokSession(): void {
     !snapshot.byok.apiKey &&
     !snapshot.byok.model &&
     !snapshot.byok.baseUrl &&
-    !snapshot.hasActiveByok
+    !snapshot.hasActiveByok &&
+    !snapshot.profiles.length
   ) {
     return
   }
-  updateSnapshot({ ...EMPTY_BYOK }, snapshot.serverConfig)
+  updateSnapshot(EMPTY_BYOK, snapshot.serverConfig, snapshot.siteModel, Object.freeze([]))
+}
+
+/** Выбирает режим сайта и оставляет личные подключения в памяти вкладки. */
+export function selectSiteModel(id: string): void {
+  updateSnapshot(EMPTY_BYOK, snapshot.serverConfig, id)
+}
+
+export function removeByokProfile(baseUrl: string): void {
+  const active = snapshot.hasActiveByok && snapshot.byok.baseUrl === baseUrl
+  const profiles = snapshot.profiles.filter(provider => provider.baseUrl !== baseUrl)
+  updateSnapshot(active ? EMPTY_BYOK : snapshot.byok, snapshot.serverConfig, snapshot.siteModel, Object.freeze(profiles))
 }
 
 /** Полностью сбрасывает состояние сессии LLM (ключ и кэш серверного конфига) при выходе. */
@@ -116,7 +148,7 @@ export function resetLlmSession(): void {
 /** Формирует заголовки запроса X-LLM-* при активном сессионном ключе BYOK. */
 export function getLlmRequestHeaders(): Record<string, string> {
   const { apiKey, model, baseUrl } = snapshot.byok
-  if (!apiKey) return {}
+  if (!apiKey) return snapshot.siteModel ? { 'X-LLM-Site-Model': snapshot.siteModel } : {}
   const headers: Record<string, string> = {
     'X-LLM-Api-Key': apiKey,
   }
@@ -152,11 +184,12 @@ export async function fetchLlmConfig(options?: {
 
   if (!options?.signal) {
     inFlightConfigPromise = request
-    void request.finally(() => {
+    const clearRequest = () => {
       if (inFlightConfigPromise === request) {
         inFlightConfigPromise = null
       }
-    })
+    }
+    void request.then(clearRequest, clearRequest)
   }
 
   return request

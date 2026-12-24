@@ -17,7 +17,7 @@ _LLM_MODEL_RE = re.compile(r"^[A-Za-z0-9._:/-]{1,128}$")
 _PROVIDER_ID_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
 _BUILTIN_PROVIDERS = frozenset({"mock", "cloudru", "openrouter"})
 _BUILD_SHA_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
-DEFAULT_CLOUDRU_MODEL = "Qwen/Qwen3-235B-A22B-Instruct-2507"
+DEFAULT_CLOUDRU_MODEL = "GigaChat/GigaChat-4-708B-A41"
 DEFAULT_OPENROUTER_MODEL = "openrouter/free"
 
 
@@ -110,7 +110,9 @@ class Settings(BaseSettings):
     llm_extra_providers_json: SecretStr | None = None
     llm_use_json_schema: bool = False
     byok_enabled: bool = False
+    byok_allow_public_hosts: bool = False
     byok_allowed_hosts: str = Field(default="", max_length=1024)
+    llm_credentials_key: SecretStr | None = None
     backup_status_file: str | None = None
     frontend_dist_dir: str | None = Field(default=None, max_length=1024)
 
@@ -360,6 +362,8 @@ class Settings(BaseSettings):
             if not items:
                 raise ValueError("LLM_PROVIDER_CHAIN не содержит ни одного провайдера")
             return tuple(items)
+        if self.llm_provider == "cloudru" and self.openrouter_api_key:
+            return ("cloudru", "openrouter")
         return (self.llm_provider,)
 
     @property

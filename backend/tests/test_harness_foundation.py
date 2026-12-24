@@ -32,7 +32,7 @@ def test_llm_settings_defaults_and_no_max_model_requests() -> None:
     settings = _make_settings()
     assert settings.llm_max_tokens == 4096
     assert settings.llm_provider == "mock"
-    assert settings.cloudru_model == "Qwen/Qwen3-235B-A22B-Instruct-2507"
+    assert settings.cloudru_model == "GigaChat/GigaChat-4-708B-A41"
     assert settings.cloudru_base_url == "https://foundation-models.api.cloud.ru/v1"
     assert settings.cloudru_api_key is None
     assert settings.openrouter_model == "openrouter/free"

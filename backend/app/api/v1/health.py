@@ -6,6 +6,7 @@ from sqlalchemy import text
 
 from app.api.deps import DbSessionDep, SettingsDep
 from app.core.errors import COMMON_ERROR_RESPONSES, AppError
+from app.llm.site import primary_model, read_site_configuration
 
 router = APIRouter(prefix="/api/v1", tags=["health"], responses=COMMON_ERROR_RESPONSES)
 
@@ -95,10 +96,11 @@ async def health_check(session: DbSessionDep, settings: SettingsDep) -> HealthRe
                     "current_revisions": revisions,
                 },
             )
+    provider, model = primary_model(await read_site_configuration(session), settings)
     return HealthResponse(
         status="ok",
-        llm_provider=settings.primary_llm_provider,
-        llm_model=settings.active_llm_model,
+        llm_provider=provider,
+        llm_model=model,
         build_sha=settings.app_build_sha,
         db="ok",
     )

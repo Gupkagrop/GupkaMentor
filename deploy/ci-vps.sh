@@ -4,7 +4,7 @@ set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 [[ ! -e /opt/gupkamentor && ! -e /etc/gupkamentor ]]
 openssl rand -hex 32 | sudo /usr/bin/python3 deploy/vps.py init --domain mentor.example.org
-echo OPENROUTER_BASE_URL=https://127.0.0.1:1/v1 | sudo tee -a /etc/gupkamentor/prod.env >/dev/null
+echo CLOUDRU_BASE_URL=https://127.0.0.1:1/v1 | sudo tee -a /etc/gupkamentor/prod.env >/dev/null
 [[ "$(sudo stat -c %a /etc/gupkamentor/prod.env)" == 600 ]]
 deploy() {
   sudo env "PATH=$PATH" /usr/bin/python3 deploy/vps.py "$@"
