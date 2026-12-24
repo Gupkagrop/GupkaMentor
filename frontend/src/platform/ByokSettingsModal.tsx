@@ -14,7 +14,9 @@ export function ByokSettingsPanel() {
   const session = useLlmSession()
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [preferencesError, setPreferencesError] = useState('')
   const [editor, setEditor] = useState<ByokSessionConfig | 'new' | null>(null)
+  const siteModelRef = useRef<HTMLSelectElement>(null)
 
   useEffect(() => {
     const request = new AbortController()
@@ -31,8 +33,25 @@ export function ByokSettingsPanel() {
   const cfg = session.serverConfig
   const options = cfg?.site_models ?? []
   const published = options.some(item => item.id === session.siteModel)
-  const unavailable = Boolean(cfg && session.siteModel && !published)
+  const missingSiteModel = Boolean(session.siteModel && !published)
   const label = session.hasActiveByok ? 'Свой провайдер' : session.siteModel ? 'Модель сайта' : 'Серверная модель · Авто'
+
+  function changePreferences(change: () => void) {
+    setPreferencesError('')
+    try {
+      change()
+    } catch (error) {
+      setPreferencesError(error instanceof Error ? error.message : 'Не удалось изменить настройки модели в хранилище браузера.')
+    }
+  }
+
+  function deleteProfile(profile: ByokSessionConfig) {
+    changePreferences(() => {
+      removeByokProfile(profile.baseUrl)
+      if (editor !== 'new' && editor?.baseUrl === profile.baseUrl) setEditor(null)
+      siteModelRef.current?.focus()
+    })
+  }
 
   return (
     <div className="byok-panel">
@@ -48,42 +67,47 @@ export function ByokSettingsPanel() {
       </div>
       <label className="byok-field">
         Модель сайта
-        <select value={session.hasActiveByok ? 'personal' : session.siteModel}
-          onChange={event => { if (event.target.value !== 'personal') selectSiteModel(event.target.value) }}>
+        <select ref={siteModelRef} value={session.hasActiveByok ? 'personal' : session.siteModel}
+          onChange={event => { if (event.target.value !== 'personal') changePreferences(() => selectSiteModel(event.target.value)) }}>
           {session.hasActiveByok && <option value="personal" disabled>Сейчас используется свой провайдер</option>}
           <option value="">Авто</option>
-          {unavailable && <option value={session.siteModel} disabled>Ранее выбранная модель недоступна</option>}
+          {missingSiteModel && <option value={session.siteModel} disabled>
+            {cfg ? 'Ранее выбранная модель недоступна' : 'Ранее выбранная модель'}
+          </option>}
           {options.map(item => <option key={item.id} value={item.id}>{item.provider_name} · {item.model}</option>)}
         </select>
       </label>
       {(session.hasActiveByok || session.siteModel) && (
         <div className="byok-actions">
-          <button type="button" className="byok-btn" onClick={() => selectSiteModel('')}>Вернуться к «Авто»</button>
+          <button type="button" className="byok-btn" onClick={() => changePreferences(() => selectSiteModel(''))}>Вернуться к «Авто»</button>
         </div>
       )}
-      <p className="byok-ram-notice">
-        Личные подключения хранятся в оперативной памяти вкладки до перезагрузки или выхода.
+      <p className="byok-storage-notice">
+        Подключения, ключи и выбор модели сохраняются в этом браузере для вашего аккаунта.
+        На общем устройстве удалите личные подключения, когда закончите работу.
         При ошибке личного провайдера можно вручную вернуться к модели сайта.
       </p>
+      {preferencesError && <p className="byok-error" role="alert">{preferencesError}</p>}
       {cfg && !cfg.byok_enabled && <p className="byok-note">Подключение личных провайдеров отключено администратором.</p>}
-      {cfg?.byok_enabled && (
+      {(cfg?.byok_enabled || session.profiles.length > 0) && (
         <section className="byok-panel" aria-label="Личные провайдеры">
           {session.profiles.map(profile => (
             <div className="byok-server-card" key={profile.baseUrl}>
               <strong className="byok-server-model">{profile.model}</strong>
               <span className="byok-server-model">{profile.baseUrl}</span>
               <div className="byok-actions">
-                <button type="button" className="byok-btn" onClick={() => setByokSession(profile)}
-                  disabled={session.byok.baseUrl === profile.baseUrl}>Выбрать</button>
-                <button type="button" className="byok-btn" onClick={() => setEditor(profile)}>Настроить</button>
-                <button type="button" className="byok-btn" onClick={() => {
-                  if (editor !== 'new' && editor?.baseUrl === profile.baseUrl) setEditor(null)
-                  removeByokProfile(profile.baseUrl)
-                }}>Убрать</button>
+                {cfg?.byok_enabled && (
+                  <>
+                    <button type="button" className="byok-btn" onClick={() => changePreferences(() => setByokSession(profile))}
+                      disabled={session.byok.baseUrl === profile.baseUrl}>Выбрать</button>
+                    <button type="button" className="byok-btn" onClick={() => setEditor(profile)}>Настроить</button>
+                  </>
+                )}
+                <button type="button" className="byok-btn" onClick={() => deleteProfile(profile)}>Удалить подключение</button>
               </div>
             </div>
           ))}
-          {editor === null ? (
+          {cfg?.byok_enabled && (editor === null ? (
             <div className="byok-actions">
               <button type="button" className="byok-btn byok-btn--primary" onClick={() => setEditor('new')}>Подключить свой API</button>
             </div>
@@ -91,7 +115,7 @@ export function ByokSettingsPanel() {
             <PersonalProviderForm key={editor === 'new' ? 'new' : editor.baseUrl}
               config={cfg} initial={editor === 'new' ? undefined : editor}
               onSaved={() => setEditor(null)} onCancel={() => setEditor(null)} />
-          )}
+          ))}
         </section>
       )}
     </div>

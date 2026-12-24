@@ -10,7 +10,7 @@ import {
   setUnauthorizedHandler,
 } from './api/client'
 import { projectApi } from './api/projects'
-import { resetLlmSession } from './api/llmSession'
+import { bindLlmSession, resetLlmSession } from './api/llmSession'
 import type { AuthTokenResponse, ProjectOut } from './api/types'
 import { Login } from './Login'
 import { ErrorPage } from './ErrorPage'
@@ -216,6 +216,7 @@ function SessionApp({route,go}:{route:ReturnType<typeof useRoute>[0];go:ReturnTy
         ) {
           return
         }
+        bindLlmSession(user.id)
         sessionUserRef.current = user
         setSessionUser(user)
         setAuthLoading(false)
@@ -348,6 +349,7 @@ function SessionApp({route,go}:{route:ReturnType<typeof useRoute>[0];go:ReturnTy
 
   function completeAuthentication(next: AuthTokenResponse) {
     authEpochRef.current += 1
+    bindLlmSession(next.user.id)
     sessionUserRef.current = next.user
     setAuthEpoch(authEpochRef.current)
     setSessionUser(next.user)

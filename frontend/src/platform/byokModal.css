@@ -124,7 +124,7 @@
   color: var(--workspace-muted);
 }
 
-.byok-ram-notice {
+.byok-storage-notice {
   margin: 0;
   padding: 10px 12px;
   border: 1px solid var(--gm-accent-border);

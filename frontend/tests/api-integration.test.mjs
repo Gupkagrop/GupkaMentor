@@ -1555,7 +1555,7 @@ test('workspaceStorage: revision 0 сохраняет раскрытую бок�
   assert.equal(Object.hasOwn(openDrawer, 'mobileNavOpen'), false)
 })
 
-test('гигиена frontend/src: 0 mock*.ts, 0 импортов mock* и localStorage только для JWT в client.ts', () => {
+test('гигиена frontend/src: без mock-импортов, хранилища браузера только в client.ts и llmSession.ts', () => {
   const srcRoot = join(root, 'src')
   const walk = dir => {
     const out = []
@@ -1584,7 +1584,7 @@ test('гигиена frontend/src: 0 mock*.ts, 0 импортов mock* и local
     }
   }
   assert.deepEqual(mockImports, [])
-  assert.deepEqual(storageHits, ['api/client.ts'])
+  assert.deepEqual(storageHits, ['api/client.ts', 'api/llmSession.ts'])
 })
 
 test('SSE наставника передаёт задержку LLM_BUSY без автоматического повтора', async () => {

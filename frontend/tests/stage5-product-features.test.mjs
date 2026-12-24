@@ -291,7 +291,7 @@ test('SSR: ByokSettingsPanel и ProjectMemoryPanel рендерят ключев
 
   const byokHtml = renderToStaticMarkup(createElement(ByokSettingsPanel))
   assert.match(byokHtml, /Серверная модель/)
-  assert.match(byokHtml, /оперативной памяти/)
+  assert.match(byokHtml, /Подключения, ключи и выбор модели сохраняются в этом браузере для вашего аккаунта/)
 
   const memoryHtml = renderToStaticMarkup(
     createElement(ProjectMemoryPanel, {

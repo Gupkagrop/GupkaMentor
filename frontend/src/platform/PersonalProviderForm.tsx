@@ -15,7 +15,9 @@ function providerUrl(value: string, config: LlmConfig) {
   if (!config.byok_allow_public_hosts && !config.byok_allowed_hosts.includes(parsed.hostname)) {
     throw new Error('Этот домен не разрешён настройками сайта.')
   }
-  return parsed.href.replace(/\/+$/, '')
+  const normalized = parsed.href.replace(/\/+$/, '')
+  if (normalized.length > 512) throw new Error('Адрес API должен быть не длиннее 512 символов.')
+  return normalized
 }
 
 export function PersonalProviderForm({
@@ -78,7 +80,7 @@ export function PersonalProviderForm({
     setMessage('')
     try {
       if (!/^[A-Za-z0-9._:/-]{1,128}$/.test(model.trim())) throw new Error('Введите корректный ID модели.')
-      setByokSession({ ...connection(), model: model.trim() })
+      setByokSession({ ...connection(), model: model.trim() }, initial?.baseUrl)
       onSaved()
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Проверьте параметры провайдера.')

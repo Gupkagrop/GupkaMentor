@@ -205,6 +205,48 @@ test('llmSession: раздельный выбор моделей сайта и �
   assert.equal(storage.size, 0)
 })
 
+test('llmSession: восстановление выбора и ключей по аккаунту, редактирование и удаление', async () => {
+  const llm = await vite.ssrLoadModule('/src/api/llmSession.ts')
+  const personal = { apiKey: 'fixture-key-one', baseUrl: 'https://models.example.com/v1', model: 'personal/model' }
+  const backup = { apiKey: 'fixture-key-two', baseUrl: 'https://other.example.com/v1', model: 'backup/model' }
+  llm.bindLlmSession('account-one')
+  try {
+    llm.setByokSession(backup)
+    llm.setByokSession(personal)
+    llm.resetLlmSession()
+    assert.deepEqual(llm.getLlmRequestHeaders(), {})
+    llm.bindLlmSession('account-two')
+    assert.deepEqual(llm.getLlmSessionSnapshot().profiles, [])
+    llm.selectSiteModel('openrouter|other/model')
+    llm.bindLlmSession('account-one')
+    assert.deepEqual(llm.getLlmSessionSnapshot().profiles, [backup, personal])
+    assert.deepEqual(llm.getLlmRequestHeaders(), {
+      'X-LLM-Api-Key': personal.apiKey,
+      'X-LLM-Model': personal.model,
+      'X-LLM-Base-Url': personal.baseUrl,
+    })
+
+    const updated = { ...personal, baseUrl: 'https://updated.example.com/v1', apiKey: 'fixture-key-new' }
+    llm.setByokSession(updated, personal.baseUrl)
+    llm.resetLlmSession()
+    llm.bindLlmSession('account-one')
+    assert.deepEqual(llm.getLlmSessionSnapshot().profiles, [backup, updated])
+    assert.equal(llm.getLlmRequestHeaders()['X-LLM-Api-Key'], updated.apiKey)
+    llm.removeByokProfile(updated.baseUrl)
+    llm.resetLlmSession()
+    llm.bindLlmSession('account-one')
+    assert.deepEqual(llm.getLlmRequestHeaders(), {})
+    assert.deepEqual(llm.getLlmSessionSnapshot().profiles, [backup])
+    llm.removeByokProfile(backup.baseUrl)
+    assert.equal(storage.size, 1)
+
+    llm.bindLlmSession('account-two')
+    assert.deepEqual(llm.getLlmRequestHeaders(), { 'X-LLM-Site-Model': 'openrouter|other/model' })
+  } finally {
+    llm.resetLlmSession()
+  }
+})
+
 test('client.ts: FormData без Content-Type JSON, extraHeaders без перезаписи Authorization, apiDownload и 401', async () => {
   const client = await vite.ssrLoadModule('/src/api/client.ts')
   client.setAccessToken('valid-jwt')
@@ -366,9 +408,11 @@ test('toolRegistry: все 16 ToolId, режимы тренера, маппин�
   assert.equal(registry.resolvePrimaryModuleKeyForStage('ikr'), 'ikr')
 })
 
-test('App.tsx: сбрасывает in-RAM BYOK сессию при межвкладочном storage-событии и смене токена', () => {
+test('App.tsx: сбрасывает BYOK в памяти при смене токена и привязывает после авторизации', () => {
   const appSource = readFileSync(join(root, 'src/App.tsx'), 'utf8')
-  assert.match(appSource, /import\s*\{\s*resetLlmSession\s*\}\s*from\s*'\.\/api\/llmSession'/)
+  assert.match(appSource, /import\s*\{\s*bindLlmSession,\s*resetLlmSession\s*\}\s*from\s*'\.\/api\/llmSession'/)
+  assert.match(appSource, /bindLlmSession\(user\.id\)\s*sessionUserRef\.current = user/)
+  assert.match(appSource, /bindLlmSession\(next\.user\.id\)\s*sessionUserRef\.current = next\.user/)
   assert.match(
     appSource,
     /if \(currentToken && failedToken && currentToken !== failedToken\)\s*\{\s*resetLlmSession\(\)/,
