@@ -73,12 +73,20 @@ def _build_safe_repair_message(
             repair_attempt,
         )
     if reason == "list_diff_guard":
+        story_map_hint = (
+            " Для User Story Map возьми roles из current_artifact, сохрани все три уровня "
+            "roles → goals → tasks и скопируй точные значения всех полей соседних узлов. "
+            'Для точечной правки верни scope="field", target_field="roles" и patch только с roles.'
+            if ctx.mode == "story_map"
+            else ""
+        )
         return _append_final_repair_hint(
             "Черновик нарушил сохранность уже сохранённого списка в current_artifact. "
             "Обязательно сохрани все существующие элементы и их точные id из current_artifact "
             "в исходном порядке (не удаляй и не меняй больше одного существующего элемента), "
             "а новые пункты добавь в конец с новым уникальным id. "
-            "Верни полный JSON-объект AIEnvelope с непустым reply, дословными цитатами и draft.",
+            "Верни полный JSON-объект AIEnvelope с непустым reply, дословными цитатами и draft."
+            f"{story_map_hint}",
             repair_attempt,
         )
     if violations_list and "SMARTER_PLANNED_AS_FACT" in violations_list:
