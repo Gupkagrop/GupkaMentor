@@ -36,6 +36,11 @@ test('Превью спринта наследует часы и резерв с
   })
   assert.equal(sprintPreviewCapacity({ ...patch, capacity_limit: 4 }, sprint).limit, 4)
   assert.equal(sprintPreviewCapacity(patch, undefined).memberCount, 0)
+  const { sprintPreviewAvailability } = await server.ssrLoadModule('/src/api/sprints.ts')
+  const misleading = { ...patch, team_availability: { ...patch.team_availability, notes: 'Часы не заданы' } }
+  assert.deepEqual(sprintPreviewAvailability(misleading, sprint), { ...sprint.team_availability, notes: '' })
+  const saved = { ...sprint, team_availability: { ...sprint.team_availability, notes: 'Отпуск' } }
+  assert.deepEqual(sprintPreviewAvailability(misleading, saved), saved.team_availability)
 })
 test('Daily, Demo и Retro сохраняют ручной ввод и не удваивают пункты',async()=>{
   const {prefill}=await server.ssrLoadModule('/src/workspace/draftMerge.ts')

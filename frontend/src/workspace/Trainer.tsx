@@ -6,7 +6,8 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type Key
 import { MAX_IMPORT_FILE_BYTES, type MaterialImportOptions } from '../api/artifacts'
 import { BACKLOG_TYPE_LABELS } from '../api/backlog'
 import { errorMessage } from '../api/client'
-import { round2 } from '../api/sprints'
+import { sprintPreviewCapacity } from '../api/sprints'
+export { sprintPreviewCapacity } from '../api/sprints'
 import { TEAM_REVIEW_KIND_LABELS } from '../api/teamReviews'
 import {
   TRAINER_MODE_LABELS,
@@ -473,18 +474,6 @@ function formatSprintDateRange(startDate: string | null | undefined, endDate: st
   return 'Даты: не указаны'
 }
 
-export function sprintPreviewCapacity(patch: SprintDraftPatch, target: SprintDetailOut | undefined) {
-  const proposed = Array.isArray(patch.team_availability?.members) ? patch.team_availability.members : []
-  const members = proposed.length ? proposed : target?.team_availability.members ?? []
-  const reserve = patch.team_availability?.reserve_hours || target?.team_availability.reserve_hours || 0
-  const memberHours = round2(members.reduce((sum, member) => sum + member.hours, 0))
-  const available = round2(Math.max(0, memberHours - reserve))
-  const explicit = patch.capacity_limit
-  const restored = !members.length && patch.capacity_unit === 'hours' && target?.capacity_unit === 'hours'
-    ? target.capacity_limit : null
-  return { memberCount: members.length, memberHours, reserve, limit: explicit ?? restored ?? available }
-}
-
 function renderPatchSummary(draft: DraftOut, reviews: TeamReviewOut[], sprints: SprintDetailOut[]) {
   const patch = draft.patch as Record<string, unknown>
 
@@ -499,7 +488,7 @@ function renderPatchSummary(draft: DraftOut, reviews: TeamReviewOut[], sprints: 
       <div className="trainer-proposal-preview">
         <div>Элементов к добавлению/обновлению: {validItems.length}</div>
         <ul>
-          {validItems.slice(0, 5).map((item, idx) => (
+          {validItems.map((item, idx) => (
             <li key={idx}>
               <strong>{item.title}</strong> (
               {BACKLOG_TYPE_LABELS[item.item_type ?? 'story']},{' '}
@@ -567,9 +556,9 @@ function renderPatchSummary(draft: DraftOut, reviews: TeamReviewOut[], sprints: 
 
   if (!lines.length) return null
   return (
-    <div className="trainer-proposal-preview">
+    <div className="trainer-proposal-preview" role="region" aria-label="Предлагаемые изменения" tabIndex={0}>
       <ul>
-        {lines.slice(0, 5).map((line, index) => (
+        {lines.map((line, index) => (
           <li key={index}>{line}</li>
         ))}
       </ul>

@@ -9,7 +9,7 @@ from typing import NamedTuple
 
 from pydantic import BaseModel
 
-from app.llm.base import ChatCompletionRequest
+from app.llm.base import ChatCompletionRequest, TurnTelemetry
 
 
 class ProviderStats(BaseModel):
@@ -19,6 +19,8 @@ class ProviderStats(BaseModel):
     errors: int
     repairs: int
     p95_ms: int
+    queue_p95_ms: int
+    fallback_attempts: int
     first_text_p95_ms: int | None
 
 
@@ -27,6 +29,8 @@ class Sample(NamedTuple):
     first: int | None
     failed: bool
     repair: bool
+    queue_ms: int
+    fallback: bool
 
 
 _samples: dict[tuple[str, str], deque[Sample]] = defaultdict(lambda: deque(maxlen=200))
@@ -34,13 +38,20 @@ _samples: dict[tuple[str, str], deque[Sample]] = defaultdict(lambda: deque(maxle
 
 @contextmanager
 def observe(
-    provider: str, model: str, request: ChatCompletionRequest, repair: bool
+    provider: str,
+    model: str,
+    request: ChatCompletionRequest,
+    repair: bool,
+    *,
+    telemetry: TurnTelemetry | None = None,
+    fallback: bool = False,
 ) -> Iterator[None]:
     if provider in ("mock", "byok"):
         yield
         return
     clock = asyncio.get_running_loop().time
     start = clock()
+    queue_before = telemetry.queue_wait_ms if telemetry else 0
     failed = False
     try:
         yield
@@ -57,6 +68,8 @@ def observe(
                     round((first - start) * 1000) if first else None,
                     failed,
                     repair,
+                    telemetry.queue_wait_ms - queue_before if telemetry else 0,
+                    fallback,
                 )
             )
 
@@ -75,6 +88,8 @@ def provider_stats() -> list[ProviderStats]:
                 provider=provider,
                 model=model,
                 attempts=len(samples),
+                queue_p95_ms=_p95([s.queue_ms for s in samples]),
+                fallback_attempts=sum(s.fallback for s in samples),
                 errors=sum(s.failed for s in samples),
                 repairs=sum(s.repair for s in samples),
                 p95_ms=_p95([s.duration for s in samples]),

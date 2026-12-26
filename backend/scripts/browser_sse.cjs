@@ -17,6 +17,9 @@ async function run() {
         ids.push(req.postDataJSON().client_message_id)
       }
     })
+    await page.goto(base + '/projects/guest-check')
+    await page.locator('input[type="password"]').first().waitFor()
+    assert.equal(new URL(page.url()).pathname, '/login')
     const response = await page.request.post(base + '/api/v1/auth/login', { data: { email, password } })
     assert.equal(response.status(), 200)
     await page.addInitScript(token => localStorage.setItem('gupkamentor.auth.token.v1', token), (await response.json()).access_token)

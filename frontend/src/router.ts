@@ -182,6 +182,8 @@ export function useRoute(): [Route, typeof navigate] {
       })
     }
     listeners.add(sync)
+    // Дочерний экран мог перенаправить гостя до подписки родителя.
+    sync()
     window.addEventListener('popstate', onPopstate)
     window.addEventListener('hashchange', sync)
     return () => {

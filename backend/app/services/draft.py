@@ -741,9 +741,10 @@ async def _apply_sprint_draft(
             if patch.team_availability.reserve_hours > 0.0
             else existing_avail.reserve_hours
         )
-        merged_notes = (
-            patch.team_availability.notes if patch.team_availability.notes else existing_avail.notes
-        )
+        # Модель получает обезличенный список и не может судить о распределении.
+        merged_notes = existing_avail.notes
+        if not merged_members and not merged_notes:
+            merged_notes = patch.team_availability.notes
         effective_avail = TeamAvailability(
             members=merged_members,
             reserve_hours=merged_reserve,

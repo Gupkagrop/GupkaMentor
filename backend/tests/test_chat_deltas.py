@@ -78,7 +78,9 @@ async def test_provider_metrics(monkeypatch):
 
     monkeypatch.setattr(metrics, "_samples", defaultdict(lambda: deque(maxlen=200)))
     request = ChatCompletionRequest(messages=[], session_id="local")
-    with metrics.observe("test", "model", request, False):
+    timing = metrics.TurnTelemetry(queue_wait_ms=100)
+    with metrics.observe("test", "model", request, False, telemetry=timing, fallback=True):
+        timing.queue_wait_ms += 25
         request.first_delta_at = asyncio.get_running_loop().time()
     request.first_delta_at = None
     with pytest.raises(TimeoutError), metrics.observe("test", "model", request, True):
@@ -88,6 +90,7 @@ async def test_provider_metrics(monkeypatch):
     (row,) = metrics.provider_stats()
     assert (row.attempts, row.errors, row.repairs) == (2, 1, 1)
     assert row.first_text_p95_ms is not None
+    assert (row.queue_p95_ms, row.fallback_attempts) == (25, 1)
 
 
 @pytest.mark.asyncio

@@ -152,7 +152,14 @@ class LLMGateway:
 
                 with (
                     enforce_model_limits(request, entry.limits),
-                    observe(entry.name, entry.model, request, telemetry.repair_triggered),
+                    observe(
+                        entry.name,
+                        entry.model,
+                        request,
+                        telemetry.repair_triggered,
+                        telemetry=telemetry,
+                        fallback=idx > 0,
+                    ),
                 ):
                     response = await self._call_single_entry(
                         entry=entry,

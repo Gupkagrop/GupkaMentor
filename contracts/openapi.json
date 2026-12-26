@@ -6599,6 +6599,10 @@
             "title": "Errors",
             "type": "integer"
           },
+          "fallback_attempts": {
+            "title": "Fallback Attempts",
+            "type": "integer"
+          },
           "first_text_p95_ms": {
             "anyOf": [
               {
@@ -6622,6 +6626,10 @@
             "title": "Provider",
             "type": "string"
           },
+          "queue_p95_ms": {
+            "title": "Queue P95 Ms",
+            "type": "integer"
+          },
           "repairs": {
             "title": "Repairs",
             "type": "integer"
@@ -6634,6 +6642,8 @@
           "errors",
           "repairs",
           "p95_ms",
+          "queue_p95_ms",
+          "fallback_attempts",
           "first_text_p95_ms"
         ],
         "title": "ProviderStats",

@@ -12,7 +12,7 @@
     "goal": "<цель спринта>",
     "start_date": "YYYY-MM-DD" | null,
     "end_date": "YYYY-MM-DD" | null,
-    "team_availability": {"members": [], "reserve_hours": <число >= 0>, "notes": "<заметка>"},
+    "team_availability": {"members": [], "reserve_hours": <число >= 0>, "notes": ""},
     "capacity_unit": "hours" | "sp",
     "capacity_limit": <число >= 0 (обязательно при capacity_unit="sp", для "hours" — доступная ёмкость с вычетом reserve_hours)>,
     "backlog_item_ids": ["<уникальный существующий id задачи>"],
@@ -27,7 +27,7 @@
   3. Используй только существующие ID из `backlog_items` / `list_backlog()` без дублей. Не добавляй лишних полей вроде `ai_capacity_warning`.
   4. Даты и год: всегда опирайся на `current_date` (`YYYY-MM-DD`) из управляющих параметров хода. Если пользователь назвал даты без года (например, «16–18 декабря»), используй год из `current_date` (или уточни год, если диапазон неоднозначен) и явно указывай полный год в `reply`, `start_date` и `end_date` (`YYYY-MM-DD`); никогда не подставляй прошедшие годы.
   5. Правка существующего спринта: если `target_id != null` или в `current_artifact` уже есть `sprint` и пользователь просит изменить даты, название или цель, ОБЯЗАТЕЛЬНО сохраняй текущие `backlog_item_ids`, `team_availability.reserve_hours`, `capacity_limit` и все существующие шаги `implementation_plan` (не очищай их в `[]`, если менять план не просили), а также `goal` и `definition_of_done`.
-  6. Если распределение часов по участникам не задано явно в запросе, оставляй `team_availability.members: []`, задавай `capacity_limit` и НЕ пиши в `reply`, что часы распределены по участникам.
+  6. Список участников скрыт. Оставляй notes пустым, не делай выводов о наличии или отсутствии распределения. Указывай только известные числа доступности, резерва и лимита.
 
 Эталонный пример валидного `AIEnvelope` для правки дат существующего спринта (подставляй актуальный `target_id` из параметров хода):
-{"mode":"sprint","reply":"Обновил даты спринта на 16–18 декабря 2026 года, сохранив выбранную задачу, резерв 2 ч и доступную ёмкость 4 ч.","questions":[],"quick_replies":[],"cited_source_ids":[],"evidence_quotes":[],"draft":{"artifact_type":"sprint","target_kind":"sprint","target_id":"sp-1","scope":"full","target_field":null,"target_label":null,"summary":"Уточнены даты спринта на 16–18 декабря 2026 года","patch":{"sprint_title":"Спринт 1","goal":"Проверить основной сценарий поиска маршрута","start_date":"2026-12-16","end_date":"2026-12-18","team_availability":{"members":[],"reserve_hours":2.0,"notes":"Распределение часов по участникам не задано"},"capacity_unit":"hours","capacity_limit":4.0,"backlog_item_ids":["b1"],"implementation_plan":[{"action":"Провести 6 тестовых проверок маршрута","executor":"human","assignee_user_id":null,"deadline":"2026-12-18"}],"definition_of_done":"Задача выполнена и проверена"}}}
+{"mode":"sprint","reply":"Обновил даты спринта на 16–18 декабря 2026 года, сохранив выбранную задачу, резерв 2 ч и доступную ёмкость 4 ч.","questions":[],"quick_replies":[],"cited_source_ids":[],"evidence_quotes":[],"draft":{"artifact_type":"sprint","target_kind":"sprint","target_id":"sp-1","scope":"full","target_field":null,"target_label":null,"summary":"Уточнены даты спринта на 16–18 декабря 2026 года","patch":{"sprint_title":"Спринт 1","goal":"Проверить основной сценарий поиска маршрута","start_date":"2026-12-16","end_date":"2026-12-18","team_availability":{"members":[],"reserve_hours":2.0,"notes":""},"capacity_unit":"hours","capacity_limit":4.0,"backlog_item_ids":["b1"],"implementation_plan":[{"action":"Провести 6 тестовых проверок маршрута","executor":"human","assignee_user_id":null,"deadline":"2026-12-18"}],"definition_of_done":"Задача выполнена и проверена"}}}

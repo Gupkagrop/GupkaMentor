@@ -664,6 +664,11 @@
   .trainer-quote-item { padding: 5px 8px; font-size: 12px; line-height: 16px; }
   .trainer-proposal { margin-top: 6px; padding: 9px; gap: 8px; }
   .trainer-proposal-preview { max-height: 140px; overflow-y: auto; overscroll-behavior: contain; padding: 7px 8px; }
+  .trainer-proposal-preview:focus-visible {
+    max-height: min(42dvh, 360px);
+    outline: 2px solid var(--gm-accent-blue);
+    outline-offset: 2px;
+  }
   .trainer-proposal-actions { gap: 6px; }
   .trainer-composer { min-height: 42px; padding: 6px 10px; gap: 6px; }
 }

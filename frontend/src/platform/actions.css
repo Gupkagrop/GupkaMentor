@@ -2,7 +2,8 @@
 .ev-answer { margin-block:6px; gap:4px }
 .ev-answer button { display:grid;place-items:center;background:transparent }
 .ev-diff pre,.ev-modal pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:24dvh; overflow:auto; background:var(--gm-panel); padding:12px }
-.ev-saving { position:fixed; z-index:12; left:50%; transform:translateX(-50%); top:6px; background:var(--gm-raised); color:var(--gm-body); border-radius:12px; box-shadow:var(--gm-shadow-card); padding:6px 12px; font-size:12px;pointer-events:none }
+.ev-sync-retry { position: fixed; z-index: 13; bottom: calc(12px + env(safe-area-inset-bottom)); right: 12px }
+.ev-saving { width: max-content; max-width: calc(100vw - 24px); text-align: center; position:fixed; z-index:12; left:50%; transform:translateX(-50%); top:calc(6px + env(safe-area-inset-top)); background:var(--gm-raised); color:var(--gm-body); border-radius:12px; box-shadow:var(--gm-shadow-card); padding:6px 12px; font-size:12px;pointer-events:none }
 .ev-modal { width:min(520px,96vw); max-height:90dvh; margin:auto; padding:24px; color:var(--gm-heading); background:var(--gm-raised); border:1px solid var(--gm-frame-edge); box-shadow:var(--gm-shadow-popover); border-radius:20px; overflow:auto }
 .ev-modal::backdrop { background:var(--gm-backdrop) }
 .ev-modal header,.ev-row,.ev-modal footer { display:flex; align-items:center; flex-wrap:wrap; gap:8px }

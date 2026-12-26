@@ -488,7 +488,11 @@ async def test_apply_backlog_sprint_and_team_review_branches_and_races(tmp_path:
                 patch={
                     "sprint_title": "Спринт 1 (уточнён ИИ)",
                     "goal": "Уложиться в 8 ч",
-                    "team_availability": {"members": [], "reserve_hours": 2.0, "notes": ""},
+                    "team_availability": {
+                        "members": [],
+                        "reserve_hours": 2.0,
+                        "notes": "Распределение не задано",
+                    },
                     "capacity_unit": "hours",
                     "capacity_limit": 8.0,
                     "backlog_item_ids": [item1["id"]],
@@ -500,6 +504,7 @@ async def test_apply_backlog_sprint_and_team_review_branches_and_races(tmp_path:
             assert sp_upd.status_code == 200, sp_upd.text
             sp_upd_data = sp_upd.json()["updated_data"]
             assert sp_upd_data["version"] == 3
+            assert sp_upd_data["team_availability"]["notes"] == "Заметки"
             assert sp_upd_data["team_availability"]["members"] == [
                 {"user_id": member_id, "hours": 10.0}
             ]

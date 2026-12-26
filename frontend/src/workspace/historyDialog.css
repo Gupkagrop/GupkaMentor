@@ -450,6 +450,8 @@
 }
 
 .history-compare-columns > section {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: grid;
   gap: 8px;
   padding: 12px 14px;
@@ -462,6 +464,15 @@
   font-size: 13.5px;
   line-height: 18px;
   font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .history-compare-actions :is(.history-primary-btn, .history-secondary-btn) {
+    width: 100%;
+    min-height: 44px;
+    white-space: normal;
+    padding-block: 8px;
+  }
 }
 
 .history-compare-actions {

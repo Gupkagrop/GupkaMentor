@@ -1,3 +1,5 @@
+import { sprintPreviewAvailability, sprintPreviewCapacity } from '../api/sprints'
+import type { SprintDraftPatch } from '../api/types'
 import { undoPair } from '../api/hub'
 import { ProjectDocument } from './ProjectDocument'
 import { use, useState } from 'react'
@@ -18,16 +20,30 @@ export function ProposalChanges({draft}:{draft:DraftOut}) {
   const {data,error,loading} = useResource<ArtifactVersionDetail>(path)
   if (!ctx) return null
   const {sprints,teamReviews,backlog} = ctx.state
-  const source = draft.target_kind==='sprint' ? sprints.find(s=>s.id===draft.target_id)
+  const sprint = draft.target_kind === 'sprint' ? sprints.find(s => s.id === draft.target_id) : undefined
+  const titles = new Map(backlog.map(item => [item.id, item.title]))
+  const source = sprint ? {
+    ...sprint, sprint_title: sprint.title, backlog_item_ids: sprint.items.map(item => item.title),
+  }
     : draft.target_kind==='team_review' ? teamReviews.find(r=>r.id===draft.target_id)
     : draft.target_kind==='backlog' ? {items:backlog} : data?.data
   const before = Object.fromEntries(Object.keys(draft.patch).map(k=>[k,source && Reflect.get(source,k)]))
+  let after: Record<string, unknown> = draft.patch
+  if (draft.target_kind === 'sprint') {
+    const patch = draft.patch as unknown as SprintDraftPatch
+    after = {
+      ...draft.patch,
+      team_availability: sprintPreviewAvailability(patch, sprint),
+      capacity_limit: sprintPreviewCapacity(patch, sprint).limit,
+      backlog_item_ids: patch.backlog_item_ids?.map(id => titles.get(id) ?? 'Задача недоступна'),
+    }
+  }
   const undo = undoPair(draft)
   return <>
     <details className="ev-diff" onToggle={e=>toggle(e.currentTarget.open)}>
       <summary>Было → Станет</summary>
       {expanded && <><strong>Было</strong>{loading?<p>Загрузка…</p>:error?<p role="alert">{error}</p>:source?<ProjectDocument value={before}/>:<p>Нет данных</p>}
-        <strong>Станет</strong><ProjectDocument value={draft.patch}/></>}
+        <strong>Станет</strong><ProjectDocument value={after}/></>}
     </details>
     {module && undo && !undone &&
       <button type="button" className="ev-button" disabled={action.busy} onClick={()=>action.run(async()=>{

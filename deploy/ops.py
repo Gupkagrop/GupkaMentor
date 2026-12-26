@@ -81,6 +81,10 @@ def backup(label="daily"):
         pending = Path(tmp.name)
     try:
         copy_db(DB, pending, offline=label != "daily")
+        if label == "daily":
+            # Проверяем восстановление в изолированной папке до ротации.
+            with tempfile.TemporaryDirectory(dir=BACKUPS) as folder:
+                copy_db(pending, Path(folder) / "restored.sqlite", offline=True)
         pending.replace(final)
     finally:
         pending.unlink(missing_ok=True)
@@ -101,7 +105,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def request(url, data=None):
+def request(url, data=None, *, headers=None):
     parts = urlsplit(url)
     if (
         parts.scheme != "https"
@@ -110,7 +114,7 @@ def request(url, data=None):
         or parts.fragment
     ):
         raise ValueError("Нужен HTTPS URL без учётных данных")
-    req = Request(url, data=data, headers={"Content-Type": "application/json"})
+    req = Request(url, data=data, headers={"Content-Type": "application/json", **(headers or {})})
     with build_opener(NoRedirect()).open(req, timeout=8) as response:
         return response.read(16384)
 
@@ -126,6 +130,35 @@ def healthy(origin, sha):
         )
     except (ValueError, OSError):
         return False
+
+
+def email_alert(release, event):
+    recipient = (CONFIG / "alert.email").read_text().strip()
+    if not recipient or any(c in recipient for c in ",;\r\n"):
+        raise ValueError("Укажите один адрес оповещений")
+    settings = {}
+    for line in (CONFIG / "prod.env").read_text().splitlines():
+        key, _, value = line.partition("=")
+        if key in {"RESEND_API_KEY", "RESEND_FROM_EMAIL"}:
+            settings[key] = value.strip()
+    title = {
+        "down": "Сайт недоступен",
+        "recovered": "Сайт снова доступен",
+        "test": "Проверка оповещений",
+    }[event]
+    payload = {
+        "from": settings["RESEND_FROM_EMAIL"],
+        "to": [recipient],
+        "subject": f"GupkaMentor · {title}",
+        "text": f"{title}\n{release['origin']}\nСборка {release['sha']}\n{datetime.now(UTC).isoformat()}",
+    }
+    result = request(
+        "https://api.resend.com/emails",
+        json.dumps(payload).encode(),
+        headers={"Authorization": "Bearer " + settings["RESEND_API_KEY"]},
+    )
+    if not json.loads(result).get("id"):
+        raise ValueError("Resend не подтвердил приём письма")
 
 
 def monitor():
@@ -145,7 +178,9 @@ def monitor():
         payload = {"event": event, "url": release["origin"], "sha": release["sha"]}
         print("GupkaMentor", event, release["origin"], flush=True)
         hook = CONFIG / "alert.url"
-        if hook.exists():
+        if (CONFIG / "alert.email").exists():
+            email_alert(release, event)
+        elif hook.exists():
             request(hook.read_text().strip(), json.dumps(payload).encode())
     atomic(path, json.dumps({"down": down, "failures": failures}))
 
@@ -156,10 +191,13 @@ if __name__ == "__main__":
         if sys.argv[1:] == ["backup"]:
             with lock():
                 backup()
+        elif sys.argv[1:] == ["test-email"]:
+            email_alert(json.loads((CURRENT / "release.json").read_text()), "test")
+            print("Resend принял проверочное письмо")
         elif sys.argv[1:] == ["monitor"]:
             monitor()
         else:
-            raise SystemExit("ops.py backup | monitor")
+            raise SystemExit("ops.py backup | monitor | test-email")
     except (OSError, ValueError, RuntimeError, sqlite3.Error, KeyError) as exc:
         # Не заносим в журнал URL вебхука и токены.
         raise SystemExit(f"Операция не выполнена ({type(exc).__name__})") from None

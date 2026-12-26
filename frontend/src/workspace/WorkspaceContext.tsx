@@ -1056,7 +1056,10 @@ export function WorkspaceProvider({
   return <WorkspaceContext value={value}>
     {children}
     {(layoutSync.offline || layoutSync.syncing || workspaceError) && !conflict &&
-      <div role="status" className="ev-saving">{layoutSync.offline ? 'Нет сети · изменения не подтверждены' : workspaceError ? 'Не сохранено' : 'Сохраняем…'}</div>}
+      <div role="status" className="ev-saving">{layoutSync.offline ? 'Нет сети · оставьте страницу открытой до синхронизации' : workspaceError ? 'Не сохранено' : 'Сохраняем…'}</div>}
+    {layoutSync.workspaceError && !layoutSync.offline && !conflict &&
+      <button type="button" className="ev-button ev-sync-retry"
+        onClick={() => void layoutSync.flush().catch(() => undefined)}>Повторить сохранение</button>}
     {conflict && <Modal title="Черновик изменён на другом устройстве" close={()=>layoutSync.postpone()}>
       {conflict.keys.map(key=> <section key={key}>
         <h3>{key==='trainer_draft'?'Сообщение':'Материал'}</h3>

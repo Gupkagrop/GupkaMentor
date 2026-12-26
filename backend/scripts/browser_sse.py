@@ -17,7 +17,7 @@ from app.llm.base import ChatCompletionResponse
 from app.llm.mock import MockLLMProvider
 from app.main import create_app
 from app.seed import DEMO_EMAIL, DEMO_PASSWORD, seed_demo_data
-from scripts.sse_proxy import nginx
+from scripts.sse_proxy import https_proxy
 
 
 async def run(folder: Path) -> None:
@@ -80,15 +80,18 @@ async def run_server(folder, app, simulated, stack, cancelled, call_count):
             seed = await seed_demo_data(app.state.session_factory)
             app.state.settings.admin_user_ids = seed.user_id
             port = sock.getsockname()[1]
-            if "--nginx" in sys.argv:
-                port = await stack.enter_async_context(nginx(folder, port))
+            proxy = "--nginx" in sys.argv or "--caddy" in sys.argv
+            if proxy:
+                port = await stack.enter_async_context(
+                    https_proxy(folder, port, caddy="--caddy" in sys.argv)
+                )
             proc = await asyncio.create_subprocess_exec(
                 "node",
                 "scripts/browser_sse.cjs",
                 str(port),
                 DEMO_EMAIL,
                 DEMO_PASSWORD,
-                "https" if "--nginx" in sys.argv else "http",
+                "https" if proxy else "http",
                 stdin=asyncio.subprocess.DEVNULL,
             )
             try:

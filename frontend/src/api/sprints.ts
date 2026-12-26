@@ -4,6 +4,7 @@ import type {
   SprintCapacitySummary,
   SprintCreate,
   SprintDetailOut,
+  SprintDraftPatch,
   SprintItemsReplaceRequest,
   SprintOut,
   SprintStatus,
@@ -23,6 +24,24 @@ export interface SprintCapacityItemInput {
   id: string
   estimate_hours: number | null
   story_points: number | null
+}
+
+export function sprintPreviewAvailability(patch: SprintDraftPatch, target: SprintDetailOut | undefined) {
+  const proposed = Array.isArray(patch.team_availability?.members) ? patch.team_availability.members : []
+  const members = proposed.length ? proposed : target?.team_availability.members ?? []
+  const reserve = patch.team_availability?.reserve_hours || target?.team_availability.reserve_hours || 0
+  const notes = target?.team_availability.notes || (target && members.length ? '' : patch.team_availability?.notes ?? '')
+  return { members, reserve_hours: reserve, notes }
+}
+
+export function sprintPreviewCapacity(patch: SprintDraftPatch, target: SprintDetailOut | undefined) {
+  const { members, reserve_hours: reserve } = sprintPreviewAvailability(patch, target)
+  const memberHours = round2(members.reduce((sum, member) => sum + member.hours, 0))
+  const available = round2(Math.max(0, memberHours - reserve))
+  const explicit = patch.capacity_limit
+  const restored = !members.length && patch.capacity_unit === 'hours' && target?.capacity_unit === 'hours'
+    ? target.capacity_limit : null
+  return { memberCount: members.length, memberHours, reserve, limit: explicit ?? restored ?? available }
 }
 
 export function round2(value: number): number {

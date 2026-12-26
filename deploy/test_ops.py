@@ -75,6 +75,27 @@ class Operations(unittest.TestCase):
             ["down", "recovered"],
         )
 
+    def test_email_alert_transitions(self):
+        (self.root / "alert.email").write_text("qa@example.org")
+        (self.root / "prod.env").write_text(
+            "RESEND_FROM_EMAIL=test@example.org\nRESEND_API_KEY=fixture"
+        )
+        (self.root / "release.json").write_text(
+            json.dumps({"origin": "https://mentor.example.org", "sha": "abc"})
+        )
+        with (
+            patch.object(ops, "healthy", side_effect=[False, False, False, True]),
+            patch.object(ops, "request", return_value=b'{"id":"ok"}') as send,
+        ):
+            for _ in range(4):
+                ops.monitor()
+        messages = [json.loads(call.args[1]) for call in send.call_args_list]
+        self.assertEqual(
+            [msg["subject"] for msg in messages],
+            ["GupkaMentor · Сайт недоступен", "GupkaMentor · Сайт снова доступен"],
+        )
+        self.assertEqual(messages[0]["to"], ["qa@example.org"])
+
     def test_reject_insecure_webhook_and_wrong_release(self):
         with self.assertRaises(ValueError):
             ops.request("http://hook.example.org")

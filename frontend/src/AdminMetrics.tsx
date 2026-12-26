@@ -32,6 +32,8 @@ type Metrics = {
     repairs: number
     p95_ms: number
     first_text_p95_ms: number | null
+    queue_p95_ms: number
+    fallback_attempts: number
   }>
   timezone: string
   build_sha?: string
@@ -109,11 +111,13 @@ export function AdminMetricsContent({ metrics }: { metrics: Metrics }) {
       <p className="admin-note">До 200 последних вызовов каждой модели с запуска сервера, включая очередь. P95 — время, в которое укладываются 95% вызовов. Первый текст измеряется в потоковом чате.</p>
       <div className="admin-table-wrap" tabIndex={0} role="region" aria-label="Скорость моделей">
         <table className="admin-table">
-          <thead><tr>{['Провайдер и модель', 'Вызовы', 'Ошибки', 'Исправления', 'Первый текст P95', 'Всего P95'].map(title => <th scope="col" key={title}>{title}</th>)}</tr></thead>
-          <tbody>{metrics.providers.map(row => <tr key={row.provider}>
+          <thead><tr>{['Провайдер и модель', 'Вызовы', 'Ошибки', 'Исправления', 'Резервные вызовы', 'Очередь P95', 'Первый текст P95', 'Всего P95'].map(title => <th scope="col" key={title}>{title}</th>)}</tr></thead>
+          <tbody>{metrics.providers.map(row => <tr key={JSON.stringify([row.provider, row.model])}>
             <th scope="row">{row.provider} · {row.model}</th>
             <td>{row.attempts}</td><td>{row.errors} ({number.format(100 * row.errors / row.attempts)}%)</td>
             <td>{row.repairs}</td>
+            <td>{row.fallback_attempts}</td>
+            <td>{number.format(row.queue_p95_ms)} мс</td>
             <td>{row.first_text_p95_ms == null ? '—' : number.format(row.first_text_p95_ms) + ' мс'}</td>
             <td>{number.format(row.p95_ms)} мс</td>
           </tr>)}</tbody>

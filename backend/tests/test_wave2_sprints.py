@@ -148,6 +148,17 @@ async def test_sprints_hours_capacity_unestimated_and_lifecycle(
     assert cap["available_hours"] == 25.0
     assert cap["capacity_limit"] == 25.0
     assert cap["planned_total"] == 18.5
+    export = f"/api/v1/projects/{project_id}/export?format="
+    snapshot = (await client.get(export + "json", headers=headers)).json()["sprints"][0]
+    assert snapshot["capacity_summary"] == cap
+    assert snapshot["team_availability"] == {
+        "members": [{"label": "Участник 1", "hours": 20}, {"label": "Участник 2", "hours": 10}],
+        "reserve_hours": 5,
+    }
+    assert snapshot["backlog_item_ids"] == [item1_id, item2_id, unest_id]
+    md = (await client.get(export + "markdown", headers=headers)).text.split("### Спринт 1")[-1]
+    assert "Резерв: 5 ч" in md and "Лимит: 25 ч" in md
+    assert "Настроить миграции — 8.5 ч" in md
     assert cap["remaining_capacity"] == 6.5
     assert cap["over_capacity"] is False
     assert cap["unestimated_item_ids"] == [unest_id]

@@ -46,7 +46,7 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 18
     defaults:
       run:
         working-directory: frontend
@@ -72,15 +72,17 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - name: Browser SSE smoke test
         working-directory: backend
-        timeout-minutes: 4
+        timeout-minutes: 12
         run: |
           python -m pip install -r requirements-dev.txt
           npm install --prefix "$RUNNER_TEMP/sse" --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
           sudo apt-get update -qq
           sudo apt-get install -y nginx
-          export PATH="/usr/sbin:$PATH"
+          GOBIN="$RUNNER_TEMP/sse/bin" go install github.com/caddyserver/caddy/v2/cmd/caddy@v2.10.2
+          export PATH="$RUNNER_TEMP/sse/bin:/usr/sbin:$PATH"
           NODE_PATH="$RUNNER_TEMP/sse/node_modules" python -m scripts.browser_sse
           NODE_PATH="$RUNNER_TEMP/sse/node_modules" python -m scripts.browser_sse --nginx
+          NODE_PATH="$RUNNER_TEMP/sse/node_modules" python -m scripts.browser_sse --caddy
 
   vps:
     runs-on: ubuntu-24.04

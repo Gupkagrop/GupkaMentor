@@ -206,6 +206,7 @@ export function Registration({ profile, onComplete }: RegistrationProps) {
         <PasswordField autoComplete="new-password" minLength={8}
           placeholder="Минимум 8 символов" value={values.password} error={errors.password}
           onChange={event => change('password', event.target.value)} />
+        {checking && <p role="status" className="field-hint">Проверяем условия регистрации…</p>}
         {(inviteRequired || policyError) && (
           <Field
             id="invite_code"

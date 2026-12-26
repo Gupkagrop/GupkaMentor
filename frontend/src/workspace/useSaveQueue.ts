@@ -244,6 +244,16 @@ export function useVersionedEditor<View, Saved>({
     return enqueue('editor', operation)
   }
 
+  useEffect(() => {
+    function resumePendingEdit() {
+      if (unsaved.current === null || conflict) return
+      setSaveStatus('saving')
+      void flush().catch(() => undefined)
+    }
+    window.addEventListener('online', resumePendingEdit)
+    return () => window.removeEventListener('online', resumePendingEdit)
+  }, [conflict])
+
   async function flush(): Promise<void> {
     clearTimer()
     await Promise.all(saves.current.values())

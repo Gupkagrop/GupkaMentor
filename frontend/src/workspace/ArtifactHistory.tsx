@@ -433,10 +433,10 @@ export function ArtifactHistory({
             disabled={loading || restoring} onClick={() => void compare()}>Сравнить с текущей</button>
         </div>}
         {comparison && <div className="history-compare">
-          <p className="history-compare-note">Восстановление создаст новую версию. История сохранится.</p>
+          <p className="history-compare-note">Восстановление создаст новую версию на основе v{preview.version}. История сохранится. Изменённых полей — {keys.length}.</p>
           {keys.length ? <div className="history-compare-columns">
             {[comparison, preview].map(item => <section key={item.version}>
-              <h4>{item === comparison ? 'Сейчас' : 'После восстановления'}</h4>
+              <h4>{item === comparison ? 'Сейчас' : 'После восстановления'} · v{item.version}</h4>
               <ProjectDocument value={Object.fromEntries(keys.map(key => [key, item.data[key] ?? '—']))} />
             </section>)}
           </div> : <p className="history-empty">Содержимое совпадает с текущей версией.</p>}

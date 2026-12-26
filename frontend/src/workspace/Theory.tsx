@@ -146,9 +146,6 @@ export function Theory({ section, scrollTop, onPosition, onOpenTab }: {
                     reported.current = id
                     scrollTo(id)
                     onPosition(id, article.current?.scrollTop ?? 0)
-                    if (wasCompactRef.current || (typeof window !== 'undefined' && !shouldDefaultTheoryNavOpen(window.innerWidth))) {
-                      setNavOpen(false)
-                    }
                   }}>{tools[id].label}</button>
                 <IconButton icon="plus" label={`Открыть «${tools[id].label}» в отдельной вкладке`}
                   onClick={() => onOpenTab(id)} />

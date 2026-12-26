@@ -72,7 +72,7 @@ def _build_capacity_summary(
     )
 
 
-def _to_sprint_out(sprint: Sprint, items: Sequence[BacklogItem]) -> SprintOut:
+def build_sprint_out(sprint: Sprint, items: Sequence[BacklogItem]) -> SprintOut:
     """Собирает краткую схему спринта с актуальной сводкой ёмкости."""
     team_availability = _parse_team_availability(sprint.team_availability_json)
     implementation_plan = _parse_implementation_plan(sprint.implementation_plan_json)
@@ -108,7 +108,7 @@ def _to_sprint_out(sprint: Sprint, items: Sequence[BacklogItem]) -> SprintOut:
 
 def _to_sprint_detail_out(sprint: Sprint, items: Sequence[BacklogItem]) -> SprintDetailOut:
     """Собирает детальную схему спринта со списком включённых задач бэклога."""
-    base = _to_sprint_out(sprint, items)
+    base = build_sprint_out(sprint, items)
     return SprintDetailOut(
         **base.model_dump(),
         items=[BacklogItemOut.model_validate(item) for item in items],
@@ -292,7 +292,7 @@ async def list_sprints(
         for sprint_id, item in rows:
             items_by_sprint.setdefault(sprint_id, []).append(item)
 
-        return [_to_sprint_out(sprint, items_by_sprint.get(sprint.id, [])) for sprint in sprints]
+        return [build_sprint_out(sprint, items_by_sprint.get(sprint.id, [])) for sprint in sprints]
 
 
 async def get_sprint_detail(

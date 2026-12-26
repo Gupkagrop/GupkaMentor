@@ -9,8 +9,8 @@ WorkingDirectory=/opt/gupkamentor/current/backend
 EnvironmentFile=/etc/gupkamentor/prod.env
 EnvironmentFile=/opt/gupkamentor/current/release.env
 ExecStartPre=/opt/gupkamentor/current/backend/.venv/bin/python -m scripts.preflight
-ExecStart=/opt/gupkamentor/current/backend/.venv/bin/python -m uvicorn app.main:app --workers 1 --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-server-header --timeout-graceful-shutdown 75
-TimeoutStopSec=90
+ExecStart=/opt/gupkamentor/current/backend/.venv/bin/python -m uvicorn app.main:app --workers 1 --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-server-header --timeout-graceful-shutdown 95
+TimeoutStopSec=110
 Restart=on-failure
 RestartSec=5
 UMask=0077

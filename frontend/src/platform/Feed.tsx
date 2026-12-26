@@ -58,8 +58,10 @@ export function FeedPage({header,legacy}:{header:HeaderAccountProps;legacy:React
     <article className="project-card support-card">
       <div className="ev-row"><h1>Уведомления</h1><Feedback/></div>
       <div className="ev-row ev-summary">
+        <div className="ev-row" role="group" aria-label="Тип уведомления">
         {Object.entries(kinds).map(([id,title])=><button key={id} aria-pressed={kind===id} onClick={()=>{pick(id);page(0)}}>{title}</button>)}
-        <button aria-pressed={unread} onClick={()=>{filter(!unread);page(0)}}>Непрочитанные</button>
+        </div>
+        <button aria-pressed={unread} onClick={()=>{filter(!unread);page(0)}}>Только непрочитанные</button>
         <button disabled={action.busy||(!nav?.inbox.unread&&!data?.items.some(i=>!i.read))} onClick={()=>mark()}>Прочитать всё</button>
       </div>
       {action.notice}
