@@ -71,17 +71,16 @@
 .workspace-sidebar-handle {
   position: absolute;
   top: 50%;
-  right: 0;
+  right: -10px;
   z-index: 2;
   display: grid;
   place-items: center;
-  width: 12px;
+  width: 24px;
   height: 44px;
   padding: 0;
   transform: translateY(-50%);
   border: 1px solid var(--gm-edge);
-  border-right: 0;
-  border-radius: 6px 0 0 6px;
+  border-radius: 8px;
   background: var(--gm-raised);
   color: var(--gm-faint);
   font-size: 15px;
