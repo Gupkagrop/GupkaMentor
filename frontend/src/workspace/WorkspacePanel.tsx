@@ -10,6 +10,7 @@ import { ArtifactDecisionTrail } from './DecisionTrail'
 import { Icon, IconButton } from './Icon'
 import { ProjectImpactMap } from './ImpactMap'
 import { Ikr } from './Ikr'
+import { ProjectLab } from './ProjectLab'
 import { ProjectOverview } from './ProjectOverview'
 import { Research } from './Research'
 import { Smarter } from './Smarter'
@@ -36,6 +37,7 @@ const WORKSPACE_TOOL_RENDERERS: Record<NonTheoryToolId, ToolRenderer> = {
   trainer: () => <TrainerPanel />,
   overview: ({ state, actions }, panel) => (
     <ProjectOverview
+      lab={<ProjectLab key={state.project.id}/>}
       project={state.project}
       members={state.members}
       overview={state.overview}

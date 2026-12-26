@@ -1,0 +1,13 @@
+.project-lab { padding:0 16px; border:1px solid var(--gm-edge); border-radius:14px; color:var(--gm-heading); background:var(--gm-raised); min-width:0; overflow-wrap:anywhere; font:400 14px/1.5 var(--gm-font-sans) }
+.project-lab summary { padding:14px 0; cursor:pointer; font-weight:600 }
+.project-lab[open] { padding-bottom:16px }
+.project-lab fieldset { border:0; margin:0; padding:0; min-width:0 }
+.project-lab :is(input,textarea,select,button) { padding:10px 12px; min-height:44px; margin:4px 0; border-radius:10px; background:var(--gm-panel); color:inherit; border:1px solid var(--gm-edge); width:100%; font:inherit }
+.project-lab :is(input,textarea,select) { font-size:16px }
+.project-lab textarea { resize:vertical; min-height:84px }
+.project-lab button { width:auto; margin-right:6px; cursor:pointer }
+.project-lab button:hover { border-color:currentColor }
+.project-lab button:disabled { opacity:.55; cursor:default }
+.project-lab article { border-top:1px solid var(--gm-edge); padding:12px 0; white-space:pre-wrap }
+.project-lab p { margin:6px 0 10px; color:var(--gm-body) }
+.project-lab :focus-visible { outline:2px solid var(--gm-accent-blue); outline-offset:2px }

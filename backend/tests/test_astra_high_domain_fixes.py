@@ -661,7 +661,7 @@ async def test_a_p2_14_health_checks_columns_and_alembic_version(
         # С текущей ревизией -> снова 200 OK.
         async with begin_immediate(dev_app.state.session_factory) as session:
             await session.execute(
-                text("UPDATE alembic_version SET version_num = '0017_registration_invitations'")
+                text("UPDATE alembic_version SET version_num = '0018_discussion'")
             )
         ok_current = await dev_client.get("/api/v1/health")
         assert ok_current.status_code == 200

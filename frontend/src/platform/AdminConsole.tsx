@@ -24,7 +24,7 @@ function usageRows(data:Ai) {
 }
 type Runtime = {maintenance_mode:boolean;maintenance_message:string|null;registration_mode:string;daily_turn_limit_per_user:number;daily_turn_limit_global:number;has_global_limit_override:boolean;has_user_limit_override:boolean}
 type Ops = {storage?:StorageHealth;runtime:Runtime;build_sha:string;db_size_bytes:number;sqlite_quick_check:string;fts_in_sync:boolean;running_agent_runs:number;running_chat_runs:number;stale_agent_runs:number;stale_chat_runs:number}
-const tabs = ['Обзор','ИИ и квоты','Аккаунты и аудит','Объявления и обратная связь','Система','Провайдеры ИИ']
+const tabs = ['Обзор','ИИ и квоты','Аккаунты и аудит','Объявления и обратная связь','Система','Провайдеры ИИ','Аналитика']
 
 function Chart({title,points}:{title:string;points:[string,number][]}) {
   const max = Math.max(1,...points.map(([,n])=>n))
@@ -41,6 +41,53 @@ function Period({value,set}:{value:string;set:(s:string)=>void}) {
   return <select aria-label="Период" value={value} onChange={e=>set(e.target.value)}>
     {[7,14,30,90].map(n=><option key={n} value={n}>{n} дней</option>)}</select>
 }
+const sectionLabels:Record<string,string>={ikr:'ИКР',research_plan:'План исследования',research_analysis:'Анализ исследования',smarter:'SMARTER',canvas:'Lean Canvas',story_map:'Карта историй'}
+type Insights={registrations:number;idle_projects:number;sections:Record<string,number>;first_apply_minutes:number|null;drafts:number;applied:number;performance:{provider:string;model:string;channel:string;count:number;success:number;timeouts:number;mean_ms:number;p95_ms:number;first_ms:number|null;input_tokens:number;output_tokens:number}[]}
+function EvalReports(){
+ const [rows,set]=useState<string[][]>([])
+ const [error,fail]=useState('')
+ async function load(files:FileList|null){
+  try{
+   const next:string[][]=[]
+   for(const f of Array.from(files??[])){
+    if(f.size>1000000)throw Error()
+    const report:unknown=JSON.parse(await f.text())
+    if(!report||typeof report!=='object'||!('results' in report)||!Array.isArray(report.results))throw Error()
+    for(const entry of report.results){
+     if(!entry||typeof entry.model!=='string'||typeof entry.case_id!=='string'||!['PASS','FAIL','INCOMPLETE'].includes(entry.status)||next.length>=1000)throw Error()
+     next.push([entry.model,entry.case_id,entry.status,String(entry.latency_ms??'—')])
+    }
+   }
+   set(next);fail('')
+  }catch{set([]);fail('Проверьте формат отчётов run_evals и размер до 1 МБ.')}
+ }
+ return <details><summary>Сравнить контрольные сценарии</summary>
+  <label>JSON из run_evals · обрабатывается в браузере <input type="file" accept=".json" multiple onChange={e=>void load(e.target.files)}/></label>
+  {error&&<p role="alert">{error}</p>}
+  {rows.length>0&&<Table name="Контрольные прогоны" columns={['Модель','Сценарий','Итог','мс']} rows={rows}/>}
+ </details>
+}
+function Estimate({run}:{run:Insights['performance'][number]}){
+ const [input,setInput]=useState('')
+ const [output,setOutput]=useState('')
+ return <details><summary>Оценить</summary>
+  <label>Вход за 1 млн<input type="number" min="0" step="any" value={input} onChange={e=>setInput(e.target.value)}/></label>
+  <label>Выход за 1 млн<input type="number" min="0" step="any" value={output} onChange={e=>setOutput(e.target.value)}/></label>
+  {input&&output&&+input>=0&&+output>=0&&<output>≈ {((+input*run.input_tokens + +output*run.output_tokens)/1e6).toFixed(4)} в валюте тарифа</output>}
+ </details>
+}
+function InsightsPanel({days}:{days:string}){
+ const source=useResource<Insights>('/admin/insights?days='+days)
+ return <Panel source={source}>{p=><>
+  <h2>Активация и использование</h2>
+  <Stats values={{'Регистрации':p.registrations,'Проекты без обновлений':p.idle_projects,'Черновики':p.drafts,'Из них применено':p.applied}}/>
+  <p>От регистрации до первого применения, медиана за период — {p.first_apply_minutes==null?'нет данных':p.first_apply_minutes+' мин'}.</p>
+  <Table name="Обновлённые документы" columns={['Раздел','Проекты']} rows={Object.entries(p.sections).map(([k,n])=>[sectionLabels[k]??k,n])}/>
+  <Table name="Модели сайта" columns={['Канал','Модель','Успешно','Таймауты','Среднее, мс','P95, мс','Первый фрагмент, медиана, мс','Вход / выход','Стоимость']} rows={p.performance.map(m=>[m.channel,m.provider+' · '+m.model,m.success+' / '+m.count,m.timeouts,m.mean_ms,m.p95_ms,m.first_ms??'—',m.input_tokens+' / '+m.output_tokens,<Estimate key={m.provider+m.model+m.channel} run={m}/>])}/>
+  <EvalReports/>
+ </>}</Panel>
+}
+
 function Overview({issues}:{issues:Triage}) {
   const [days,set] = useState('30')
   const product = useResource<Product>('/admin/analytics/product?days='+days)
@@ -122,7 +169,7 @@ function Models() {
     <div className="ev-row"><h2>Использование ИИ</h2><Period value={days} set={set}/><Download dataset="ai_runs"/></div>
     <Panel source={ai}>{a=><>
       <Chart title="Обращения к ИИ" points={a.days.map(d=>[d.day,Object.entries(d).reduce((total,[key,n])=>key.endsWith('_turns') ? total+Number(n) : total,0)])}/>
-      <Table name="Режимы" columns={['Источник','Обращения','Запросы','Ошибки','Вход / выход']} rows={usageRows(a)}/>
+      <Table name="Режимы" columns={['Источник','Обращения','Запросы','Ошибки','Вход / выход','Стоимость']} rows={usageRows(a)}/>
       {Object.keys(a.errors_by_code).length>0 && <Stats values={a.errors_by_code}/>}
     </>}</Panel>
     <Ratings/>
@@ -131,6 +178,7 @@ function Models() {
 
 export function AdminConsole({header,legacy}:{header:HeaderAccountProps;legacy:React.ReactNode}) {
   const [tab,pick] = useState(0)
+  const [period,choosePeriod] = useState('30')
   const info = useResource<Triage>('/admin/triage')
   if (info.status===404) return legacy
   return <SupportPageLayout {...header}>
@@ -147,6 +195,7 @@ export function AdminConsole({header,legacy}:{header:HeaderAccountProps;legacy:R
         {tab===3 && <Messages/>}
         {tab===4 && <Operations changed={info.reload}/>}
         {tab===5 && <AdminLlmSettings/>}
+        {tab===6 && <><div className="ev-row"><h2>Аналитика</h2><Period value={period} set={choosePeriod}/></div><InsightsPanel days={period}/></>}
       </>}</Panel>
     </article>
   </SupportPageLayout>

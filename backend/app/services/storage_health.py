@@ -7,13 +7,29 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.engine import make_url
 
 from app.config import Settings
 
 
+def memory_available() -> int | None:
+    with contextlib.suppress(OSError, ValueError, IndexError):
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) * 1024
+    return None
+
+
+def load_average() -> float | None:
+    with contextlib.suppress(OSError, ValueError, IndexError):
+        return float(Path("/proc/loadavg").read_text().split()[0])
+    return None
+
+
 class StorageHealth(BaseModel):
+    memory_available_bytes: int | None = Field(default_factory=memory_available)
+    load_1m: float | None = Field(default_factory=load_average)
     state: Literal["ok", "stale", "missing", "unknown", "disabled"]
     free_bytes: int | None
     verified_at: datetime | None = None

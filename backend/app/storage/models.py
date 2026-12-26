@@ -834,6 +834,7 @@ class ChatLlmRun(Base):
     """Телеметрия вызова ИИ в свободном чате (/chat) без сохранения текста переписки."""
 
     __tablename__ = "chat_llm_runs"
+    first_delta_ms: Mapped[int | None] = mapped_column(Integer)
     __table_args__ = (
         Index("ix_chat_llm_runs_budget_global", "created_at", "status", "model_requests_cnt"),
         Index(
@@ -915,3 +916,17 @@ class RegistrationInvitation(Base):
     sender_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
     used: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class DiscussionNote(Base):
+    """Комментарий участника, доступный только команде проекта."""
+
+    __tablename__ = "discussion_notes"
+    __table_args__ = (Index("ix_notes_feed", "project_id", "created_at"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    author_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    mention: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    target: Mapped[str] = mapped_column(String(64))
+    text: Mapped[str] = mapped_column(String(1200))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)

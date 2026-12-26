@@ -1,0 +1,38 @@
+name: production
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Подтвердите полный SHA проверенной ветки main"
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: read
+concurrency: production
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.release == github.sha
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - name: Проверка CI этого коммита
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].conclusion')
+          test "$result" = success
+      - name: Обновление и проверка VPS
+        env:
+          KEY: ${{ secrets.RELEASE_KEY }}
+          HOST_KEY: ${{ secrets.RELEASE_HOST_KEY }}
+          HOST: ${{ secrets.RELEASE_HOST }}
+        run: |
+          set -eu
+          umask 077
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key"
+          printf '%s\n' "$HOST_KEY" > "$RUNNER_TEMP/hosts"
+          trap 'unlink "$RUNNER_TEMP/key"' EXIT
+          timeout 1100 ssh -i "$RUNNER_TEMP/key" -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=20 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/hosts" "root@$HOST" "$GITHUB_SHA"

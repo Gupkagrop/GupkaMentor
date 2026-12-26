@@ -4,7 +4,16 @@
 > **Назначение файла:** Живой журнал состояния проекта для сквозной памяти между чатами ("Zero-Context-Amnesia").
 > Обновляется агентом в конце каждого выполненного этапа или задачи (Stage 4 SOP).
 
-## 1. Project Health & Stage
+## Текущее состояние
+
+- Ветка разработки `dev`, выпуск из `main`. React + FastAPI, SQLite WAL, один процесс, Caddy. Ревизия `0018_discussion`, 143 операции OpenAPI.
+- P0. SSH по ключу, проверка восстановления из резервной копии и показатели RAM, нагрузки и диска. Внешнее хранение отложено владельцем, ключи ИИ не менялись.
+- P1–P3. В обзоре появились проверка проекта, запуск черновиков и обсуждения с уведомлениями. Добавлены экспорт карты, офлайн-экран и аналитика. [Описание и границы](docs/team-release.md).
+- P4. Ручной выпуск конкретного SHA через GitHub Actions после CI, нагрузочный сценарий для 5/10/20 пользователей. [Эксплуатация](deploy/README.md).
+- Дальнейшая приёмка на физических iOS и Android, внешние резервные копии и наблюдение за ресурсами при добавлении сайтов остаются открытыми.
+
+## История релизов
+
 - **Ретест 31ea11d от 2026-12-26.** Свободный чат и тренер сохраняют позицию при чтении, добавлен возврат к последнему сообщению. На телефоне название открывает обзор. На карте пояснён срок действия локальной раскладки. Исправлен лишний вызов инструментов для явного полного числового запроса SMARTER. В изолированной БД на VPS проверены три цикла GigaChat (шесть черновиков по семь полей), две правки активного спринта с участником без часов, точечное переименование истории и поток OpenRouter Free. В локальных контекстах проверены конфликт офлайн-правки и отзыв доступа. [Методика](docs/qa-retest.md).
 - **Доступность 2026-12-26.** Область кнопки сворачивания меню проекта расширена до 24 × 44 px. Проверка охватывает обе темы и сенсорную навигацию в Chrome.
 - **Проверка релиза 2026-12-26.** На VPS сверены два экспорта активного спринта во всех трёх форматах и два применения правки через SSE. Восстановленная в изоляции копия прошла проверку приложения. Для Resend задан идентификатор GupkaMentor-Monitor/1.0, с которым сервис принял тестовое письмо.
@@ -50,14 +59,7 @@
 - [x] Удаление мёртвого кода в `frontend/src/api/` и локальная очистка регенерируемых кэш-папок (`ruff`, `mypy`, `pytest`, `frontend/dist`).
 - [x] **Этап 1 (документация и фронтенд-ключи):** переименован `df_pending_invite_route` → `gm_pending_invite_route` (`client.ts` и тесты), обновлены фикстуры `admin-invites-notifications.test.mjs`, переписаны `deploy/Caddyfile` (нативный прокси на `127.0.0.1:8000` с proxy-level `handle_errors` и без глобального `flush_interval -1`), `deploy/README.md` (`systemd` + Caddy/Nginx + SQLite WAL), `README.md`, `AGENTS.md` ($\le 80$ строк), `contracts/backend-ai.md` (OpenAI-compat шлюз и целевой Этап 2).
 
-## 3. Active Task (Current Focus)
-- **Feature:** Завершённый 5-фазный план эволюции платформы ([docs/extending-gupkamentor.md](docs/extending-gupkamentor.md)) — ветка `feat/platform-evolution` влита в `main`, документация синхронизирована, временный файл плана и устаревшие слитые ветки (`codex/landing-polish`, `redesign/cofounder`) удалены.
-- **Phase 4–5 Key Files:** `frontend/src/workspace/hooks/useWorkspaceLayout.ts`, `WorkspaceContext.tsx`, `Workspace.tsx`, `workspace.css`, `workspaceNarrowPanels.css`, `Ikr.tsx`, `artifact.css`, `Backlog.tsx`, `backlog.css`, `WorkspacePanel.tsx`, `workspaceTabFocus.css`, `StoryMap.tsx`, `storyMap.css`, `Sprints.tsx`, `sprints.css`, `WorkspaceSidebar.tsx`, `frontend/src/styles.css`, `frontend/tests/responsive-touch-ergonomics.test.mjs`, `frontend/tests/stage7-responsive-motion-a11y.test.mjs`, `backend/app/core/pii.py`, `backend/tests/test_import_export.py`, `docs/extending-gupkamentor.md`, `AGENTS.md`, `DESIGN.md`, `contracts/backend-ai.md`.
-- **Проверка предыдущей поставки:** 2026-12-22 (Фаза 5, финальный `pre-commit-verify`) — frontend: `npm run build` exit 0 (`6.28s`), `227/227` tests pass (`5.47s`). Backend: `ruff format --check` (`144 files`), `ruff check`, `mypy` (`89 source files`), `alembic upgrade head`/`check` (`0012_standalone_chat`, no drift), полный `pytest -q -x` (`524 passed, 1 warning`, `95.23s`). Живой Chrome QA (`1440×900`, `820×1180`, `390×844`, Light & Dark): 0 ошибок консоли, 0 CSP-нарушений, 0 HTTP `4xx/5xx`, 0 overflow; повторно подтверждены фиксы `pii.py` (`[REDACTED_EMAIL].`), `44 px` переключатель и видимость `↑`/`↓` в `ИКР`.
-- **Вне приёмки.** VPS и проверка прокси Caddy отложены. Положение cookie на `/login` проверено в чистом профиле на этапе Q.
-- **Verification Plan:** См. секцию 2 `AGENTS.md`.
-
-## 4. Next Immediate Steps (5-Stage Roadmap)
+## Завершённые этапы платформы
 - [x] **Этап 1 (завершение):** очистка Docker/GigaChat/Postgres, single-process serving `frontend/dist`, установка 5 локальных скилов в `.agents/skills/`, обновление документации и `contracts/openapi.json`.
 - [x] **Этап 2 (`AgentRunner v2`):** модульная декомпозиция `runner.py` (`83 KB → 31 KB`: `policies.py`, `guardrails.py`, `repair.py`, `memory.py`, `events.py`, `tools.py`), миграция `0011_fts5_and_project_memory` (standalone `SQLite FTS5` с нормализацией `ё→е` и таблица `project_memory`), read-tool `search_materials` (`0 PII`, без авто-выдачи права цитирования), компакция истории с редактированием PII до обрезки, нативные FastAPI SSE-эндпоинты (`POST .../messages/stream`, `POST .../first-message/stream`), гибридный BYOK (`GET /api/v1/llm/config`, `BYOK_ENABLED=false` по умолчанию, allowlist, IP pinning с сохранением TLS SNI/Host, изолированный `ProviderChainTransport`) и eval-кейс `E13`.
 - [x] **Этап 3 (Импорт/Экспорт файлов):** безопасный импорт материалов `.md/.txt/.pdf/.docx` (`POST /api/v1/projects/{id}/materials/import`, magic bytes, zip-bomb/XXE-защита, `utf-8-sig`/`cp1251`, `redact_pii`, FTS5-индексация) и серверный экспорт проекта (`GET /api/v1/projects/{id}/export?format=markdown|json|zip`, 0 пользовательских секретов).
@@ -69,7 +71,8 @@
 - [x] **Эволюция платформы — Фаза 4 (Адаптивность и тач-эргономика):** slide-over drawer ИИ-тренера на `768–1023 px` (без вертикального split 50/50) с индикатором событий (`Черновик готов`), мобильные быстрые ссылки в drawer, `44 px` переключатель панелей и тач/клавиатурные альтернативы `draggable` (`Ikr`, `Backlog`, `WorkspacePanel`, `StoryMap`, `Sprints`).
 - [x] **Эволюция платформы — Фаза 5 (Документация расширения и Chrome QA):** `docs/extending-gupkamentor.md` (`61` строка), синхронизация `AGENTS.md`/`DESIGN.md`/`contracts/backend-ai.md`/`contracts/openapi.json`, полный `pre-commit-verify`, живой QA на `1440×900` / `820×1180` / `390×844` в обеих темах и фикс 4 дефектов (включая `pii.py` для email перед точкой).
 
-## 5. Architectural Decisions & Blockers
+## Архитектурные решения
+
 - **Decisions Log:**
   - `2026-12-22`: Выбран бренд `GupkaMentor`, лицензия `MIT`, публичный репозиторий `Gupkagrop/GupkaMentor`.
   - `2026-12-22`: Единым источником проектных правил закреплён корневой `AGENTS.md` ($\le 80$ строк); локальные скилы проекта хранятся реальными директориями в `.agents/skills/` с фиксацией SHA в `SOURCES.md`.
@@ -84,5 +87,3 @@
   - `2026-12-22`: На Этапе 5.1 для предотвращения вспышки темы (FOUC) при строгом `script-src 'self'` добавлен внешний `/theme-init.js` в `_ROOT_STATIC_FILES` (`frontend_serving.py`) и общий стор `useTheme()` на функциональном cookie `gm_theme` (без `localStorage`). Иконки `Workspace` переведены на CSS `mask-image` + `currentColor` (63 иконки; `smarter-done` оставлен `<img>`).
   - `2026-12-22`: В Фазе 4 на планшетах (`768–1023 px`) вертикальный split 50/50 заменён на правый slide-over drawer `#workspace-trainer-drawer` (`width: min(440px, 92vw)`, `inert` на фоне), чтобы артефакт всегда сохранял 100% высоты `.workspace-body`.
   - `2026-12-22`: В Фазе 5 по итогам живого QA исправлена регулярка email в `backend/app/core/pii.py` (`(?![A-Za-z0-9_%+-]|\.[A-Za-z0-9])`), чтобы адреса перед точкой в конце предложения (`respondent@example.com.`) гарантированно маскировались при сохранении составных доменов (`.co.uk`).
-- **Known Blockers / Warnings:**
-  - Нет.

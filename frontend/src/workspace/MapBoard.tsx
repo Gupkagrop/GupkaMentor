@@ -102,7 +102,7 @@ export function MapBoard({ id, steps, records, selected, select }: Props) {
         </svg>
         {steps.map(({ key, title, status, needs_review },i) => {
           const recent = records.find(r => r.module === key)
-          return <button key={key} className="map-node" data-step={key} data-status={status}
+          return <button key={key} className="map-node" data-review={needs_review} data-recent={!!recent && Date.now()-Date.parse(recent.date)<86400000} data-step={key} data-status={status}
             aria-pressed={selected === key} style={{ left:points[i].x, top:points[i].y }}
             onClick={e => { if (!e.detail || !drag.current.moved) select(key) }}>
             <small>{String(i+1).padStart(2,'0')} · {needs_review ? 'Пересмотр' : names[status]}</small>

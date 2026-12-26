@@ -34,3 +34,6 @@
   .map-node span { animation:map-change .8s ease-out }
   @keyframes map-change { from { background:var(--gm-accent-soft); color:var(--gm-accent-blue) } }
 }
+
+.map-node[data-recent=true] { border-color:var(--gm-accent-blue) }
+.map-node[data-review=true] { border-style:dashed; border-width:2px }

@@ -23,6 +23,7 @@ from app.storage.models import (
 )
 
 NotificationEventType = Literal[
+    "mention",
     "draft_applied",
     "task_assigned",
     "needs_review",

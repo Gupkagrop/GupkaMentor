@@ -71,6 +71,38 @@ function useHistory(id:string, revision:string) {
   return { history, partial }
 }
 
+function downloadMap(title:string,rows:{key:string;title:string;status:string;needs_review?:boolean}[],events:RecordEntry[]){
+ const doc=document.implementation.createDocument('http://www.w3.org/2000/svg','svg')
+ const svg=doc.documentElement
+ function draw(tag:string,attrs:Record<string,string|number>,label=''){
+   const el=doc.createElementNS(svg.namespaceURI,tag)
+   for(const [name,value] of Object.entries(attrs))el.setAttribute(name,String(value))
+   el.textContent=label
+   svg.append(el)
+ }
+ const height=150+rows.length*92
+ svg.setAttribute('viewBox','0 0 820 '+height)
+ svg.setAttribute('font-family','Inter, Arial, sans-serif')
+ draw('rect',{width:820,height,fill:'#f5f5f2'})
+ draw('text',{x:40,y:40,fill:'#69665f','font-size':16},'GupkaMentor   /   Карта проекта')
+ draw('text',{x:40,y:84,fill:'#2f2d2c','font-size':26},title.slice(0,44))
+ draw('path',{d:'M66 144 V'+(height-94),stroke:'#cbc8bf','stroke-width':3})
+ rows.forEach((row,i)=>{
+  const y=144+i*92
+  const date=events.find(e=>e.module===row.key)?.date
+  const status=row.needs_review?'Пересмотр':row.status==='done'?'Готово':row.status==='not_started'?'Нет данных':'В работе'
+  draw('circle',{cx:66,cy:y,r:12,fill:row.needs_review?'#c06234':row.status==='done'?'#417765':'#96928b'})
+  draw('rect',{x:102,y:y-32,width:680,height:70,rx:14,fill:'#fff'})
+  draw('text',{x:126,y:y+8,fill:'#2f2d2c','font-size':20},row.title.slice(0,32))
+  draw('text',{x:752,y:y+6,'text-anchor':'end',fill:'#635e58','font-size':16},status+(date?' · '+new Date(date).toLocaleDateString('ru-RU'):''))
+ })
+ const link=document.createElement('a')
+ link.download='project-map.svg'
+ link.href=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(doc)],{type:'image/svg+xml'}))
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+
 export function ProjectMap({ children }: { children:ReactNode }) {
   const { state,actions } = useWorkspaceContext()
   const { project,overview,backlog,sprints,teamReviews } = state
@@ -92,6 +124,7 @@ export function ProjectMap({ children }: { children:ReactNode }) {
   if (lean) return <><button className="map-back" onClick={() => show(false)}>← Карта проекта</button>{children}</>
   return <section className="project-map" aria-label="Canvas проекта">
     <header><h1>Карта проекта</h1><span>{steps.filter(s => s.status === 'done').length} из {steps.length} шагов</span>
+      <button onClick={()=>downloadMap(project.title,steps,events)}>Скачать SVG</button>
       <button onClick={() => show(true)}>Lean Canvas ↗</button></header>
     <small>Расположение карточек сохраняется до перезагрузки страницы.</small>
     <MapBoard key={project.id} id={project.id} steps={steps} records={events} selected={selected} select={select}/>

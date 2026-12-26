@@ -46,6 +46,7 @@ from app.services.admin import (
     list_audit_events,
     write_audit_event,
 )
+from app.services.insights import Insights, insights
 from app.services.storage_health import StorageHealth, storage_health
 from app.storage.database import begin_immediate
 from app.storage.models import AgentRun, Project, User, UserFeedback, utc_now
@@ -101,6 +102,13 @@ class AdminDeleteRequest(BaseModel):
 class RevokeSessionsRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     reason: str | None = Field(default=None, max_length=300)
+
+
+@router.get("/insights")
+async def get_insights(
+    admin: AdminDep, session: DbSessionDep, days: Annotated[int, Query(ge=1, le=90)] = 30
+) -> Insights:
+    return await insights(session, days)
 
 
 @router.get("/metrics")

@@ -16,6 +16,8 @@ type Day = {
 }
 
 export type StorageHealth = {
+  memory_available_bytes?:number|null
+  load_1m?:number|null
   state: 'ok' | 'stale' | 'missing' | 'unknown' | 'disabled'
   free_bytes: number | null
   verified_at?: string | null
@@ -87,6 +89,7 @@ export function StorageSummary({ storage }: { storage: StorageHealth }) {
   const low = storage.free_bytes != null && storage.free_bytes < 1024 ** 3
   return <section className="admin-storage" aria-label="Хранилище">
     <div>
+      {storage.memory_available_bytes!=null && <span>Доступно {Math.round(storage.memory_available_bytes/1048576)} МиБ RAM · нагрузка за минуту {storage.load_1m??'—'}</span>}
       <span>Диск базы данных</span>
       <strong>{storage.free_bytes == null ? 'Нет данных' : number.format(storage.free_bytes / 1024 ** 3) + ' ГиБ свободно'}</strong>
       {low && <span role="alert">Осталось меньше 1 ГиБ</span>}

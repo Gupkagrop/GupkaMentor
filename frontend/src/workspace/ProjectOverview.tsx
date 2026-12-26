@@ -36,6 +36,7 @@ type Props = {
   overview: ProjectOverviewOut
   recap?: ProjectRecapOut | null
   currentUserId?: string | null
+  lab?: ReactNode
   impactMap?: ReactNode
   onOpenTeam: () => void
   onOpen: (tool: ToolId) => void
@@ -60,6 +61,7 @@ export function ProjectOverview({
   overview,
   recap,
   currentUserId,
+  lab,
   impactMap,
   onOpenTeam,
   onOpen,
@@ -230,6 +232,7 @@ export function ProjectOverview({
           {stepCopy.ctaLabel} <Icon name="overview-arrow" />
         </PrimaryButton>
       </section>
+      {lab}
       <div className="overview-secondary-actions">
         {(onRestore || onOpenHistory) && (
           <button

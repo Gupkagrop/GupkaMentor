@@ -72,7 +72,7 @@ function AccountDialog({user,close,reload}:{user:Account;close:()=>void;reload:(
     {!op ? <div className="ev-row">{(Object.keys(operations) as Op[]).filter(key=>key!==(banned?'ban':'unban') && (!user.is_admin||key==='quota')).map(key=>
       <button key={key} onClick={()=>select(key)}>{operations[key]}</button>)}</div> : <>
       <h3>{operations[op]}</h3>
-      {op==='quota' && <label>Лимит в день. Оставьте пустым для общего лимита<input type="number" min="1" value={limit} onChange={e=>edit(e.target.value)}/></label>}
+      {op==='quota' && <label>Тарифный лимит <select aria-label="Шаблон квоты" value={['','20','50','100'].includes(limit)?limit:'custom'} onChange={e=>{if(e.target.value!=='custom')edit(e.target.value)}}><option value="">Общий</option><option value="20">Старт · 20</option><option value="50">Стандарт · 50</option><option value="100">Команда · 100</option><option value="custom" disabled>Индивидуальный</option></select>Лимит в день. Оставьте пустым для общего лимита<input type="number" min="1" value={limit} onChange={e=>edit(e.target.value)}/></label>}
       {op==='ban' && <label>До какого времени<input type="datetime-local" value={until} onChange={e=>date(e.target.value)}/></label>}
       {op==='remove' && <label>Для удаления без восстановления введите почту аккаунта<input value={email} onChange={e=>verify(e.target.value)}/></label>}
       {op!=='unban' && <label>Причина<textarea value={reason} maxLength={300} onChange={e=>write(e.target.value)}/></label>}

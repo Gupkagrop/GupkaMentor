@@ -110,3 +110,17 @@ test('Масштабирование удерживает точку под па
   const next = zoom(view, 1.5, 210, 170)
   assert.ok(Math.abs((210-view.x)/view.scale-(210-next.x)/next.scale)<1e-6)
 })
+
+test('Проверка проекта отмечает старую аудиторию, перегрузку и непроверенные гипотезы без изменений',async()=>{
+ const {checkProject}=await server.ssrLoadModule('/src/workspace/projectChecks.ts')
+ const s={researchEditor:{value:{audience:'Редакторы',hypotheses:[{text:'Есть спрос'}]}},
+  smarterEditor:{value:{criteria:{specific:'Пилот для студентов',measurable:'Рост'}}},
+  storyMapEditor:{value:{roles:[{goals:[{tasks:[{title:'Портал для студентов'}]}]}]}},
+  analysisEditor:{value:{findings:[]}},sprints:[{title:'Май',capacity_summary:{over_capacity:true}}]}
+ const before=structuredClone(s)
+ const checks=checkProject(s,'студентов')
+ assert.equal(checks.length,7)
+ assert.deepEqual(checks.filter(c=>c.message.includes('студентов')&&c.message.includes('аудитория')).map(c=>c.stage),['smarter','stories'])
+ assert.equal(checkProject(s,'Редакторы').length,5)
+ assert.deepEqual(s,before)
+})

@@ -47,6 +47,7 @@ _ROOT_STATIC_FILES: dict[str, tuple[str, str, dict[str, str]]] = {
     "/robots.txt": ("robots.txt", _HOURLY_CACHE, {}),
     "/sitemap.xml": ("sitemap.xml", _HOURLY_CACHE, {}),
     "/manifest.webmanifest": ("manifest.webmanifest", _HOURLY_CACHE, {}),
+    "/sw.js": ("sw.js", "no-cache", {}),
     "/theme-init.js": ("theme-init.js", _DAILY_CACHE, {}),
     "/favicon.svg": ("favicon.svg", _DAILY_CACHE, {}),
     "/favicon.ico": ("favicon.ico", _DAILY_CACHE, {}),

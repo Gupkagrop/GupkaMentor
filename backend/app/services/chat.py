@@ -767,6 +767,7 @@ async def send_chat_message(
         is_byok = provider_name == "byok"
         run_id = generate_uuid()
         loop = asyncio.get_running_loop()
+        first_delta_ms: int | None = None
         started_monotonic = loop.time()
 
         async with begin_immediate(session_factory) as session:
@@ -818,6 +819,9 @@ async def send_chat_message(
             await gateway.prepare_auth(deadline=deadline)
 
             async def emit_delta(text: str) -> None:
+                nonlocal first_delta_ms
+                if text and first_delta_ms is None:
+                    first_delta_ms = int((loop.time() - started_monotonic) * 1000)
                 if on_event is not None:
                     await on_event({"type": "delta", "text": text})
 
@@ -925,6 +929,7 @@ async def send_chat_message(
                     chat_run.model_requests_cnt = telemetry.model_requests_cnt
                     chat_run.prompt_tokens = telemetry.prompt_tokens or None
                     chat_run.completion_tokens = telemetry.completion_tokens or None
+                    chat_run.first_delta_ms = first_delta_ms
                     chat_run.total_duration_ms = elapsed_ms
                     chat_run.error_code = None
                     chat_run.finished_at = assistant_msg.created_at

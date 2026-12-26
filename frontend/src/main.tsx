@@ -31,3 +31,9 @@ createRoot(document.getElementById('root')!).render(
     <CookieNotice />
   </StrictMode>,
 )
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/sw.js').catch(() => console.warn('Офлайн-экран недоступен'))
+  }, { once:true })
+}

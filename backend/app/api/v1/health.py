@@ -23,7 +23,7 @@ _REQUIRED_TABLES = frozenset(
     }
 )
 _REQUIRED_BACKLOG_COLUMNS = frozenset({"result_url", "started_at", "completed_at"})
-_EXPECTED_ALEMBIC_REVISION = "0017_registration_invitations"
+_EXPECTED_ALEMBIC_REVISION = "0018_discussion"
 
 
 class HealthResponse(BaseModel):
