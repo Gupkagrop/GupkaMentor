@@ -90,6 +90,11 @@ class Operations(unittest.TestCase):
             for _ in range(4):
                 ops.monitor()
         messages = [json.loads(call.args[1]) for call in send.call_args_list]
+        for call in send.call_args_list:
+            self.assertEqual(call.args[0], "https://api.resend.com/emails")
+            self.assertEqual(
+                call.kwargs["headers"]["User-Agent"], "GupkaMentor-Monitor/1.0"
+            )
         self.assertEqual(
             [msg["subject"] for msg in messages],
             ["GupkaMentor · Сайт недоступен", "GupkaMentor · Сайт снова доступен"],

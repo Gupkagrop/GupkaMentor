@@ -114,7 +114,9 @@ def request(url, data=None, *, headers=None):
         or parts.fragment
     ):
         raise ValueError("Нужен HTTPS URL без учётных данных")
-    req = Request(url, data=data, headers={"Content-Type": "application/json", **(headers or {})})
+    req = Request(
+        url, data=data, headers={"Content-Type": "application/json", **(headers or {})}
+    )
     with build_opener(NoRedirect()).open(req, timeout=8) as response:
         return response.read(16384)
 
@@ -155,7 +157,10 @@ def email_alert(release, event):
     result = request(
         "https://api.resend.com/emails",
         json.dumps(payload).encode(),
-        headers={"Authorization": "Bearer " + settings["RESEND_API_KEY"]},
+        headers={
+            "Authorization": "Bearer " + settings["RESEND_API_KEY"],
+            "User-Agent": "GupkaMentor-Monitor/1.0",
+        },
     )
     if not json.loads(result).get("id"):
         raise ValueError("Resend не подтвердил приём письма")
