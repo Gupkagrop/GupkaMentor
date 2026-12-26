@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from typing import Any, Final
@@ -127,6 +128,22 @@ MIN_NEXT_CALL_REMAINING_S: Final[float] = 20.0
 MIN_REPAIR_REMAINING_S: Final[float] = 10.0
 
 
+def _direct_smarter(request: LLMRequest) -> bool:
+    """Самодостаточный запрос семи полей можно сразу передать на синтез."""
+    if request.mode != "smarter" or request.active_field or request.requested_material_ids:
+        return False
+    text = request.user_message.casefold()
+    if re.search(
+        r"материал|источник|интервью|исследован|артефакт|цитат|документ|файл|\bm\d+\b", text
+    ):
+        return False
+    return bool(
+        re.search(r"\b(?:сформиру|заполн|подготов|состав|пересобер|сдела)\w*", text)
+        and re.search(r"\b(?:7|семь|все)\s+пол(?:ей|я)\b", text)
+        and len(re.findall(r"\d+", text)) >= 2
+    )
+
+
 class AgentRunner:
     """Координирует многошаговый цикл модели и инструментов в рамках бюджета и дедлайна."""
 
@@ -189,7 +206,7 @@ class AgentRunner:
             mode=llm_request.mode,
         )
         collector = AgentStepCollector()
-        functions = self._registry.function_specs()
+        functions = [] if _direct_smarter(llm_request) else self._registry.function_specs()
         session_id = f"{llm_request.project_id}:{llm_request.dialog_id}"
         response_format_none = (
             _build_strict_envelope_response_format() if self._settings.llm_use_json_schema else None

@@ -468,9 +468,11 @@ function WorkspaceShell() {
                   <path d="M2.5 4.5H15.5M2.5 9H15.5M2.5 13.5H15.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
                 </svg>
               </button>
-              <span className="workspace-mobile-project-title" title={state.project.title}>
+              <button type="button" className="workspace-mobile-project-title"
+                title={state.project.title} aria-label={'Открыть обзор проекта «' + state.project.title + '»'}
+                onClick={() => actions.openTool('overview')}>
                 {state.project.title}
-              </span>
+              </button>
               {state.isTablet && state.trainerInDrawer && (
                 <button
                   ref={meta.tabletTrainerTriggerRef}

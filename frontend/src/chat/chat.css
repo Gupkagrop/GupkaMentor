@@ -10,6 +10,8 @@
   position: relative;
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: calc(100dvh - 120px);
   min-height: calc(100dvh - 120px);
   max-height: calc(100dvh - 108px);
   background: var(--gm-raised);

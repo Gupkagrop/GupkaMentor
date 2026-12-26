@@ -93,6 +93,7 @@ export function ProjectMap({ children }: { children:ReactNode }) {
   return <section className="project-map" aria-label="Canvas проекта">
     <header><h1>Карта проекта</h1><span>{steps.filter(s => s.status === 'done').length} из {steps.length} шагов</span>
       <button onClick={() => show(true)}>Lean Canvas ↗</button></header>
+    <small>Расположение карточек сохраняется до перезагрузки страницы.</small>
     <MapBoard key={project.id} id={project.id} steps={steps} records={events} selected={selected} select={select}/>
     <div className="map-info"><h2>{stage?.title ?? 'Последние изменения'}</h2>
       {stage && <button onClick={() => select('')}>Все этапы</button>}

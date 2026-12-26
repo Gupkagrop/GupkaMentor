@@ -1,4 +1,5 @@
 import { useElapsed } from '../useGeneration'
+import { useConversationScroll } from '../chat/useConversationScroll'
 import { MAX_MESSAGE_CHARS, MESSAGE_LIMIT_NOTICE, messageCounter, messageLength } from '../api/messageLimits'
 import { AnswerTools } from '../platform/AnswerTools'
 import { ProposalChanges } from './ProposalChanges'
@@ -811,7 +812,7 @@ export function Trainer({
       : null
   const activeStyle = TRAINER_STYLES.find(item => item.id === style) ?? TRAINER_STYLES[1]
   const styleRefs = useRef<Array<HTMLButtonElement | null>>([])
-  const end = useRef<HTMLDivElement>(null)
+  const scroll = useConversationScroll(dialog?.id)
   const quickImportRef = useRef<HTMLInputElement>(null)
   const [quickImporting, setQuickImporting] = useState(false)
   const [quickImportNotice, setQuickImportNotice] = useState('')
@@ -923,10 +924,6 @@ export function Trainer({
     }
   }
 
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: 'nearest' })
-  }, [dialog, busy, liveSteps.length])
-
   return (
     <div className={mode !== 'general' ? 'trainer trainer--context' : 'trainer'}>
       <div className="trainer-conversation-bar" role="status">
@@ -997,7 +994,7 @@ export function Trainer({
         <p className="trainer-style-hint">{activeStyle.description}</p>
       </div>
       {dialog?.messages.length ? (
-        <div className="trainer-messages" role="log" aria-label="Диалог с ИИ-тренером">
+        <div className="trainer-messages" role="log" aria-label="Диалог с ИИ-тренером" {...scroll.list}>
           {dialog.messages.map((message, index) => (
             <div className={`trainer-message trainer-message--${message.role}`} key={`${dialog.id}-${message.id}-${index}`}>
               {message.role === 'trainer' && (
@@ -1168,7 +1165,6 @@ export function Trainer({
               )}
             </div>
           )}
-          <div ref={end} />
         </div>
       ) : stage ? (
         <div className="trainer-messages">
@@ -1236,6 +1232,7 @@ export function Trainer({
         </div>
       )}
 
+      {dialog?.messages.length ? scroll.jump : null}
       <form
         className="trainer-form"
         onSubmit={event => {

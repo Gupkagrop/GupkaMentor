@@ -45,6 +45,7 @@ import { routePath } from '../router'
 import type { HeaderAccountProps } from '../ui'
 import { ChatMarkdown } from './ChatMarkdown'
 import './chat.css'
+import { useConversationScroll } from './useConversationScroll'
 
 export type StandaloneChatPageProps = HeaderAccountProps & {
   threadId?: string
@@ -100,10 +101,6 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
   const elapsed = useElapsed(sending)
   const [partial, setPartial] = useState('')
   const [question, setQuestion] = useState('')
-  const follow = useRef(true)
-  useEffect(() => {
-    if (partial && sending && follow.current) endRef.current?.scrollIntoView({ block: 'end' })
-  }, [partial, sending])
   const [statusLabel, setStatusLabel] = useState('')
   const [chatError, setChatError] = useState('')
   const [limitExceeded, setLimitExceeded] = useState(false)
@@ -120,9 +117,10 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
 
   const abortRef = useRef<AbortController | null>(null)
   const skipNextLoadIdRef = useRef<string | null>(null)
+  // После первого ответа меняется URL того же диалога.
+  const scroll = useConversationScroll(threadId, skipNextLoadIdRef.current === threadId)
   const retryRef = useRef<{ key: string; id: string } | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
-  const endRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -197,11 +195,6 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [drawerOpen])
-
-  useEffect(() => {
-    if (messages.length === 0 && !sending) return
-    endRef.current?.scrollIntoView({ block: 'end' })
-  }, [messages.length, sending])
 
   useEffect(() => () => abortRef.current?.abort(), [])
 
@@ -370,7 +363,6 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
 
     setLimitExceeded(false)
     setSending(true)
-    follow.current = true
     setPartial('')
     setQuestion(content)
     let buffer = ''
@@ -732,9 +724,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
             </div>
           )}
 
-          <div className="chat-messages" onScroll={({ currentTarget: box }) => {
-            follow.current = box.scrollHeight - box.scrollTop - box.clientHeight < 72
-          }}>
+          <div className="chat-messages" role="log" aria-label="Переписка" {...scroll.list}>
             {threadLoading && <p className="chat-empty-state" role="status">Загрузка сообщений…</p>}
 
             {!threadLoading && !sending && messages.length === 0 && (
@@ -808,8 +798,8 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
               </div>
             )}
 
-            <div ref={endRef} />
           </div>
+          {scroll.jump}
 
           {chatError && (
             <div className="chat-error" role="alert">

@@ -1,0 +1,19 @@
+.conversation-jump { position: relative; flex: none; height: 0; z-index: 2; }
+.conversation-jump button {
+  position: absolute;
+  bottom: 10px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--gm-edge);
+  border-radius: 50%;
+  color: var(--gm-heading);
+  background: var(--gm-raised);
+  box-shadow: var(--gm-shadow-card);
+  cursor: pointer;
+}
+.conversation-jump button:hover { background: var(--gm-panel); }
+.chat-messages, .trainer-messages { overscroll-behavior-y: contain; }
+.chat-messages > *, .trainer-messages > * { flex-shrink: 0; }

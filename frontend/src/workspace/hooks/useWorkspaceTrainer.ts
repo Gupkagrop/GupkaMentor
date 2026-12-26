@@ -867,7 +867,9 @@ export function useWorkspaceTrainer(params: {
           mode: effectiveMode,
           details: error instanceof ApiError && error.code === 'LLM_CONTEXT_TOO_LARGE'
             ? 'Контекст слишком велик для модели. Уменьшите текст сообщения или открепите часть материалов.'
-            : errorMessage(error, 'Не удалось получить ответ. Отправьте сообщение ещё раз.'),
+            : error instanceof ApiError && error.code === 'LLM_TIMEOUT'
+              ? 'Время ожидания истекло. Повторите запрос или заполните поля вручную. Изменения не применены.'
+              : errorMessage(error, 'Не удалось получить ответ. Отправьте сообщение ещё раз.'),
         })
       } finally {
         if (pendingClientMessageIdRef.current.get(key) === pending && pending.seq === seq) {

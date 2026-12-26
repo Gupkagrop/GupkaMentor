@@ -1086,6 +1086,11 @@
     color: var(--gm-heading);
   }
   .workspace-mobile-project-title {
+    background: none;
+    border: 0;
+    padding: 0;
+    text-align: left;
+    cursor: pointer;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

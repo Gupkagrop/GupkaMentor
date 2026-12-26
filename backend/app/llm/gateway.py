@@ -144,6 +144,7 @@ class LLMGateway:
                 attempt_deadline = deadline
 
             use_legacy_slot = not self._is_chain
+            attempt_started = loop.time()
 
             try:
                 if idx > 0:
@@ -193,6 +194,14 @@ class LLMGateway:
                     continue
                 raise
             except TimeoutError as exc:
+                logger.warning(
+                    "LLM timeout provider=%s attempt=%d elapsed_ms=%d remaining_ms=%d tools=%s",
+                    entry.name,
+                    idx + 1,
+                    int((loop.time() - attempt_started) * 1000),
+                    max(0, int((deadline - loop.time()) * 1000)),
+                    request.function_call == "auto",
+                )
                 if request.first_delta_at is not None:
                     raise
                 last_error = exc
