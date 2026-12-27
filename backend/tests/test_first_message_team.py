@@ -104,6 +104,7 @@ async def test_first_message_atomic_create_rollback_sort_and_limit(
         assert fm_data["user_message"]["author_name"] == "Основатель"
         assert fm_data["user_message"]["target_id"] == "card-1"
         assert fm_data["user_message"]["material_ids"] == ["M01"]
+        assert fm_data["assistant_message"]["model_id"]
 
         # 3. Идемпотентный replay того же first-message -> 200 и идентичный JSON.
         fm_replay = await client.post(

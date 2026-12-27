@@ -91,6 +91,8 @@ async def test_provider_metrics(monkeypatch):
     assert (row.attempts, row.errors, row.repairs) == (2, 1, 1)
     assert row.first_text_p95_ms is not None
     assert (row.queue_p95_ms, row.fallback_attempts) == (25, 1)
+    assert row.last_event.failed
+    assert [(e.failed, e.fallback) for e in row.incidents] == [(True, False), (False, True)]
 
 
 @pytest.mark.asyncio

@@ -851,3 +851,95 @@ async def test_backlog_cycle_time_transitions_and_overview(
     ov1 = await client.get(f"/api/v1/projects/{project_id}/overview", headers=_auth(owner_tok))
     assert ov1.status_code == 200
     assert ov1.json()["cycle_time"] == {"median_hours": 2.5, "sample_size": 1}
+
+
+async def test_backlog_trash_restore_access_and_due_date(client: AsyncClient) -> None:
+    owner, _ = await _register_user(client, name="Владелец", email="trash-owner@example.com")
+    stranger, _ = await _register_user(
+        client, name="Посторонний", email="trash-stranger@example.com"
+    )
+    project = await _create_project(client, owner)
+    headers = _auth(owner)
+    path = f"/api/v1/projects/{project}"
+    created = await client.post(
+        f"{path}/backlog",
+        headers=headers,
+        json={
+            "title": "Восстанавливаемая",
+            "due_date": "2030-07-14",
+            "acceptance_criteria": ["Готово"],
+        },
+    )
+    assert created.status_code == 201, created.text
+    item = created.json()
+    assert item["due_date"] == "2030-07-14"
+    assert (await client.delete(f"{path}/backlog/{item['id']}", headers=headers)).status_code == 204
+    assert (await client.get(f"{path}/backlog-trash", headers=_auth(stranger))).status_code == 404
+    assert (
+        await client.post(f"{path}/backlog-trash/{item['id']}/restore", headers=_auth(stranger))
+    ).status_code == 404
+    trash = await client.get(f"{path}/backlog-trash", headers=headers)
+    assert [row["id"] for row in trash.json()] == [item["id"]]
+    restored = await client.post(f"{path}/backlog-trash/{item['id']}/restore", headers=headers)
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["id"] == item["id"]
+    assert restored.json()["due_date"] == "2030-07-14"
+    assert restored.json()["acceptance_criteria"] == ["Готово"]
+    assert restored.json()["version"] == item["version"] + 1
+    assert (
+        await client.post(f"{path}/backlog-trash/{item['id']}/restore", headers=headers)
+    ).status_code == 404
+    assert (await client.get(f"{path}/backlog-trash", headers=headers)).json() == []
+    invalid = await client.post(
+        f"{path}/backlog", headers=headers, json={"title": "x", "due_date": "2030-02-31"}
+    )
+    assert invalid.status_code == 422
+
+
+async def test_backlog_trash_restores_open_sprint_link(app: FastAPI, client: AsyncClient) -> None:
+    owner, _ = await _register_user(client, name="Владелец", email="trash-sprint@example.com")
+    project = await _create_project(client, owner)
+    headers = _auth(owner)
+    path = f"/api/v1/projects/{project}"
+    item = (await client.post(f"{path}/backlog", headers=headers, json={"title": "Задача"})).json()
+    from app.storage.models import SprintItem
+
+    async with begin_immediate(app.state.session_factory) as session:
+        sprint = Sprint(project_id=project, number=1, title="Спринт", status="draft")
+        session.add(sprint)
+        await session.flush()
+        sprint_id = sprint.id
+        session.add(SprintItem(sprint_id=sprint_id, backlog_item_id=item["id"], position=2))
+    assert (await client.delete(f"{path}/backlog/{item['id']}", headers=headers)).status_code == 204
+    restored = await client.post(f"{path}/backlog-trash/{item['id']}/restore", headers=headers)
+    assert restored.status_code == 200, restored.text
+    from sqlalchemy import select
+
+    async with app.state.session_factory() as session:
+        link = await session.scalar(select(SprintItem).where(SprintItem.sprint_id == sprint_id))
+        assert link is not None
+        assert link.backlog_item_id == item["id"]
+        assert link.position == 2
+
+
+async def test_user_due_dates_before_pagination(client: AsyncClient) -> None:
+    from datetime import timedelta
+
+    from app.storage.models import utc_now
+
+    token, uid = await _register_user(client, name="Владелец", email="due-test@example.com")
+    project = await _create_project(client, token)
+    h = _auth(token)
+    for shift in (-1, 0, 7, 8, None):
+        due = (utc_now().date() + timedelta(days=shift)).isoformat() if shift is not None else None
+        response = await client.post(
+            f"/api/v1/projects/{project}/backlog",
+            headers=h,
+            json={"title": f"Задача {shift}", "due_date": due, "assignee_user_id": uid},
+        )
+        assert response.status_code == 201, response.text
+    for mode, count in (("overdue", 1), ("week", 2), ("none", 1)):
+        response = await client.get(f"/api/v1/users/me/tasks?due={mode}&limit=1", headers=h)
+        assert response.json()["total"] == count
+        assert len(response.json()["items"]) == 1
+        assert ("due_date" in response.json()["items"][0]) == (mode != "none")

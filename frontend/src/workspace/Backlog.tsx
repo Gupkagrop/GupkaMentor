@@ -1,3 +1,5 @@
+import { RussianDateInput } from './RussianDateInput'
+import { BacklogTrash } from './BacklogTrash'
 import { ApiError, errorMessage } from '../api/client'
 import { SlidersHorizontal } from 'lucide-react'
 import { forwardRef, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
@@ -59,6 +61,7 @@ interface BacklogFormState {
   estimate_hours: string
   story_points: string
   result_url: string
+  due_date: string
   acceptance_criteria: string[]
 }
 
@@ -76,6 +79,7 @@ function toFormState(item?: BacklogItemOut | null): BacklogFormState {
       estimate_hours: '',
       story_points: '',
       result_url: '',
+      due_date: '',
       acceptance_criteria: [''],
     }
   }
@@ -91,6 +95,7 @@ function toFormState(item?: BacklogItemOut | null): BacklogFormState {
     estimate_hours: item.estimate_hours !== null ? String(item.estimate_hours) : '',
     story_points: item.story_points !== null ? String(item.story_points) : '',
     result_url: item.result_url ?? '',
+    due_date: item.due_date ?? '',
     acceptance_criteria: item.acceptance_criteria.length > 0 ? [...item.acceptance_criteria] : [''],
   }
 }
@@ -389,6 +394,8 @@ export const AgentBriefModalContent = forwardRef<HTMLButtonElement, AgentBriefMo
 )
 
 export function Backlog({
+  projectId,
+  onRestore,
   items,
   cycleTime,
   visibleItems,
@@ -405,6 +412,8 @@ export function Backlog({
   onLoadAgentBrief,
   error,
 }: {
+  projectId: string
+  onRestore: () => Promise<void>
   items: BacklogItemOut[]
   cycleTime?: BacklogCycleTimeOut | null
   visibleItems?: BacklogItemOut[]
@@ -903,7 +912,7 @@ export function Backlog({
         epic: form.epic.trim().slice(0, MAX_BACKLOG_EPIC), assignee_user_id: form.assignee_user_id || null,
         executor: form.executor, executor_reason: form.executor_reason.trim().slice(0, MAX_BACKLOG_REASON),
         estimate_hours: hoursParsed.value, story_points: spParsed.value, acceptance_criteria: cleanCriteria,
-        result_url: resultUrlParsed.value,
+        result_url: resultUrlParsed.value, due_date: form.due_date || null,
       }
       const saved = current
         ? await onUpdate(current.id, { ...payload, expected_version: current.version })
@@ -974,6 +983,7 @@ export function Backlog({
         </button>
       </header>
 
+      <BacklogTrash projectId={projectId} onRestore={onRestore}/>
       {items.length > 0 && (
         <div className="backlog-filters" role="search" aria-label="Фильтры бэклога">
           <input
@@ -1183,9 +1193,10 @@ export function Backlog({
                             >
                               {item.title}
                             </button>
-                            {(item.epic || item.estimate_hours !== null || item.story_points !== null || safeRowResultUrl) && (
+                            {(item.epic || item.due_date || item.estimate_hours !== null || item.story_points !== null || safeRowResultUrl) && (
                               <div className="backlog-meta-row">
                                 {item.epic && <span className="backlog-meta-chip">{item.epic}</span>}
+                                {item.due_date && <span className="backlog-meta-chip">До {item.due_date}</span>}
                                 {item.estimate_hours !== null && (
                                   <span className="backlog-meta-chip">{item.estimate_hours} ч</span>
                                 )}
@@ -1504,6 +1515,9 @@ export function Backlog({
                       </select>
                     </label>
 
+                    <div className="backlog-field">Срок
+                      <RussianDateInput aria-label="Срок задачи" value={form.due_date} onChange={due_date=>setForm(prev=>({...prev,due_date}))}/>
+                    </div>
                     <label className="backlog-field">
                       Оценка (часы)
                       <input

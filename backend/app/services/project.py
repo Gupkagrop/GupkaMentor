@@ -51,6 +51,7 @@ from app.seed import (
     DEMO_PROJECT_TITLE,
 )
 from app.services.artifact import clean_optional_text, extract_cited_source_ids
+from app.services.demo_content import fill_demo
 from app.services.membership import (
     get_accessible_project,
     require_active_project,
@@ -323,6 +324,7 @@ async def create_project(
     settings: Settings | None = None,
     *,
     demo: bool = False,
+    filled_demo: bool = False,
 ) -> ProjectOut:
     """Создаёт проект (опционально из шаблона), запись owner и дефолтный общий чат."""
     template = (
@@ -331,7 +333,8 @@ async def create_project(
         else None
     )
     async with begin_immediate(session_factory) as session:
-        demo_id = str(uuid5(NAMESPACE_URL, f"gupkamentor:demo:{owner_id}")) if demo else None
+        demo_key = "filled-demo" if filled_demo else "demo"
+        demo_id = str(uuid5(NAMESPACE_URL, f"gupkamentor:{demo_key}:{owner_id}")) if demo else None
         if demo_id:
             existing = await session.get(Project, demo_id)
             if existing is not None and existing.owner_id == owner_id:
@@ -395,6 +398,8 @@ async def create_project(
                     conducted_at=now,
                 )
             )
+            if filled_demo:
+                await fill_demo(session, project, owner_id)
         elif template is not None:
             project.onboarding_json = copy.deepcopy(template.onboarding)
             project.onboarding_completed = True
@@ -448,7 +453,11 @@ async def create_project(
 
 
 async def open_demo_project(
-    factory: async_sessionmaker[AsyncSession], owner_id: str, settings: Settings
+    factory: async_sessionmaker[AsyncSession],
+    owner_id: str,
+    settings: Settings,
+    *,
+    filled: bool = False,
 ) -> ProjectOut:
     return await create_project(
         factory,
@@ -456,6 +465,7 @@ async def open_demo_project(
         ProjectCreate(title=f"Демо · {DEMO_PROJECT_TITLE}", description=DEMO_PROJECT_DESCRIPTION),
         settings,
         demo=True,
+        filled_demo=filled,
     )
 
 

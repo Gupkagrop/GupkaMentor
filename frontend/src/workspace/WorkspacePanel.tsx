@@ -11,6 +11,7 @@ import { Icon, IconButton } from './Icon'
 import { ProjectImpactMap } from './ImpactMap'
 import { Ikr } from './Ikr'
 import { ProjectLab } from './ProjectLab'
+import { ProjectReview } from './ProjectReview'
 import { ProjectOverview } from './ProjectOverview'
 import { Research } from './Research'
 import { Smarter } from './Smarter'
@@ -37,7 +38,7 @@ const WORKSPACE_TOOL_RENDERERS: Record<NonTheoryToolId, ToolRenderer> = {
   trainer: () => <TrainerPanel />,
   overview: ({ state, actions }, panel) => (
     <ProjectOverview
-      lab={<ProjectLab key={state.project.id}/>}
+      lab={<><ProjectLab key={state.project.id}/>{!state.project.archived_at && <ProjectReview key={state.project.id+'-review'}/>}</>}
       project={state.project}
       members={state.members}
       overview={state.overview}
@@ -250,6 +251,8 @@ const WORKSPACE_TOOL_RENDERERS: Record<NonTheoryToolId, ToolRenderer> = {
   },
   backlog: ({ state, actions }) => (
     <Backlog
+      projectId={state.project.id}
+      onRestore={actions.reloadBacklog}
       items={state.backlog}
       cycleTime={state.backlogCycleTime}
       visibleItems={state.filteredBacklogItems}

@@ -1,3 +1,4 @@
+import { RussianDateInput } from './RussianDateInput'
 import { useEffect, useState, type ReactNode } from 'react'
 import { listArtifactVersions } from '../api/artifacts'
 import { BACKLOG_STATUS_LABELS } from '../api/backlog'
@@ -110,6 +111,8 @@ export function ProjectMap({ children }: { children:ReactNode }) {
   const [selected,select] = useState('')
   const [preview,open] = useState<RecordEntry|null>(null)
   const [limit,extend] = useState(12)
+  const [fromDate,setFromDate] = useState('')
+  const [toDate,setToDate] = useState('')
   const [lean,show] = useState(() => {
     if (typeof window==='undefined') return false
     const params = new URLSearchParams(window.location.search)
@@ -120,19 +123,30 @@ export function ProjectMap({ children }: { children:ReactNode }) {
   const stage = steps.find(s => s.key === selected)
   const tool = resolveToolIdForModuleKey(selected)
   const module = documents.find(m => m === selected)
-  const entries = events.filter(e => !stage || e.module === selected)
+  const datedEvents = events.filter(e => {
+    const instant = new Date(e.date)
+    const date = new Date(instant.getTime() - instant.getTimezoneOffset()*60000).toISOString().slice(0,10)
+    return (!fromDate || date >= fromDate) && (!toDate || date <= toDate)
+  })
+  const entries = datedEvents.filter(e => !stage || e.module === selected)
   if (lean) return <><button className="map-back" onClick={() => show(false)}>← Карта проекта</button>{children}</>
   return <section className="project-map" aria-label="Canvas проекта">
     <header><h1>Карта проекта</h1><span>{steps.filter(s => s.status === 'done').length} из {steps.length} шагов</span>
       <button onClick={()=>downloadMap(project.title,steps,events)}>Скачать SVG</button>
       <button onClick={() => show(true)}>Lean Canvas ↗</button></header>
     <small>Расположение карточек сохраняется до перезагрузки страницы.</small>
-    <MapBoard key={project.id} id={project.id} steps={steps} records={events} selected={selected} select={select}/>
+    <MapBoard key={project.id} id={project.id} steps={steps} records={datedEvents} selected={selected} select={select}/>
     <div className="map-info"><h2>{stage?.title ?? 'Последние изменения'}</h2>
       {stage && <button onClick={() => select('')}>Все этапы</button>}
       {stage && <button onClick={() => selected === 'canvas' ? show(true) : actions.openTool(tool ?? (selected === 'sprint' ? 'sprints':'overview'))}>
         {selected === 'canvas' ? 'Открыть Lean Canvas' : 'К источнику'} ↗</button>}
       {module && <button onClick={() => actions.openArtifactHistory(module)}>Сравнить версии</button>}
+    </div>
+    <div className="map-date-filter" role="group" aria-label="Период изменений">
+      <span>С <RussianDateInput aria-label="Начало периода" value={fromDate} onChange={v=>{setFromDate(v);extend(12)}}/></span>
+      <span>По <RussianDateInput aria-label="Конец периода" value={toDate} onChange={v=>{setToDate(v);extend(12)}}/></span>
+      {fromDate && toDate && fromDate>toDate && <p role="alert">Конец периода раньше начала.</p>}
+      {(fromDate || toDate) && <button onClick={()=>{setFromDate('');setToDate('');extend(12)}}>Всё время</button>}
     </div>
     {partial && <p role="status">Не вся история документов доступна.</p>}
     {!entries.length && <p>Пока нет сохранённых изменений.</p>}

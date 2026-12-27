@@ -28,6 +28,31 @@ class Operations(unittest.TestCase):
         patches.start()
         self.addCleanup(patches.stop)
 
+    def test_encrypted_export_requires_public_key(self):
+        snapshot = self.root / "source.sqlite"
+        snapshot.write_bytes(b"fixture")
+        with patch.object(ops.subprocess, "run") as call:
+            ops.encrypted_export(snapshot)
+            call.assert_not_called()
+            (self.root / "backup.age.pub").write_text("invalid")
+            with self.assertRaises(ValueError):
+                ops.encrypted_export(snapshot)
+            call.assert_not_called()
+            (self.root / "backup.age.pub").write_text("age1test")
+            def encrypt(args, **kwargs):
+                Path(args[4]).write_bytes(b"encrypted")
+            call.side_effect = encrypt
+            ops.encrypted_export(snapshot)
+            self.assertEqual((self.root / "latest.sqlite.age").read_bytes(), b"encrypted")
+
+    def test_history_samples_once_per_quarter_hour(self):
+        for tick in range(680):
+            ops.record_resources(tick * 900, 1024, 0.4, 4096)
+        ops.record_resources(679 * 900 + 5, 0, 0, 0)
+        rows = json.loads((self.root / "resources.json").read_text())
+        self.assertEqual(len(rows), 672)
+        self.assertEqual(rows[-1], [679 * 900, 1024, 0.4, 4096])
+
     def test_backup_copies_committed_wal_and_keeps_seven(self):
         with closing(sqlite3.connect(ops.DB)) as con:
             con.execute("pragma journal_mode=wal")

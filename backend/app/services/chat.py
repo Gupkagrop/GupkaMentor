@@ -773,6 +773,7 @@ async def send_chat_message(
         async with begin_immediate(session_factory) as session:
             await enforce_daily_ai_quota(
                 session,
+                channel="chat",
                 owner_id=user_id,
                 provider_name=provider_name,
                 is_byok=is_byok,

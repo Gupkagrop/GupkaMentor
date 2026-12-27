@@ -11,3 +11,5 @@
 .project-lab article { border-top:1px solid var(--gm-edge); padding:12px 0; white-space:pre-wrap }
 .project-lab p { margin:6px 0 10px; color:var(--gm-body) }
 .project-lab :focus-visible { outline:2px solid var(--gm-accent-blue); outline-offset:2px }
+
+.project-lab-help summary { color:var(--gm-accent-blue); padding:10px 0; min-height:44px }

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 from sqlalchemy.engine import make_url
 
 from app.config import Settings
@@ -27,7 +27,19 @@ def load_average() -> float | None:
     return None
 
 
+ResourcePoint = tuple[int, int, float, int]
+
+
+def resource_history(settings: Settings) -> list[ResourcePoint]:
+    if settings.backup_status_file:
+        path = Path(settings.backup_status_file).with_name("resources.json")
+        with contextlib.suppress(OSError, ValueError):
+            return TypeAdapter(list[ResourcePoint]).validate_json(path.read_bytes())[-672:]
+    return []
+
+
 class StorageHealth(BaseModel):
+    history: list[ResourcePoint] = Field(default_factory=list)
     memory_available_bytes: int | None = Field(default_factory=memory_available)
     load_1m: float | None = Field(default_factory=load_average)
     state: Literal["ok", "stale", "missing", "unknown", "disabled"]
@@ -37,6 +49,12 @@ class StorageHealth(BaseModel):
 
 
 def storage_health(settings: Settings) -> StorageHealth:
+    result = _snapshot(settings)
+    result.history = resource_history(settings)
+    return result
+
+
+def _snapshot(settings: Settings) -> StorageHealth:
     db = make_url(settings.database_url).database
     free = None
     if db and db != ":memory:":

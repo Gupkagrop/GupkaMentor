@@ -117,6 +117,7 @@ def to_assistant_message_out(
     draft: AiDraft | None,
     *,
     my_rating: AiFeedbackRating | None = None,
+    model_id: str | None = None,
 ) -> AssistantMessageOut:
     """Преобразует ответный Message и связанный AiDraft в AssistantMessageOut."""
     meta = message.meta_json or {}
@@ -131,6 +132,7 @@ def to_assistant_message_out(
         turn_id=str(meta.get("turn_id") or ""),
         reply_to_id=message.reply_to_id or "",
         reply=message.content,
+        model_id=meta.get("model_id") if isinstance(meta.get("model_id"), str) else model_id,
         questions=list(meta.get("questions") or []),
         quick_replies=list(meta.get("quick_replies") or []),
         cited_source_ids=list(meta.get("cited_source_ids") or []),
@@ -382,6 +384,7 @@ async def get_dialog_detail(
                         effective_status = "failed"
                 latest_run_status[run_key] = effective_status
 
+        run_models = {run.turn_id: run.model_id for run in runs if run.status == "succeeded"}
         assistant_by_reply_to: dict[str, Message] = {}
         for msg in assistant_messages:
             if msg.reply_to_id is not None:
@@ -395,6 +398,9 @@ async def get_dialog_detail(
                     assistant_msg,
                     drafts_by_msg.get(assistant_msg.id),
                     my_rating=ratings_by_msg.get(assistant_msg.id),
+                    model_id=run_models.get(
+                        str((assistant_msg.meta_json or {}).get("turn_id") or "")
+                    ),
                 )
                 if assistant_msg is not None
                 else None

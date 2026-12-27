@@ -220,6 +220,7 @@ export interface WorkspaceActions {
   setBacklogFilters: (next: BacklogFilters) => void
   createBacklogItem: (data: BacklogItemCreate) => Promise<BacklogItemOut>
   updateBacklogItem: (id: string, data: BacklogItemUpdate) => Promise<BacklogItemOut>
+  reloadBacklog: () => Promise<void>
   deleteBacklogItem: (id: string) => Promise<void>
   reorderBacklog: (request: BacklogReorderRequest) => Promise<void>
   loadAgentBrief: (itemId: string) => Promise<AgentBriefOut>
@@ -945,6 +946,7 @@ export function WorkspaceProvider({
         createBacklogItem,
         updateBacklogItem,
         deleteBacklogItem,
+        reloadBacklog: planning.reloadBacklog,
         reorderBacklog,
         loadAgentBrief: planning.loadAgentBrief,
         setActiveSprintId: planning.setActiveSprintId,

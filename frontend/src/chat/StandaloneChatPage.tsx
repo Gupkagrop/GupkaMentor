@@ -46,6 +46,9 @@ import type { HeaderAccountProps } from '../ui'
 import { ChatMarkdown } from './ChatMarkdown'
 import './chat.css'
 import { useConversationScroll } from './useConversationScroll'
+import { draftKey, readDraft, writeDraft } from './draftStorage'
+import { useLocalDraft } from './useLocalDraft'
+import { useMessagePins } from './useMessagePins'
 
 export type StandaloneChatPageProps = HeaderAccountProps & {
   threadId?: string
@@ -90,7 +93,10 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
   const [systemPromptSaving, setSystemPromptSaving] = useState(false)
 
   // Композер и вложения
-  const [composer, setComposer] = useState('')
+  const localDraftKey = draftKey(shellProps.profile?.id ?? 'anonymous', threadId)
+  const [composer, setComposer] = useLocalDraft(localDraftKey)
+  const [messageSearch, setMessageSearch] = useState('')
+  const pins = useMessagePins(shellProps.profile?.id ?? 'anonymous', threadId)
   const [attachments, setAttachments] = useState<ChatAttachmentInput[]>([])
   const [extractBusy, setExtractBusy] = useState(false)
   const [dragActive, setDragActive] = useState(false)
@@ -115,6 +121,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [byokOpen, setByokOpen] = useState(false)
 
+  const sendLockRef = useRef(false)
   const abortRef = useRef<AbortController | null>(null)
   const skipNextLoadIdRef = useRef<string | null>(null)
   // После первого ответа меняется URL того же диалога.
@@ -145,6 +152,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
   }, [])
 
   useEffect(() => {
+    setMessageSearch('')
     if (threadId && skipNextLoadIdRef.current === threadId) {
       skipNextLoadIdRef.current = null
       return
@@ -336,6 +344,11 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
       setChatError('')
       try {
         await chatApi.deleteThread(targetId)
+        const owner = shellProps.profile?.id ?? 'anonymous'
+        const key = draftKey(owner, targetId)
+        writeDraft(key, '')
+        writeDraft(key + '.retry', '')
+        writeDraft(`gupkamentor.chat.pins.v1.${owner}.${targetId}`, '')
         setThreads(prev => prev.filter(item => item.id !== targetId))
         nav?.refresh()
         setConfirmDeleteId(null)
@@ -346,22 +359,34 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
         setChatError(errorMessage(error, 'Не удалось удалить чат.'))
       }
     },
-    [activeThread?.id, openThread, threadId],
+    [activeThread?.id, openThread, threadId, shellProps.profile?.id],
   )
 
-  const handleSend = useCallback(async () => {
-    const content = composer.trim()
-    if (!content || remaining || sending || extractBusy || messageLength(content) > MAX_MESSAGE_CHARS) return
+  const handleSend = useCallback(async (repeatText?: string) => {
+    const content = (repeatText ?? composer).trim()
+    if (!content || remaining || sending || sendLockRef.current || extractBusy || threadLoading || (threadId && !activeThread) || messageLength(content) > MAX_MESSAGE_CHARS) return
+    sendLockRef.current = true
 
     const controller = new AbortController()
     abortRef.current = controller
-    const pendingAttachments = [...attachments]
+    const pendingAttachments = repeatText === undefined ? [...attachments] : []
     const key = JSON.stringify([activeThread?.id, content, pendingAttachments,
       activeThread ? null : [draftProjectId, draftSystemPrompt]])
-    const clientMessageId = retryRef.current?.key === key ? retryRef.current.id : makeClientMessageId()
+    let savedRetry: { key?: string; id?: string } = {}
+    if (!pendingAttachments.length) {
+      try {
+        const parsed: unknown = JSON.parse(readDraft(localDraftKey + '.retry') || '{}')
+        if (parsed && typeof parsed === 'object') savedRetry = parsed as { key?: string; id?: string }
+      } catch { /* Повреждённая запись не мешает отправке. */ }
+    }
+    const clientMessageId = retryRef.current?.key === key ? retryRef.current.id
+      : savedRetry.key === key && typeof savedRetry.id === 'string' ? savedRetry.id : makeClientMessageId()
     retryRef.current = { key, id: clientMessageId }
+    if (!pendingAttachments.length) writeDraft(localDraftKey + '.retry', JSON.stringify({ key, id: clientMessageId }))
 
     setLimitExceeded(false)
+    setMessageSearch('')
+    pins.setShowPinned(false)
     setSending(true)
     setPartial('')
     setQuestion(content)
@@ -377,8 +402,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
     }
     setStatusLabel(CHAT_STATUS_LABELS.thinking)
     setChatError('')
-    setComposer('')
-    setAttachments([])
+    if (repeatText === undefined) setAttachments([])
 
     try {
       const response = activeThread
@@ -413,12 +437,18 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
 
       controller.signal.throwIfAborted()
       retryRef.current = null
+      writeDraft(localDraftKey + '.retry', '')
+      if (repeatText === undefined) setComposer('')
       setActiveThread(response.thread)
-      setMessages(prev =>
-        activeThread
-          ? [...prev, response.user_message, response.assistant_message]
-          : [response.user_message, response.assistant_message],
-      )
+      setMessages(prev => {
+        const next = activeThread ? [...prev] : []
+        for (const item of [response.user_message, response.assistant_message]) {
+          const index = next.findIndex(message => message.id === item.id)
+          if (index >= 0) next[index] = item
+          else next.push(item)
+        }
+        return next
+      })
       setThreads(prev => {
         const rest = prev.filter(item => item.id !== response.thread.id)
         return sortThreads([response.thread, ...rest])
@@ -432,11 +462,14 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
     } catch (error) {
       if (abortRef.current !== controller) return
       if (!controller.signal.aborted) pause(error)
-      setComposer(content)
-      setAttachments(pendingAttachments)
+      if (repeatText === undefined) {
+        setComposer(content)
+        setAttachments(pendingAttachments)
+      }
       if (!controller.signal.aborted) setChatError(errorMessage(error, 'Не удалось получить ответ ассистента.'))
     } finally {
       cancelAnimationFrame(frame)
+      sendLockRef.current = false
       if (abortRef.current === controller) {
         abortRef.current = null
         setSending(false)
@@ -450,8 +483,12 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
     draftProjectId,
     draftSystemPrompt,
     extractBusy,
+    localDraftKey,
+    threadId,
+    threadLoading,
     onNavigate,
     sending,
+    setComposer,
     pause,
     remaining,
   ])
@@ -724,6 +761,11 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
             </div>
           )}
 
+          {messages.length > 0 && <div className="conversation-search">
+            <span>Поиск в переписке</span>
+            <input type="search" aria-label="Поиск в переписке" value={messageSearch} placeholder="Найти сообщение" onChange={event => setMessageSearch(event.target.value)} />
+            <button type="button" aria-pressed={pins.showPinned} onClick={() => pins.setShowPinned(!pins.showPinned)}>Закреплённые {pins.pins.length}</button>
+          </div>}
           <div className="chat-messages" role="log" aria-label="Переписка" {...scroll.list}>
             {threadLoading && <p className="chat-empty-state" role="status">Загрузка сообщений…</p>}
 
@@ -753,7 +795,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
               </div>
             )}
 
-            {messages.map(msg => (
+            {messages.map((msg, index) => ({msg, index})).filter(({msg}) => (!pins.showPinned || pins.pins.includes(msg.id)) && msg.content.toLocaleLowerCase().includes(messageSearch.trim().toLocaleLowerCase())).map(({msg, index}) => (
               <article
                 key={msg.id}
                 className={msg.role === 'user' ? 'chat-msg chat-msg--user' : 'chat-msg chat-msg--assistant'}
@@ -761,6 +803,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
                 <div className="chat-msg-meta">
                   <span>{msg.role === 'user' ? 'Вы' : 'Ассистент'}</span>
                   {msg.model_id && <span className="chat-msg-model">{msg.model_id}</span>}
+                  <button type="button" className="conversation-pin" aria-pressed={pins.pins.includes(msg.id)} onClick={() => pins.toggle(msg.id)}>{pins.pins.includes(msg.id) ? 'Открепить' : 'Закрепить'}</button>
                 </div>
                 {msg.attachments_meta.length > 0 && (
                   <div className="chat-msg-attachments">
@@ -775,7 +818,9 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
                 )}
                 {msg.role === 'assistant' ? (
                   <><ChatMarkdown content={msg.content} />
-                    <AnswerTools key={msg.id} source="chat" initial={msg.my_rating} id={msg.id} text={msg.content} projects={projects}/></>
+                    <AnswerTools key={msg.id} source="chat" initial={msg.my_rating} id={msg.id} text={msg.content} projects={projects}/>
+                    {messages[index - 1]?.role === 'user' && messages[index - 1].attachments_meta.length === 0 && <button type="button" className="conversation-pin" disabled={sending || threadLoading}
+                      onClick={() => void handleSend(messages[index - 1].content)}>Ответить заново в текущем контексте</button>}</>
                 ) : (
                   <p className="chat-user-text">{msg.content}</p>
                 )}
@@ -850,6 +895,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
 
             <textarea
               rows={2}
+              disabled={sending}
               value={composer}
               placeholder="Напишите сообщение… (Enter — отправить, Shift+Enter — новая строка)"
               aria-label="Сообщение для ассистента"
@@ -858,7 +904,13 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
                 const value = event.target.value
                 const tooLong = messageLength(value) > MAX_MESSAGE_CHARS
                 setLimitExceeded(tooLong)
-                if (!tooLong) setComposer(value)
+                if (!tooLong) {
+                  if (value !== composer) {
+                    retryRef.current = null
+                    writeDraft(localDraftKey + '.retry', '')
+                  }
+                  setComposer(value)
+                }
               }}
               onKeyDown={handleComposerKeyDown}
             />
@@ -906,7 +958,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
                 <button
                   type="button"
                   className="chat-send-btn"
-                  disabled={!composer.trim() || extractBusy || remaining > 0}
+                  disabled={!composer.trim() || extractBusy || remaining > 0 || threadLoading || Boolean(threadId && !activeThread)}
                   onClick={() => void handleSend()}
                 >
                   <Send size={14} aria-hidden="true" />

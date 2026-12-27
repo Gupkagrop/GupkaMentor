@@ -103,9 +103,9 @@ async def get_hub(
 
 @router.post("/demo")
 async def post_demo_project(
-    user: CurrentUserDep, factory: SessionFactoryDep, settings: SettingsDep
+    user: CurrentUserDep, factory: SessionFactoryDep, settings: SettingsDep, filled: bool = False
 ) -> ProjectOut:
-    return await open_demo_project(factory, user.id, settings)
+    return await open_demo_project(factory, user.id, settings, filled=filled)
 
 
 @router.get("/{project_id}")

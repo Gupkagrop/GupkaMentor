@@ -1,3 +1,4 @@
+import { readLocalDraft, storeLocalDraft } from './api/client'
 import { useState, type FormEvent } from 'react'
 import type { Profile } from './api/account'
 import { ApiError, errorMessage } from './api/client'
@@ -55,12 +56,33 @@ export function Onboarding({
   onUnauthorized?: () => void
 }) {
   const [stepIndex, setStepIndex] = useState<0 | 1 | 2>(initialStep)
-  const [answers, setAnswers] = useState<OnboardingOut>(() => ({
+  const draftKey=`gm.onboarding.${profile.id}.${project.id}`
+  const [stored,setStored]=useState(true)
+  const [answers, setAnswersState] = useState<OnboardingOut>(() => {
+    const defaults:OnboardingOut = {
     idea_summary: project.onboarding.idea_summary || project.description.slice(0, 2000),
     needs_idea_help: project.onboarding.needs_idea_help,
     team_info: project.onboarding.team_info,
     experience_level: project.onboarding.experience_level,
-  }))
+    }
+    try {
+      const saved:unknown = JSON.parse(readLocalDraft(draftKey) ?? 'null')
+      if (!saved || typeof saved !== 'object') return defaults
+      const value = saved as Record<string,unknown>
+      return {
+        idea_summary:typeof value.idea_summary==='string'?value.idea_summary.slice(0,2000):defaults.idea_summary,
+        needs_idea_help:typeof value.needs_idea_help==='boolean'?value.needs_idea_help:defaults.needs_idea_help,
+        team_info:typeof value.team_info==='string'?value.team_info.slice(0,500):defaults.team_info,
+        experience_level:typeof value.experience_level==='string'?value.experience_level.slice(0,1000):defaults.experience_level,
+      }
+    } catch { return defaults }
+  })
+  function setAnswers(value:OnboardingOut | ((current:OnboardingOut)=>OnboardingOut)) {
+    const next=typeof value==='function'?value(answers):value
+    setAnswersState(next)
+    try {setStored(storeLocalDraft(draftKey, JSON.stringify(next)))}
+    catch {setStored(false)}
+  }
   const [saving, setSaving] = useState(false)
   const [ideaError, setIdeaError] = useState(false)
   const [submitError, setSubmitError] = useState('')
@@ -91,6 +113,7 @@ export function Onboarding({
     setSaving(true)
     try {
       const updatedProject = await projectApi.completeOnboarding(project.id, answers)
+      try { storeLocalDraft(draftKey,'') } catch { /* Сохранённая анкета уже находится на сервере. */ }
       onComplete(updatedProject)
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
@@ -224,6 +247,7 @@ export function Onboarding({
                 )}
               </section>
             )}
+            {!stored && <p className="field-error" role="alert">Браузер не смог сохранить черновик. Завершите настройку до закрытия страницы.</p>}
             <div className="onboarding-actions">
               <BackButton onClick={back} />
               <PrimaryButton type="submit" disabled={saving} aria-busy={saving}>

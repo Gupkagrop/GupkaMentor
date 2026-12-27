@@ -21,6 +21,7 @@ import type {
 export type DraftOperation = 'applying' | 'dismissing'
 
 export type Message = {
+  model_id?: string | null
   my_rating?: 'up'|'down'|null
   id: string
   role: 'user' | 'trainer'
@@ -164,6 +165,7 @@ export function dialogDetailToView(detail: DialogDetailOut): Dialog {
         mode: turn.user_message.mode,
         text: turn.assistant_message.reply,
         my_rating: turn.assistant_message.my_rating,
+        model_id: turn.assistant_message.model_id,
         questions: turn.assistant_message.questions ?? [],
         quick_replies: turn.assistant_message.quick_replies ?? [],
         cited_source_ids: turn.assistant_message.cited_source_ids ?? [],

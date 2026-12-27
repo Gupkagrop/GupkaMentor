@@ -201,6 +201,17 @@ async def test_project_memory_crud_isolation_and_compaction(
         forbidden = await client.get(f"/api/v1/projects/{p1}/memory", headers=h2)
         assert forbidden.status_code == 404
 
+        path = f"/api/v1/projects/{p1}/memory/{mem_id}"
+        patch = {
+            "content": "Запуск только для магистрантов",
+            "kind": "constraint",
+            "expected_updated_at": created.json()["updated_at"],
+        }
+        assert (await client.patch(path, headers=h2, json=patch)).status_code == 404
+        updated = await client.patch(path, headers=h1, json=patch)
+        assert updated.status_code == 200
+        assert updated.json()["content"] == patch["content"]
+        assert (await client.patch(path, headers=h1, json=patch)).status_code == 409
         deleted = await client.delete(f"/api/v1/projects/{p1}/memory/{mem_id}", headers=h1)
         assert deleted.status_code == 204
         assert (await client.get(f"/api/v1/projects/{p1}/memory", headers=h1)).json() == []

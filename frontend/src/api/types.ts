@@ -527,6 +527,7 @@ export interface BacklogItemCreate {
   estimate_hours?: number | null
   story_points?: number | null
   acceptance_criteria?: string[]
+  due_date?: string | null
   result_url?: string | null
 }
 
@@ -543,6 +544,7 @@ export interface BacklogItemUpdate {
   estimate_hours?: number | null
   story_points?: number | null
   acceptance_criteria?: string[]
+  due_date?: string | null
   result_url?: string | null
 }
 
@@ -566,6 +568,7 @@ export interface BacklogItemOut {
   estimate_hours: number | null
   story_points: number | null
   acceptance_criteria: string[]
+  due_date?: string | null
   result_url?: string | null
   started_at?: string | null
   completed_at?: string | null
@@ -887,6 +890,7 @@ export interface UserMessageOut {
 }
 
 export interface AssistantMessageOut {
+  model_id?: string | null
   my_rating?: 'up'|'down'|null
   id: string
   turn_id: string

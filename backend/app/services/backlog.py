@@ -1,8 +1,8 @@
 """Сервисный слой продуктового бэклога (CRUD, перестановка, детерминированный agent-brief)."""
 
 from collections.abc import Sequence
-from datetime import datetime
-from typing import Any, cast
+from datetime import date, datetime, timedelta
+from typing import Any, Literal, cast
 
 from sqlalchemy import case, exists, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -41,6 +41,7 @@ from app.storage.database import begin_immediate
 from app.storage.models import (
     Artifact,
     BacklogItem,
+    BacklogTrash,
     Project,
     ProjectMember,
     Sprint,
@@ -423,6 +424,7 @@ async def create_backlog_item(
             estimate_hours=payload.estimate_hours,
             story_points=payload.story_points,
             result_url=payload.result_url,
+            due_date=payload.due_date.isoformat() if payload.due_date else None,
             acceptance_criteria_json=list(payload.acceptance_criteria),
             position=len(existing_items),
             version=1,
@@ -524,6 +526,8 @@ async def update_backlog_item(
             item.estimate_hours = payload.estimate_hours
         if "story_points" in fields:
             item.story_points = payload.story_points
+        if "due_date" in fields:
+            item.due_date = payload.due_date.isoformat() if payload.due_date else None
         if "result_url" in fields:
             item.result_url = payload.result_url
         if "acceptance_criteria" in fields and payload.acceptance_criteria is not None:
@@ -601,6 +605,14 @@ async def delete_backlog_item(
                 details={"item_id": item.id},
             )
 
+        links = (
+            await session.scalars(select(SprintItem).where(SprintItem.backlog_item_id == item.id))
+        ).all()
+        snapshot = BacklogItemOut.model_validate(item).model_dump(mode="json")
+        snapshot["sprints"] = [{"id": link.sprint_id, "position": link.position} for link in links]
+        session.add(
+            BacklogTrash(id=item.id, project_id=project_id, snapshot=snapshot, deleted_at=utc_now())
+        )
         await session.delete(item)
         await session.flush()
 
@@ -611,6 +623,64 @@ async def delete_backlog_item(
         project.backlog_version += 1
         project.updated_at = now
         await session.flush()
+
+
+async def list_backlog_trash(
+    session: AsyncSession, project_id: str, user_id: str
+) -> list[dict[str, str]]:
+    await get_accessible_project(session, project_id, user_id)
+    rows = (
+        await session.scalars(
+            select(BacklogTrash)
+            .where(BacklogTrash.project_id == project_id)
+            .order_by(BacklogTrash.deleted_at.desc())
+        )
+    ).all()
+    return [
+        {
+            "id": row.id,
+            "title": str(row.snapshot.get("title", "Задача")),
+            "deleted_at": row.deleted_at.isoformat(),
+        }
+        for row in rows
+    ]
+
+
+async def restore_backlog_item(
+    session_factory: async_sessionmaker[AsyncSession], project_id: str, user_id: str, item_id: str
+) -> BacklogItemOut:
+    async with begin_immediate(session_factory) as session:
+        project, _ = await require_active_project(session, project_id, user_id)
+        trash = await session.get(BacklogTrash, item_id)
+        if trash is None or trash.project_id != project_id:
+            raise AppError(code="NOT_FOUND", message="Удалённая задача не найдена", status_code=404)
+        data = BacklogItemOut.model_validate(trash.snapshot).model_dump()
+        data["acceptance_criteria_json"] = data.pop("acceptance_criteria")
+        data["due_date"] = data["due_date"].isoformat() if data["due_date"] else None
+        if data["assignee_user_id"] and not await is_project_member(
+            session, project_id, data["assignee_user_id"]
+        ):
+            data["assignee_user_id"] = None
+        data["position"] = len(await _load_project_backlog_items(session, project_id))
+        data["version"] += 1
+        data["updated_at"] = utc_now()
+        item = BacklogItem(**data)
+        session.add(item)
+        await session.flush()
+        for link in trash.snapshot.get("sprints", []):
+            sprint = await session.get(Sprint, link["id"])
+            if sprint and sprint.project_id == project_id and sprint.status != "completed":
+                session.add(
+                    SprintItem(
+                        sprint_id=sprint.id, backlog_item_id=item.id, position=link["position"]
+                    )
+                )
+                sprint.version += 1
+        await session.delete(trash)
+        project.backlog_version += 1
+        project.updated_at = utc_now()
+        await session.flush()
+        return BacklogItemOut.model_validate(item)
 
 
 async def reorder_backlog_items(
@@ -801,6 +871,7 @@ async def list_user_tasks(
     status: BacklogStatus | None = None,
     priority: BacklogPriority | None = None,
     sprint_id: str | None = None,
+    due: Literal["overdue", "week", "none"] | None = None,
     limit: int = 20,
     offset: int = 0,
 ) -> UserTasksResponse:
@@ -816,6 +887,15 @@ async def list_user_tasks(
         filters.append(BacklogItem.status == status)
     if priority is not None:
         filters.append(BacklogItem.priority == priority)
+    today = utc_now().date()
+    if due == "overdue":
+        filters.extend([BacklogItem.due_date < today.isoformat(), BacklogItem.status != "done"])
+    if due == "week":
+        filters.append(
+            BacklogItem.due_date.between(today.isoformat(), (today + timedelta(days=7)).isoformat())
+        )
+    if due == "none":
+        filters.append(BacklogItem.due_date.is_(None))
     if sprint_id is not None and sprint_id.strip():
         target_sprint_id = sprint_id.strip()
         filters.append(
@@ -898,6 +978,7 @@ async def list_user_tasks(
                 sprint_title=chosen.title if chosen is not None else None,
                 sprint_status=chosen.status if chosen is not None else None,
                 sprint_end_date=chosen.end_date if chosen is not None else None,
+                due_date=date.fromisoformat(item.due_date) if item.due_date else None,
             )
         )
 

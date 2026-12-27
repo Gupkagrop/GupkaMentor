@@ -6,6 +6,7 @@ import contextlib
 from datetime import UTC, datetime, time, timedelta, timezone
 from typing import Any, Literal
 
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -187,6 +188,59 @@ async def resolve_effective_user_limit(
     return int(raw_default) if raw_default is not None else None
 
 
+class PlatformPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False, strict=True)
+    chat: bool = True
+    mentor: bool = True
+    personal: bool = True
+    budget: float = Field(0, ge=0, le=1000000000)
+    input_rate: float = Field(0, ge=0, le=1000000000)
+    output_rate: float = Field(0, ge=0, le=1000000000)
+
+    @model_validator(mode="after")
+    def check_rates(self) -> PlatformPolicy:
+        if self.budget and not (self.input_rate and self.output_rate):
+            raise ValueError("Для бюджета укажите обе ставки")
+        return self
+
+
+class PolicyStatus(BaseModel):
+    config: PlatformPolicy
+    spent: float
+    incomplete: int
+
+
+async def platform_policy(session: AsyncSession) -> PlatformPolicy:
+    return PlatformPolicy.model_validate(await get_runtime_value(session, "platform_policy", {}))
+
+
+async def policy_status(session: AsyncSession, config: PlatformPolicy) -> PolicyStatus:
+    _, start, end = utc5_day_bounds()
+    spent = 0.0
+    incomplete = 0
+    for table in (AgentRun, ChatLlmRun):
+        query = select(
+            func.sum(table.prompt_tokens),
+            func.sum(table.completion_tokens),
+            func.count().filter(
+                or_(table.prompt_tokens.is_(None), table.completion_tokens.is_(None))
+            ),
+        ).where(
+            table.created_at >= start,
+            table.created_at < end,
+            table.provider.not_in(_EXCLUDED_PROVIDERS),
+            table.model_requests_cnt > 0,
+        )
+        if table is ChatLlmRun:
+            query = query.where(ChatLlmRun.is_byok.is_(False))
+        inputs, outputs, missing = (await session.execute(query)).one()
+        spent += (
+            (inputs or 0) * config.input_rate + (outputs or 0) * config.output_rate
+        ) / 1_000_000
+        incomplete += missing
+    return PolicyStatus(config=config, spent=spent, incomplete=incomplete)
+
+
 async def enforce_daily_ai_quota(
     session: AsyncSession,
     *,
@@ -194,11 +248,17 @@ async def enforce_daily_ai_quota(
     provider_name: str,
     is_byok: bool,
     settings: Settings,
+    channel: Literal["chat", "mentor"] = "mentor",
 ) -> None:
     """Проверяет единую суточную квоту ИИ (1 ход = тренер или /chat) в UTC+5."""
+    policy = await platform_policy(session)
+    if not getattr(policy, channel) or (is_byok and not policy.personal):
+        raise AppError("FEATURE_DISABLED", "Этот режим временно отключён администратором", 403)
     if is_byok or provider_name.strip().lower() in _EXCLUDED_PROVIDERS:
         return
 
+    if policy.budget and (await policy_status(session, policy)).spent >= policy.budget:
+        raise AppError("AI_BUDGET_EXCEEDED", "Дневной бюджет моделей сайта исчерпан", 429)
     snapshot = await get_runtime_settings_snapshot(session, settings)
     user_limit = await resolve_effective_user_limit(
         session,

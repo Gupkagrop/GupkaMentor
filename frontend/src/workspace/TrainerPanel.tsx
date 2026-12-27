@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Settings2 } from 'lucide-react'
+import { readDraft, writeDraft } from '../chat/draftStorage'
 import { errorMessage } from '../api/client'
 import { useLlmSession } from '../api/llmSession'
 import { memoryApi, type ProjectMemoryOut } from '../api/memory'
@@ -44,6 +45,14 @@ export function TrainerPanel() {
     trainerMode,
     chatError,
   } = state
+  const localDraftKey = `gupkamentor.trainer.draft.v1.${state.profile.id}.${state.project.id}`
+  const [recoverDraft, setRecoverDraft] = useState(() => {
+    const local = readDraft(localDraftKey)
+    return local && local !== draft ? local : ''
+  })
+  useEffect(() => {
+    if (!recoverDraft) writeDraft(localDraftKey, draft)
+  }, [localDraftKey, draft, recoverDraft])
   const regionRef = useRef<HTMLDivElement>(null)
   const backdropRef = useRef<HTMLDivElement>(null)
   const historyRef = useRef<HTMLElement>(null)
@@ -254,7 +263,18 @@ export function TrainerPanel() {
             </button>
           </div>
         )}
+        {recoverDraft && <div className="trainer-recovery" role="status">
+          <p>На этом устройстве найден черновик, который отличается от сохранённого. Восстановить его в текущий контекст?</p>
+          <div className="project-action-row">
+            <button type="button" className="text-button" onClick={() => {
+              actions.setDraft(recoverDraft)
+              setRecoverDraft('')
+            }}>Восстановить</button>
+            <button type="button" className="text-button" onClick={() => setRecoverDraft('')}>Оставить сохранённый</button>
+          </div>
+        </div>}
         <Trainer
+          userId={state.profile.id}
           dialog={trainerDialog}
           draft={draft}
           draftMode={state.draftMode}
@@ -288,7 +308,11 @@ export function TrainerPanel() {
           onStyleChange={actions.setTrainerStyle}
           onSwitchMode={switchMode}
           onSwitchField={field => actions.setActiveField(trainerMode, field)}
-          onDraft={actions.setDraft}
+          onDraft={value => {
+            writeDraft(localDraftKey, value)
+            setRecoverDraft('')
+            actions.setDraft(value)
+          }}
           onMaterialIds={actions.setMaterialIds}
           onSend={actions.send}
           onApplyDraft={actions.applyDraft}

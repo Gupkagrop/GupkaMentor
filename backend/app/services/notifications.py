@@ -24,6 +24,7 @@ from app.storage.models import (
 
 NotificationEventType = Literal[
     "mention",
+    "discussion",
     "draft_applied",
     "task_assigned",
     "needs_review",

@@ -1,6 +1,6 @@
 """Маршруты продуктового бэклога проекта (92:842)."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Response, status
 
@@ -25,8 +25,10 @@ from app.services.backlog import (
     create_backlog_item,
     delete_backlog_item,
     list_backlog_items,
+    list_backlog_trash,
     list_user_tasks,
     reorder_backlog_items,
+    restore_backlog_item,
     update_backlog_item,
 )
 
@@ -41,6 +43,7 @@ async def get_my_tasks(
     status_filter: Annotated[BacklogStatus | None, Query(alias="status")] = None,
     priority: Annotated[BacklogPriority | None, Query()] = None,
     sprint_id: Annotated[str | None, Query(max_length=64)] = None,
+    due: Literal["overdue", "week", "none"] | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> UserTasksResponse:
@@ -52,9 +55,26 @@ async def get_my_tasks(
         status=status_filter,
         priority=priority,
         sprint_id=sprint_id,
+        due=due,
         limit=limit,
         offset=offset,
     )
+
+
+@router.get("/projects/{project_id}/backlog-trash")
+async def get_backlog_trash(
+    project_id: str, current_user: CurrentUserDep, session: DbSessionDep
+) -> list[dict[str, str]]:
+    """Возвращает удалённые задачи участникам проекта."""
+    return await list_backlog_trash(session, project_id, current_user.id)
+
+
+@router.post("/projects/{project_id}/backlog-trash/{item_id}/restore")
+async def post_backlog_restore(
+    project_id: str, item_id: str, current_user: CurrentUserDep, session_factory: SessionFactoryDep
+) -> BacklogItemOut:
+    """Восстанавливает удалённую задачу в активный проект."""
+    return await restore_backlog_item(session_factory, project_id, current_user.id, item_id)
 
 
 @router.get("/projects/{project_id}/backlog")

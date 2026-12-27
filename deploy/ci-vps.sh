@@ -14,7 +14,7 @@ trap 'sudo journalctl -u gupkamentor.service --no-pager -n 25' ERR
 deploy install
 first=$(readlink "$base/current")
 sudo systemd-analyze verify /etc/systemd/system/gupkamentor*.service /etc/systemd/system/gupkamentor*.timer
-for unit in gupkamentor.service gupkamentor-backup.timer gupkamentor-monitor.timer; do
+for unit in gupkamentor.service gupkamentor-backup.timer gupkamentor-monitor.timer gupkamentor-digest.timer; do
   sudo systemctl is-active "$unit"
 done
 sudo systemctl stop gupkamentor-monitor.timer

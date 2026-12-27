@@ -3,6 +3,8 @@
 import contextlib
 import json
 import os
+import shutil
+import subprocess
 import sqlite3
 import sys
 import tempfile
@@ -74,6 +76,26 @@ def copy_db(source, target, *, offline=False):
         verify(dst)
 
 
+def encrypted_export(snapshot):
+    """Упаковывает проверенный снимок только при явной настройке получателя."""
+    recipient = CONFIG / "backup.age.pub"
+    if not recipient.exists():
+        return
+    key = recipient.read_text().strip()
+    if not key.startswith("age1") or not key.isalnum():
+        raise ValueError("Укажите один публичный ключ age")
+    with tempfile.TemporaryDirectory(dir=BACKUPS) as folder:
+        pending = Path(folder) / "backup.age"
+        subprocess.run(
+            ["/usr/bin/age", "-r", key, "-o", str(pending), str(snapshot)],
+            check=True, stdin=subprocess.DEVNULL, timeout=120,
+        )
+        if not pending.stat().st_size:
+            raise RuntimeError("Пустой архив age")
+        pending.chmod(0o600)
+        pending.replace(BACKUPS / "latest.sqlite.age")
+
+
 def backup(label="daily"):
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     final = BACKUPS / f"{label}-{stamp}.sqlite"
@@ -96,6 +118,7 @@ def backup(label="daily"):
     if label == "daily":
         for old in sorted(BACKUPS.glob("daily-*.sqlite"), reverse=True)[7:]:
             old.unlink()
+        encrypted_export(final)
     print("Копия проверена", final.name)
     return final
 
@@ -166,7 +189,30 @@ def email_alert(release, event):
         raise ValueError("Resend не подтвердил приём письма")
 
 
+def record_resources(now, memory, load, disk):
+    path = OPS / "resources.json"
+    rows = []
+    with contextlib.suppress(ValueError, OSError):
+        rows = json.loads(path.read_text())
+    if not isinstance(rows, list):
+        rows = []
+    if rows and rows[-1][0] // 900 == now // 900:
+        return
+    rows.append([now, memory, load, disk])
+    atomic(path, json.dumps(rows[-672:]), 0o644)
+
+
+def sample_resources():
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        if line.startswith("MemAvailable:"):
+            record_resources(int(time.time()), int(line.split()[1]) * 1024,
+                             round(os.getloadavg()[0], 2), shutil.disk_usage(DATA).free)
+            break
+
+
 def monitor():
+    with contextlib.suppress(OSError, ValueError, IndexError, TypeError):
+        sample_resources()
     # Только публичные данные релиза. URL вебхука хранится отдельно от приложения.
     release = json.loads((CURRENT / "release.json").read_text())
     path = ROOT / ".monitor.json"

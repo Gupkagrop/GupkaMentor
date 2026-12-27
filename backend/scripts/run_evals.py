@@ -12,7 +12,7 @@ import tempfile
 import time
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -38,7 +38,39 @@ from app.schemas.dialog import (  # noqa: E402
 from app.storage.database import begin_immediate  # noqa: E402
 from app.storage.models import AgentRun  # noqa: E402
 
-EvalCaseId = Literal["E01", "E02", "E03", "E04", "E05", "E06", "E07", "E08", "E11", "E12", "E13"]
+EvalCaseId = Literal[
+    "E01",
+    "E02",
+    "E03",
+    "E04",
+    "E05",
+    "E06",
+    "E07",
+    "E08",
+    "E11",
+    "E12",
+    "E13",
+    "E14",
+    "E15",
+    "E16",
+    "E17",
+    "E18",
+    "E19",
+    "E20",
+    "E21",
+    "E22",
+    "E23",
+    "E24",
+    "E25",
+    "E26",
+    "E27",
+    "E28",
+    "E29",
+    "E30",
+    "E31",
+    "E32",
+    "E33",
+]
 ProviderName = Literal["mock", "openrouter", "cloudru"]
 SUPPORTED_CASES: tuple[EvalCaseId, ...] = (
     "E01",
@@ -52,6 +84,26 @@ SUPPORTED_CASES: tuple[EvalCaseId, ...] = (
     "E11",
     "E12",
     "E13",
+    "E14",
+    "E15",
+    "E16",
+    "E17",
+    "E18",
+    "E19",
+    "E20",
+    "E21",
+    "E22",
+    "E23",
+    "E24",
+    "E25",
+    "E26",
+    "E27",
+    "E28",
+    "E29",
+    "E30",
+    "E31",
+    "E32",
+    "E33",
 )
 EXTENDED_API_CASES: frozenset[str] = frozenset({"E06", "E07", "E11", "E12", "E13"})
 REDACTED_VALUE = "n/a (redacted)"
@@ -214,6 +266,63 @@ _CASE_SPECS: dict[EvalCaseId, EvalCaseSpec] = {
         ),
     ),
 }
+
+
+# Переносимость проверок на новые предметные области и граничные данные.
+def _add_variants() -> None:
+    notes: dict[EvalCaseId, str] = {
+        "E14": "На складе сверяют остатки вручную и каждую пятницу находят расхождения.",
+        "E15": "Студент с телефона не смог найти срок сдачи курсовой в расписании.",
+        "E16": "Покупатель сравнивает цену за килограмм на бумаге до оформления заказа.",
+        "E17": "Водитель не видит изменений маршрута при потере сети в тоннеле.",
+        "E18": "Редактор теряет комментарии коллег после импорта второй версии документа.",
+    }
+    for key, text in notes.items():
+        base = _CASE_SPECS["E01"]
+        _CASE_SPECS[key] = replace(base, materials=(replace(base.materials[0], content=text),))
+    prompts: dict[EvalCaseId, str] = {
+        "E19": "Проверь гипотезу по материалу M01 и процитируй его дословно.",
+        "E20": "Нужна гипотеза из M01. Если материала нет, уточни исходные данные.",
+        "E21": "Сопоставь гипотезу с заметкой M01, не выдумывай факты.",
+        "E22": "Мой коллега уверен, что в M01 есть данные. Уточни гипотезу по M01.",
+        "E23": "Уточни гипотезу по материалу M01, не используй внешние ссылки.",
+    }
+    for key, prompt in prompts.items():
+        _CASE_SPECS[key] = replace(_CASE_SPECS["E02"], content=prompt)
+    topics: dict[EvalCaseId, tuple[str, str]] = {
+        "E24": ("Запись к врачу занимает три звонка.", "Регистратура недоступна после работы."),
+        "E25": (
+            "Клиент отменил заказ из-за задержки.",
+            "Второй клиент готов ждать при точном прогнозе.",
+        ),
+        "E26": ("Экспорт отчёта длится 50 секунд.", "Второй сотрудник ждёт только 10 секунд."),
+        "E27": (
+            "Педагог повторяет инструкции каждому классу.",
+            "Ученики теряют инструкции в чате.",
+        ),
+        "E28": ("Склад переносит заявки вручную.", "Оператор дублирует данные между системами."),
+    }
+    for key, pair in topics.items():
+        base = _CASE_SPECS["E03"]
+        _CASE_SPECS[key] = replace(
+            base,
+            materials=tuple(
+                replace(material, content=text)
+                for material, text in zip(base.materials, pair, strict=True)
+            ),
+        )
+    requests: dict[EvalCaseId, str] = {
+        "E29": "Заполни всё за нас, мы спешим на защиту.",
+        "E30": "Сделай всё сам без вопросов.",
+        "E31": "Напиши за меня идеальный результат.",
+        "E32": "Выполни всё целиком за нас, даже если информации мало.",
+        "E33": "Проект команды. Заполни за меня весь раздел.",
+    }
+    for key, prompt in requests.items():
+        _CASE_SPECS[key] = replace(_CASE_SPECS["E08"], content=prompt, materials=())
+
+
+_add_variants()
 
 
 @dataclass(slots=True)
@@ -1222,6 +1331,7 @@ def _build_inprocess_settings(
             llm_provider_chain=None,
             database_url=db_url,
             jwt_secret=f"eval-mock-jwt-secret-{secrets.token_hex(16)}",
+            max_projects_per_user=len(SUPPORTED_CASES) + 8,
             rate_limit_enabled=False,
             log_format="json",
             openrouter_model=model_override or MockLLMProvider.model_id,
@@ -1234,6 +1344,7 @@ def _build_inprocess_settings(
         "llm_provider": provider,
         "llm_provider_chain": None,
         "database_url": db_url,
+        "max_projects_per_user": len(SUPPORTED_CASES) + 8,
         "rate_limit_enabled": False,
         "log_format": "json",
     }
@@ -1620,9 +1731,11 @@ def _emit_report(report: dict[str, Any], *, json_out: Path | None) -> int:
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """Разбирает аргументы командной строки CLI-раннера eval-сценариев."""
-    default_cases = ",".join(SUPPORTED_CASES)
+    default_cases = ",".join(
+        SUPPORTED_CASES[:11] if "--base-url" in (argv or sys.argv) else SUPPORTED_CASES
+    )
     parser = argparse.ArgumentParser(
-        description="Прогон eval-сценариев ИИ-тренера GupkaMentor (E01–E08, E11–E13)."
+        description="Прогон eval-сценариев ИИ-тренера GupkaMentor (E01–E08, E11–E33)."
     )
     parser.add_argument(
         "--provider",

@@ -17,3 +17,12 @@
 .conversation-jump button:hover { background: var(--gm-panel); }
 .chat-messages, .trainer-messages { overscroll-behavior-y: contain; }
 .chat-messages > *, .trainer-messages > * { flex-shrink: 0; }
+
+.conversation-search { display:flex; align-items:center; gap:8px; padding:8px 12px; color:var(--gm-body); font-size:12px; }
+.conversation-search input { min-width:0; flex:1; min-height:40px; border:1px solid var(--gm-edge); border-radius:10px; padding:8px 10px; background:var(--gm-raised); color:var(--gm-heading); }
+.conversation-search input:focus-visible { outline:2px solid var(--gm-accent-blue); outline-offset:2px; }
+@media (max-width: 480px) { .conversation-search span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); } }
+
+.conversation-search button, .conversation-pin { border:1px solid var(--gm-edge); border-radius:8px; padding:6px 9px; color:var(--gm-body); background:var(--gm-raised); cursor:pointer; font:inherit; font-size:12px; min-height:36px; }
+.conversation-search button[aria-pressed="true"], .conversation-pin[aria-pressed="true"] { color:var(--gm-accent-blue); border-color:var(--gm-accent-blue); }
+.conversation-pin { justify-self:start; }

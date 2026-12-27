@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { StorageSummary, type StorageHealth } from '../AdminMetrics'
+import { AdminMetrics, StorageSummary, type StorageHealth } from '../AdminMetrics'
 import { apiRequest } from '../api/client'
 import { SupportPageLayout,type HeaderAccountProps } from '../ui'
 import { Modal,useAction } from './Actions'
+import { PlatformPolicy } from './PlatformPolicy'
 import { Accounts,Download,Panel,Table } from './AdminControls'
 import { AdminLlmSettings } from './AdminLlmSettings'
 import { Messages,Ratings } from './AdminMessages'
@@ -30,8 +31,8 @@ function Chart({title,points}:{title:string;points:[string,number][]}) {
   const max = Math.max(1,...points.map(([,n])=>n))
   return <figure className="ev-chart">
     <figcaption>{title}</figcaption>
-    <div aria-hidden="true">{points.map(([date,n])=><i key={date} title={date+' · '+n} style={{height:Math.max(2,100*n/max)+'%',opacity:n?1:.18}}/>)}</div>
-    <details><summary>По дням · {points.length}</summary><Table name={title} columns={['Дата','Количество']} rows={points}/></details>
+    <div aria-hidden="true" style={points.length>90?{gap:0}:undefined}>{points.map(([date,n])=><i key={date} title={date+' · '+n} style={{height:Math.max(2,100*n/max)+'%',opacity:n?1:.18}}/>)}</div>
+    <details><summary>Значения · {points.length}</summary><Table name={title} columns={['Дата','Количество']} rows={points}/></details>
   </figure>
 }
 function Stats({values}:{values:Record<string,number|string>}) {
@@ -42,7 +43,7 @@ function Period({value,set}:{value:string;set:(s:string)=>void}) {
     {[7,14,30,90].map(n=><option key={n} value={n}>{n} дней</option>)}</select>
 }
 const sectionLabels:Record<string,string>={ikr:'ИКР',research_plan:'План исследования',research_analysis:'Анализ исследования',smarter:'SMARTER',canvas:'Lean Canvas',story_map:'Карта историй'}
-type Insights={registrations:number;idle_projects:number;sections:Record<string,number>;first_apply_minutes:number|null;drafts:number;applied:number;performance:{provider:string;model:string;channel:string;count:number;success:number;timeouts:number;mean_ms:number;p95_ms:number;first_ms:number|null;input_tokens:number;output_tokens:number}[]}
+type Insights={registrations:number;idle_projects:number;sections:Record<string,number>;first_apply_minutes:number|null;drafts:number;applied:number;performance:{provider:string;model:string;channel:string;drafts:number;applied:number;count:number;success:number;timeouts:number;mean_ms:number;p95_ms:number;first_ms:number|null;input_tokens:number;output_tokens:number}[]}
 function EvalReports(){
  const [rows,set]=useState<string[][]>([])
  const [error,fail]=useState('')
@@ -83,7 +84,7 @@ function InsightsPanel({days}:{days:string}){
   <Stats values={{'Регистрации':p.registrations,'Проекты без обновлений':p.idle_projects,'Черновики':p.drafts,'Из них применено':p.applied}}/>
   <p>От регистрации до первого применения, медиана за период — {p.first_apply_minutes==null?'нет данных':p.first_apply_minutes+' мин'}.</p>
   <Table name="Обновлённые документы" columns={['Раздел','Проекты']} rows={Object.entries(p.sections).map(([k,n])=>[sectionLabels[k]??k,n])}/>
-  <Table name="Модели сайта" columns={['Канал','Модель','Успешно','Таймауты','Среднее, мс','P95, мс','Первый фрагмент, медиана, мс','Вход / выход','Стоимость']} rows={p.performance.map(m=>[m.channel,m.provider+' · '+m.model,m.success+' / '+m.count,m.timeouts,m.mean_ms,m.p95_ms,m.first_ms??'—',m.input_tokens+' / '+m.output_tokens,<Estimate key={m.provider+m.model+m.channel} run={m}/>])}/>
+  <Table name="Модели сайта" columns={['Канал','Модель','Успешно','Применено черновиков','Таймауты','Среднее, мс','P95, мс','Первый фрагмент, медиана, мс','Вход / выход','Стоимость']} rows={p.performance.map(m=>[m.channel,m.provider+' · '+m.model,m.success+' / '+m.count,m.drafts?m.applied+' / '+m.drafts:'—',m.timeouts,m.mean_ms,m.p95_ms,m.first_ms??'—',m.input_tokens+' / '+m.output_tokens,<Estimate key={m.provider+m.model+m.channel} run={m}/>])}/>
   <EvalReports/>
  </>}</Panel>
 }
@@ -146,12 +147,22 @@ function RuntimeEditor({runtime,quota,close,refresh}:{runtime:Runtime;quota:bool
   </Modal>
 }
 
+function Resources({history = []}: StorageHealth) {
+  if (!history.length) return <p>Ожидаем первый замер ресурсов сервера.</p>
+  const metrics = [['Доступно RAM, МиБ', 1, 1048576], ['Нагрузка за минуту', 2, 1], ['Свободно на диске, ГиБ', 3, 1073741824]] as const
+  return <details><summary>История ресурсов · до 7 дней, каждые 15 минут</summary>
+    {metrics.map(([title,index,scale])=><Chart key={title} title={title} points={history.map(row=>[
+      new Date(row[0]*1000).toLocaleString('ru-RU'),Number((row[index]/scale).toFixed(2))
+    ])}/>)}
+  </details>
+}
+
 function Operations({quota=false,changed}:{quota?:boolean;changed:()=>void}) {
   const data = useResource<Ops>('/admin/ops')
   const [open,show] = useState(false)
   return <Panel source={data}>{ops=><>
     <div className="ev-row"><h2>{quota?'Лимиты в сутки':'Состояние системы'}</h2><button onClick={()=>show(true)}>{quota?'Изменить лимиты':'Настройки системы'}</button></div>
-    {!quota && ops.storage && <StorageSummary storage={ops.storage}/>}
+    {!quota && ops.storage && <><StorageSummary storage={ops.storage}/><Resources {...ops.storage}/></>}
     {quota ? <Stats values={{'На пользователя':ops.runtime.daily_turn_limit_per_user,'На платформу':ops.runtime.daily_turn_limit_global}}/> :
       <Table name="Диагностика" columns={['Показатель','Значение']} rows={[
         ['Сборка',ops.build_sha],['База данных',(ops.db_size_bytes/1048576).toFixed(2)+' МБ'],['Проверка SQLite',ops.sqlite_quick_check],
@@ -169,9 +180,13 @@ function Models() {
     <div className="ev-row"><h2>Использование ИИ</h2><Period value={days} set={set}/><Download dataset="ai_runs"/></div>
     <Panel source={ai}>{a=><>
       <Chart title="Обращения к ИИ" points={a.days.map(d=>[d.day,Object.entries(d).reduce((total,[key,n])=>key.endsWith('_turns') ? total+Number(n) : total,0)])}/>
-      <Table name="Режимы" columns={['Источник','Обращения','Запросы','Ошибки','Вход / выход','Стоимость']} rows={usageRows(a)}/>
+      <Chart title="Среднее время ответа, мс" points={a.days.map(d=>[d.day,Number(d.avg_duration_ms??0)])}/>
+      <Chart title="Токены на входе" points={a.days.map(d=>[d.day,Number(d.prompt_tokens??0)])}/>
+      <Chart title="Токены на выходе" points={a.days.map(d=>[d.day,Number(d.completion_tokens??0)])}/>
+      <Table name="Режимы" columns={['Источник','Обращения','Запросы','Ошибки','Вход / выход']} rows={usageRows(a)}/>
       {Object.keys(a.errors_by_code).length>0 && <Stats values={a.errors_by_code}/>}
     </>}</Panel>
+    <PlatformPolicy/>
     <Ratings/>
   </>
 }
@@ -194,7 +209,7 @@ export function AdminConsole({header,legacy}:{header:HeaderAccountProps;legacy:R
         {tab===2 && <Accounts/>}
         {tab===3 && <Messages/>}
         {tab===4 && <Operations changed={info.reload}/>}
-        {tab===5 && <AdminLlmSettings/>}
+        {tab===5 && <><AdminLlmSettings/><AdminMetrics/></>}
         {tab===6 && <><div className="ev-row"><h2>Аналитика</h2><Period value={period} set={choosePeriod}/></div><InsightsPanel days={period}/></>}
       </>}</Panel>
     </article>

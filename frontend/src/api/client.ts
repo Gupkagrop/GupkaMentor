@@ -8,6 +8,18 @@ export const PENDING_INVITE_ROUTE_KEY = 'gm_pending_invite_route'
 let cachedToken: string | null | undefined
 let unauthorizedHandler: ((failedToken: string | null) => void) | null = null
 
+export function readLocalDraft(key: string): string | null {
+  try { return localStorage.getItem(key) } catch { return null }
+}
+
+export function storeLocalDraft(key: string, value: string): boolean {
+  try {
+    if (value) localStorage.setItem(key, value)
+    else localStorage.removeItem(key)
+    return true
+  } catch { return false }
+}
+
 function readTokenFromStorage(): string | null {
   try {
     if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') {

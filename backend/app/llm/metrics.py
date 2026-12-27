@@ -5,6 +5,7 @@ import math
 from collections import defaultdict, deque
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from typing import NamedTuple
 
 from pydantic import BaseModel
@@ -12,7 +13,16 @@ from pydantic import BaseModel
 from app.llm.base import ChatCompletionRequest, TurnTelemetry
 
 
+class ProviderEvent(BaseModel):
+    at: datetime
+    failed: bool
+    fallback: bool
+    duration_ms: int
+
+
 class ProviderStats(BaseModel):
+    last_event: ProviderEvent
+    incidents: list[ProviderEvent]
     provider: str
     model: str
     attempts: int
@@ -31,6 +41,7 @@ class Sample(NamedTuple):
     repair: bool
     queue_ms: int
     fallback: bool
+    at: datetime
 
 
 _samples: dict[tuple[str, str], deque[Sample]] = defaultdict(lambda: deque(maxlen=200))
@@ -70,6 +81,7 @@ def observe(
                     repair,
                     telemetry.queue_wait_ms - queue_before if telemetry else 0,
                     fallback,
+                    datetime.now(UTC),
                 )
             )
 
@@ -83,8 +95,14 @@ def provider_stats() -> list[ProviderStats]:
     for (provider, model), window in sorted(_samples.items()):
         samples = list(window)
         first = [s.first for s in samples if s.first is not None]
+        events = [
+            ProviderEvent(at=s.at, failed=s.failed, fallback=s.fallback, duration_ms=s.duration)
+            for s in reversed(samples)
+        ]
         result.append(
             ProviderStats(
+                last_event=events[0],
+                incidents=[ev for ev in events if ev.failed or ev.fallback][:25],
                 provider=provider,
                 model=model,
                 attempts=len(samples),

@@ -435,6 +435,9 @@ async def test_p2_db_5_dialog_detail_sql_limit_and_scoped_loads(
         for t in detail.turns
     ] == ["draft-4", "draft-5"]
     assert [t.run_status for t in detail.turns] == ["succeeded", "succeeded"]
+    assert [
+        t.assistant_message.model_id if t.assistant_message else None for t in detail.turns
+    ] == ["mock", "mock"]
 
     msg_queries = [stmt for stmt, _p in executed_sql if "FROM messages" in stmt]
     assert any("DESC" in stmt and "LIMIT" in stmt for stmt in msg_queries), msg_queries

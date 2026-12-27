@@ -17,14 +17,15 @@ export type Hub = {
 }
 export type Assignment = Pick<BacklogItemOut,'id'|'project_id'|'title'|'priority'|'status'|'version'> & {
   project_title: string; sprint_id: string|null; sprint_title: string|null
-  sprint_status: SprintStatus|null; sprint_end_date: string|null
+  sprint_status: SprintStatus|null; sprint_end_date: string|null; due_date?:string|null
 }
 export type TaskPage = { items:Assignment[]; total:number; limit:number; offset:number }
-type Filters = { project?:string; sprint?:string; status:string; priority?:string; offset:number }
-export function taskPath({project,sprint,status,priority,offset}:Filters) {
+type Filters = { project?:string; sprint?:string; status:string; priority?:string; due?:string; offset:number }
+export function taskPath({project,sprint,status,priority,due,offset}:Filters) {
   const params = new URLSearchParams({limit:'20',offset:String(offset)})
   if (project) params.set('project_id',project)
   if (priority) params.set('priority',priority)
+  if (due) params.set('due',due)
   if (project && sprint) params.set('sprint_id',sprint)
   if (status!=='all') params.set('status',status)
   return '/users/me/tasks?'+params

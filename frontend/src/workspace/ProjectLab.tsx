@@ -1,64 +1,23 @@
 import { checkProject } from './projectChecks'
-import { useEffect, useState } from 'react'
-import { apiRequest, errorMessage } from '../api/client'
+import { readIdeaDraft, writeIdeaDraft } from './ideaDraft'
+import { useState } from 'react'
 import type { ArtifactVersionDetail, TrainerMode } from '../api/types'
 import { useResource } from '../platform/useResource'
 import { useWorkspaceContext } from './WorkspaceContext'
+import { Discussion } from './Discussion'
+import { ProjectActivity } from './ProjectActivity'
 import type { StageId } from './panels'
 import './projectLab.css'
 
-type Item = {id:string; text:string; target:string; author_id:string; mention:string|null; created_at:string}
-type Feed = { items:Item[]; online:string[] }
-const targets:Record<string,string> = {overview:'Общее',ikr:'ИКР',research:'Исследование',smarter:'SMARTER',canvas:'Lean Canvas',story_map:'Истории',backlog:'Бэклог',sprints:'Спринты'}
-
-export function Discussion(){
- const {state:s}=useWorkspaceContext()
- const path='/projects/'+s.project.id+'/discussion'
- const {data,reload,error}=useResource<Feed>(path)
- const [target,choose]=useState('overview')
- const [text,edit]=useState('')
- const [mention,set]=useState('')
- const [issue,fail]=useState('')
- const [busy,lock]=useState(false)
- useEffect(()=>{
-   const refresh=()=>{if(!document.hidden && navigator.onLine) reload()}
-   const timer=setInterval(refresh,30000)
-   document.addEventListener('visibilitychange',refresh)
-   return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}
- },[reload])
- const names=new Map(s.members.map(m=>[m.user_id,m.name]))
- const labels={...targets,...Object.fromEntries(s.backlog.map(t=>['task:'+t.id,t.title]))}
- async function submit(){
-   if(busy||!text.trim())return
-   lock(true);fail('')
-   try{
-     await apiRequest(path,{method:'POST',body:{target,text,mention:mention||null}})
-     edit('');set('');reload()
-   }catch(e){fail(errorMessage(e,'Не удалось опубликовать комментарий.'))}
-   finally{lock(false)}
- }
- return <details className="project-lab">
-  <summary>Обсуждение · {data?.online.length??'—'} в обзоре</summary>
-  <p>{data?.online.map(id=>names.get(id)).filter(Boolean).join(', ')}</p>
-  <form onSubmit={e=>{e.preventDefault();void submit()}}>
-   <fieldset disabled={busy}>
-    <label>Раздел или задача<select value={target} onChange={e=>choose(e.target.value)}>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-    <label>Упомянуть<select value={mention} onChange={e=>set(e.target.value)}><option value="">Без упоминания</option>{s.members.filter(m=>m.user_id!==s.profile.id).map(m=><option key={m.user_id} value={m.user_id}>@{m.name}</option>)}</select></label>
-    <textarea aria-label="Комментарий" placeholder="Напишите команде…" maxLength={1200} required value={text} onChange={e=>edit(e.target.value)}/>
-    <button disabled={!text.trim()}>Опубликовать</button>
-   </fieldset>
-  </form>
-  {(issue||error)&&<p role="alert">{issue||error} <button onClick={reload}>Обновить</button></p>}
-  {data?.items.map(i=><article key={i.id}><small>{names.get(i.author_id)??'Бывший участник'} · {labels[i.target]??'Удалённая задача'} · {new Date(i.created_at).toLocaleString('ru-RU')}</small>
-   <p>{i.mention && names.has(i.mention)?'@'+names.get(i.mention)+' ':''}{i.text}</p></article>)}
- </details>
-}
-
 export function ProjectLab(){
  const {state:s,actions:a}=useWorkspaceContext()
- const [idea,setIdea]=useState(s.project.description||s.project.title)
- const [audience,setAudience]=useState('')
- const [result,setResult]=useState('')
+ const draftKey=`gm.idea.${s.profile.id}.${s.project.id}`
+ const [draft,setDraft]=useState(()=>readIdeaDraft(draftKey,s.project.description||s.project.title))
+ const [stored,setStored]=useState(true)
+ const {idea,audience,result}=draft
+ function updateDraft(patch:Partial<typeof draft>){
+   const next={...draft,...patch};setDraft(next);setStored(writeIdeaDraft(draftKey,next))
+ }
  const version=s.researchEditor.version??0
  const prev=useResource<ArtifactVersionDetail>(version>1?'/projects/'+s.project.id+'/artifacts/research_plan/versions/'+(version-1):null)
  const checks=checkProject(s,prev.data?.data.target_audience)
@@ -72,10 +31,12 @@ export function ProjectLab(){
  return <>
   <details className="project-lab">
    <summary>Старт с идеи · подготовить черновик</summary>
-   <label>Какую проблему решаете?<textarea maxLength={2500} value={idea} onChange={e=>setIdea(e.target.value)}/></label>
-   <label>Для кого?<input maxLength={400} value={audience} onChange={e=>setAudience(e.target.value)}/></label>
-   <label>Как поймёте, что получилось?<input maxLength={400} value={result} onChange={e=>setResult(e.target.value)}/></label>
-   <p>Выберите шаг. Наставник предложит изменения в чате. Проверьте их перед применением.</p>
+   <label>Какую проблему решаете?<textarea maxLength={2500} value={idea} onChange={e=>updateDraft({idea:e.target.value})}/></label>
+   <label>Для кого?<input maxLength={400} value={audience} onChange={e=>updateDraft({audience:e.target.value})}/></label>
+   <label>Как поймёте, что получилось?<input maxLength={400} value={result} onChange={e=>updateDraft({result:e.target.value})}/></label>
+   <details className="project-lab-help"><summary>Что означают эти шаги?</summary><p>ИКР описывает желаемый идеальный результат. План исследования помогает проверить предположения. SMARTER превращает цель в измеримый план с проверкой результата.</p></details>
+   <p>Ответы сохраняются в этом браузере. Выберите шаг и проверьте предложенный наставником черновик перед применением.</p>
+   {!stored&&<p role="alert">Браузер не смог сохранить черновик. Не закрывайте страницу до отправки.</p>}
    {([['ikr','ИКР'],['research','План исследования'],['smarter','SMARTER']] as const).map(([stage,title])=><button key={stage} disabled={!!s.pendingDialog||![idea,audience,result].every(t=>t.trim())} onClick={()=>propose(stage,'Подготовь черновик «'+title+'». Идея: '+idea+'. Аудитория: '+audience+'. Результат: '+result+'. Сохрани существующие данные, не придумывай факты. Если не хватает данных, задай уточняющие вопросы.')}>{title} ↗</button>)}
   </details>
   <details className="project-lab"><summary>Проверка проекта · найдено {checks.length}</summary>
@@ -84,6 +45,6 @@ export function ProjectLab(){
    {checks.map((c,i)=><article key={i}><p>{c.message}</p><button onClick={()=>a.openTool(c.stage)}>Открыть раздел</button>
     <button disabled={!!s.pendingDialog} onClick={()=>propose(c.stage,'Подготовь точечный черновик. '+c.message.slice(0,2000)+' Сохрани остальные данные. Если нужны факты, уточни их у меня.')}>Предложить правку</button></article>)}
   </details>
-  {s.project.role && <Discussion/>}
+  {s.project.role && <><Discussion/><ProjectActivity/></>}
  </>
 }

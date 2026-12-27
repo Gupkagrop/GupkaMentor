@@ -54,6 +54,8 @@ _SAFE_SSE_CODES = frozenset(
         "GENERATION_IN_PROGRESS",
         "CLIENT_MESSAGE_ID_CONFLICT",
         "AI_DAILY_QUOTA_EXCEEDED",
+        "FEATURE_DISABLED",
+        "AI_BUDGET_EXCEEDED",
         "NOT_FOUND",
         "VALIDATION_ERROR",
         "BYOK_DISABLED",

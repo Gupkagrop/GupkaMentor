@@ -1,9 +1,14 @@
+import { readLocalDraft, storeLocalDraft } from '../api/client'
+import { useState } from 'react'
+import { apiRequest, errorMessage } from '../api/client'
+import type { ProjectOut } from '../api/types'
 import { ArrowRight, Boxes, MessageSquare } from 'lucide-react'
 import type { AccountMenuProps } from '../AccountMenu'
 import { AppShell } from '../platform/AppShell'
 import { useResource } from '../platform/useResource'
 import { actionPath, resumePath, type Hub } from '../api/hub'
-import type { WorkspaceOut } from '../api/types'
+import type { ProjectOverviewOut, WorkspaceOut } from '../api/types'
+import { getRecommendedStepCopy } from '../api/projects'
 import { navigate } from '../router'
 import { resolveToolIdForModuleKey } from '../workspace/toolRegistry'
 import { toolIds, tools } from '../workspace/tools'
@@ -15,6 +20,10 @@ function Resume({ hub }: {hub:Hub}) {
   const path = resumePath(target,hub.projects)
   const setup = path?.endsWith('/onboarding')
   const {data} = useResource<WorkspaceOut>(path && !setup ? path+'/workspace' : null)
+  const {data:overview} = useResource<ProjectOverviewOut>(path && !setup ? path+'/overview' : null)
+  const recommended = overview ? getRecommendedStepCopy(overview) : null
+  const done = overview?.phases.reduce((count, phase)=>count+phase.done,0) ?? 0
+  const total = overview?.phases.reduce((count, phase)=>count+phase.modules.length,0) ?? 0
   const tool = toolIds.find(key=>key===target?.active_tab_id) ?? resolveToolIdForModuleKey(target?.active_module_key)
   const last = target?.source==='last_opened'
   return <section className="dc-resume">
@@ -25,6 +34,13 @@ function Resume({ hub }: {hub:Hub}) {
       <p><Boxes/>{setup?'Завершите настройку':tool?tools[tool].label:'Обзор проекта'}</p>
       {data?.state.trainer_draft && <p>Черновик у наставника</p>}
       {data?.state.material_draft && <p>Черновик материала</p>}
+      {overview && total>0 && <p>Заполнено разделов {done} из {total}</p>}
+      {recommended && <p>Далее: {recommended.title}</p>}
+      <ol className="dc-checklist" aria-label="Первые шаги проекта">
+        <li>✓ Проект создан</li>
+        <li>{setup?'○':'✓'} Настройка проекта</li>
+        {overview && <li>{done>0?'✓':'○'} Первый заполненный раздел</li>}
+      </ol>
       <button className="dc-key" onClick={()=>navigate(path)}>{last?'Продолжить':'Открыть проект'} <ArrowRight/></button>
     </div> : <div>
       <small>Начало работы</small><h2>{hub.projects.length?'Выберите проект':'Ваш первый проект'}</h2>
@@ -47,6 +63,43 @@ function Actions({hub}:{hub:Hub}) {
   return links.length ? <section className="dc-tasks dc-actions"><h2>Требуют внимания</h2><ul>{links}</ul></section> : null
 }
 
+const tourSteps = [
+  ['Начните с проекта', 'Создайте проект из идеи, перенесите описание существующей работы или откройте учебный пример.'],
+  ['Выберите следующий шаг', 'В обзоре проекта показаны этапы и рекомендуемое действие. Начните с того, что уже известно.'],
+  ['Проверьте предложение', 'Наставник подготовит черновик. Вы решаете, применять ли его к проекту.'],
+]
+
+function GettingStarted({userId,hasProjects}:{userId:string;hasProjects:boolean}) {
+  const key=`gm.tour.${userId}`
+  const [step,setStep]=useState(()=>{try{return readLocalDraft(key)==='done' ? -1 : 0}catch{return 0}})
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  function finish(){try{storeLocalDraft(key,'done')}catch { /* Браузер может запретить сохранение. */ } setStep(-1)}
+  async function demo(){
+    if(busy)return
+    setBusy(true);setError('')
+    try {const project=await apiRequest<ProjectOut>('/projects/demo?filled=true',{method:'POST'});navigate('/projects/'+project.id+'?tool=overview')}
+    catch(e){setError(errorMessage(e,'Не удалось открыть пример. Попробуйте ещё раз.'))}
+    finally{setBusy(false)}
+  }
+  return <section className="dc-start" aria-labelledby="dc-start-title">
+    <div className="dc-start-heading"><div><h2 id="dc-start-title">{hasProjects?'Начать ещё один проект':'Как вы хотите начать?'}</h2><p>Выберите удобный способ. Вернуться к другим вариантам можно позже.</p></div>
+      {step<0 && <button onClick={()=>setStep(0)}>Показать знакомство</button>}
+    </div>
+    <details open={!hasProjects}><summary>{hasProjects?'Выбрать способ старта':'Варианты начала работы'}</summary><div className="dc-start-options">
+      <a href="/projects/new?start=idea"><strong>У меня есть идея</strong><span>Опишите проблему и создайте первый проект.</span><ArrowRight/></a>
+      <a href="/projects/new?start=existing"><strong>Уже работаю над проектом</strong><span>Добавьте описание и продолжите с нужного этапа.</span><ArrowRight/></a>
+      <button disabled={busy} onClick={()=>void demo()}><strong>{busy?'Открываем пример…':'Хочу разобраться'}</strong><span>Откройте заполненный учебный проект.</span><ArrowRight/></button>
+    </div>
+    </details>
+    {error && <p role="alert">{error}</p>}
+    {step>=0 && <div className="dc-tour" aria-live="polite">
+      <div><small>Знакомство · {step+1} из {tourSteps.length}</small><h3>{tourSteps[step][0]}</h3><p>{tourSteps[step][1]}</p></div>
+      <div className="dc-tour-actions"><button onClick={finish}>Пропустить</button>{step>0 && <button onClick={()=>setStep(step-1)}>Назад</button>}<button onClick={()=>step===tourSteps.length-1?finish():setStep(step+1)}>{step===tourSteps.length-1?'Понятно':'Далее'}</button></div>
+    </div>}
+  </section>
+}
+
 export default function Dashboard(props:AccountMenuProps) {
   const {data,error,reload} = useResource<Hub>('/projects/hub')
   return <AppShell {...props} mainClassName="gm-center">
@@ -54,6 +107,7 @@ export default function Dashboard(props:AccountMenuProps) {
       <div className="dc-heading dc-title"><h1>Рабочий центр</h1>
         <a href="/chat" className="dc-chat"><MessageSquare/> Новый чат</a>
       </div>
+      {data && <GettingStarted userId={props.profile.id} hasProjects={data.projects.length>0}/>}
       <div className="dc-grid">
         {data ? <><Resume hub={data}/><Projects projects={data.projects}/></> :
           error ? <p className="dc-state" role="alert">{error} <button onClick={reload}>Обновить</button> · <a href="/projects">К проектам</a></p> :

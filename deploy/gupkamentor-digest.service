@@ -1,0 +1,19 @@
+[Unit]
+Description=GupkaMentor email digests
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=gupkamentor
+Group=gupkamentor
+WorkingDirectory=/opt/gupkamentor/current/backend
+EnvironmentFile=/etc/gupkamentor/prod.env
+EnvironmentFile=/opt/gupkamentor/current/release.env
+ExecStart=/opt/gupkamentor/current/backend/.venv/bin/python -m scripts.send_digests
+TimeoutStartSec=600
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/gupkamentor

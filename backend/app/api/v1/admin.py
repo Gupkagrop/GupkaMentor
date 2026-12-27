@@ -47,6 +47,13 @@ from app.services.admin import (
     write_audit_event,
 )
 from app.services.insights import Insights, insights
+from app.services.quotas import (
+    PlatformPolicy,
+    PolicyStatus,
+    platform_policy,
+    policy_status,
+    set_runtime_value,
+)
 from app.services.storage_health import StorageHealth, storage_health
 from app.storage.database import begin_immediate
 from app.storage.models import AgentRun, Project, User, UserFeedback, utc_now
@@ -102,6 +109,27 @@ class AdminDeleteRequest(BaseModel):
 class RevokeSessionsRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     reason: str | None = Field(default=None, max_length=300)
+
+
+@router.get("/policy")
+async def read_policy(admin: AdminDep, session: DbSessionDep) -> PolicyStatus:
+    return await policy_status(session, await platform_policy(session))
+
+
+@router.put("/policy")
+async def update_policy(
+    admin: AdminDep, payload: PlatformPolicy, factory: SessionFactoryDep
+) -> PolicyStatus:
+    async with begin_immediate(factory) as session:
+        await set_runtime_value(session, "platform_policy", payload.model_dump(), admin.id)
+        write_audit_event(
+            session,
+            actor_id=admin.id,
+            action="platform_policy",
+            target_type="platform",
+            details=payload.model_dump(),
+        )
+        return await policy_status(session, payload)
 
 
 @router.get("/insights")

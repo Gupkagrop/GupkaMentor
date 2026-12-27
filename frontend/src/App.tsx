@@ -416,8 +416,8 @@ function SessionApp({route,go}:{route:ReturnType<typeof useRoute>[0];go:ReturnTy
     setDemoBusy(true)
     setDemoError('')
     try {
-      const demo = await apiRequest<ProjectOut>('/projects/demo', { method: 'POST' })
-      go(projectPath(demo))
+      const demo = await apiRequest<ProjectOut>('/projects/demo?filled=true', { method: 'POST' })
+      go(projectPath(demo)+'?tool=overview')
     } catch (reason) {
       setDemoError(errorMessage(reason, 'Не удалось открыть демонстрационный проект.'))
     } finally { setDemoBusy(false) }

@@ -209,6 +209,7 @@ class AssistantMessageOut(BaseModel):
     turn_id: str
     reply_to_id: str
     reply: str
+    model_id: str | None = None
     questions: list[str] = Field(default_factory=list)
     quick_replies: list[str] = Field(default_factory=list)
     cited_source_ids: list[str] = Field(default_factory=list)

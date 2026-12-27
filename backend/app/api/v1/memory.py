@@ -5,9 +5,11 @@ from fastapi import APIRouter, Response, status
 from app.agent.memory import (
     ProjectMemoryCreate,
     ProjectMemoryOut,
+    ProjectMemoryUpdate,
     create_project_memory,
     delete_project_memory,
     list_project_memory,
+    update_project_memory,
 )
 from app.api.deps import DbSessionDep, SessionFactoryDep
 from app.core.errors import COMMON_ERROR_RESPONSES
@@ -35,6 +37,17 @@ async def add_project_memory_entry(
 ) -> ProjectMemoryOut:
     """Создаёт новую запись долговременной памяти проекта."""
     return await create_project_memory(session_factory, project_id, user.id, payload)
+
+
+@router.patch("/projects/{project_id}/memory/{memory_id}")
+async def edit_project_memory_entry(
+    project_id: str,
+    memory_id: str,
+    payload: ProjectMemoryUpdate,
+    user: CurrentUserDep,
+    session_factory: SessionFactoryDep,
+) -> ProjectMemoryOut:
+    return await update_project_memory(session_factory, project_id, user.id, memory_id, payload)
 
 
 @router.delete(

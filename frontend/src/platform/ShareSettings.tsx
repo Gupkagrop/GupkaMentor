@@ -32,9 +32,10 @@ function Settings({config,url,close}:{config:Config;url:string;close:()=>void}) 
     })
   }
   return <Modal title="Витрина проекта" close={close} busy={action.busy}>
+    <p>Покажите заказчику или преподавателю выбранные разделы в режиме чтения. Получатель сможет открыть их без входа.</p>
     <p>{current.active?'Открыта для всех по ссылке'+(current.expires_at?' до '+new Date(current.expires_at).toLocaleString('ru-RU'):' без ограничения срока'):'Витрина закрыта'}</p>
     {link ? <><label>Скопируйте ссылку до закрытия окна<input readOnly value={link} onFocus={e=>e.target.select()}/></label>
-      <button onClick={()=>action.run(async()=>{ await navigator.clipboard.writeText(link);notify('Ссылка скопирована.') })}>Скопировать ссылку</button></>
+      <button onClick={()=>action.run(async()=>{ await navigator.clipboard.writeText(link);notify('Ссылка скопирована.') })}>Скопировать ссылку</button> <a href={link} target="_blank" rel="noopener noreferrer">Посмотреть как получатель ↗</a></>
       : current.active && <p>Ссылка показывается один раз. Если она потеряна, выпустите новую.</p>}
     <fieldset disabled={action.busy||Boolean(operation)}><legend>Публичные разделы</legend>
       {Object.entries(sections).map(([id,label])=><label key={id}><input type="checkbox" checked={selected.includes(id)}

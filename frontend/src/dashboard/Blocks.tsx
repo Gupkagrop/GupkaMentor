@@ -55,7 +55,7 @@ function TaskRow({ task, retry }: { task: Assignment; retry: () => void }) {
     <div className="dc-row">
       <button className="dc-task" onClick={() => navigate(link)}>
         <strong>{task.title}</strong>
-        <small>{task.project_title}{task.sprint_title && ' · ' + task.sprint_title}</small>
+        <small>{task.project_title}{task.sprint_title && ' · ' + task.sprint_title}{task.due_date && ' · Срок ' + task.due_date}</small>
       </button>
       <span className={'dc-priority dc-' + task.priority}>{BACKLOG_PRIORITY_LABELS[task.priority]}</span>
       <select aria-label={'Статус задачи «' + task.title + '»'} value={task.status}
@@ -74,10 +74,11 @@ export function Tasks({projects,refreshHub}:{projects?:ProjectOut[];refreshHub:(
   const [selected,pick] = useState('')
   const [priority,rank] = useState('')
   const [sprint,choose] = useState('')
+  const [due,chooseDue] = useState('')
   const [offset,page] = useState(0)
   const project = !projects || projects.some(p=>p.id===selected) ? selected : ''
   const sprints = useResource<SprintOut[]>(project?'/projects/'+encodeURIComponent(project)+'/sprints':null)
-  const {data,error,reload} = useResource<TaskPage>(taskPath({project,priority,sprint,status,offset}))
+  const {data,error,reload} = useResource<TaskPage>(taskPath({project,priority,sprint,status,due,offset}))
   const retry = () => {
     if (offset && data?.items.length===1) page(offset-20)
     else reload()
@@ -101,6 +102,9 @@ export function Tasks({projects,refreshHub}:{projects?:ProjectOut[];refreshHub:(
       <select aria-label="Приоритет" value={priority} onChange={e=>{rank(e.target.value);page(0)}}>
         <option value="">Все приоритеты</option>
         {Object.entries(BACKLOG_PRIORITY_LABELS).map(([id,label])=><option value={id} key={id}>{label}</option>)}
+      </select>
+      <select aria-label="Срок" value={due} onChange={e=>{chooseDue(e.target.value);page(0)}}>
+        <option value="">Любой срок</option><option value="overdue">Просроченные</option><option value="week">В ближайшие 7 дней</option><option value="none">Без срока</option>
       </select>
       {!!sprints.data?.length && <select aria-label="Спринт" value={sprint} onChange={e=>{choose(e.target.value);page(0)}}>
         <option value="">Все спринты</option>{sprints.data.map(s=><option value={s.id} key={s.id}>{s.title}</option>)}

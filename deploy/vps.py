@@ -301,6 +301,8 @@ def start(release):
                 health.get("build_sha") == expected
                 and health.get("status") == health.get("db") == "ok"
             ):
+                if (release / "deploy/gupkamentor-digest.timer").is_file():
+                    run("systemctl", "enable", "--now", "gupkamentor-digest.timer")
                 return
         except (OSError, ValueError):
             pass
@@ -335,6 +337,9 @@ def activate(target, old, rollback, restore_db):
         raise ValueError("Нет снимка для этой пары релизов")
     if old:
         sync_assets(old, target)
+        if (old / "deploy/gupkamentor-digest.timer").is_file():
+            run("systemctl", "disable", "--now", "gupkamentor-digest.timer")
+            run("systemctl", "stop", "gupkamentor-digest.service")
         run("systemctl", "stop", SERVICE)
     saved = None
     started = False

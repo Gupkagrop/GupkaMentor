@@ -9,5 +9,5 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true
 ProtectSystem=strict
-ReadWritePaths=/opt/gupkamentor
+ReadWritePaths=/opt/gupkamentor /var/lib/gupkamentor-ops
 TimeoutStartSec=30

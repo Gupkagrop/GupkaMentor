@@ -17,6 +17,9 @@ export function MapBoard({ id, steps, records, selected, select }: Props) {
   const fingers = useRef(new Map<number, Point>())
   const drag = useRef({ key: '', moved: false, start: { x: 0, y: 0 } })
   const points = steps.map((step,i) => moved[step.key] ?? position(i,columns))
+  const left = Math.min(0,...points.map(p=>p.x)), top = Math.min(0,...points.map(p=>p.y))
+  const mapWidth = Math.max(202,...points.map(p=>p.x+202))-left
+  const mapHeight = Math.max(120,...points.map(p=>p.y+120))-top
 
   function frame(reset: boolean) {
     const { clientWidth: w, clientHeight: h } = area.current!
@@ -44,6 +47,11 @@ export function MapBoard({ id, steps, records, selected, select }: Props) {
     return () => node.removeEventListener('wheel', wheel)
   }, [])
 
+  function center(point: Point) {
+    const node = area.current
+    if (!node) return
+    setMap(old => ({ ...old, view: { ...old.view, x:node.clientWidth/2-(point.x+101)*old.view.scale, y:node.clientHeight/2-(point.y+60)*old.view.scale } }))
+  }
   function magnify(factor: number) {
     setMap({ columns, moved, view: zoom(view, factor, area.current!.clientWidth/2, area.current!.clientHeight/2) })
   }
@@ -112,5 +120,15 @@ export function MapBoard({ id, steps, records, selected, select }: Props) {
         })}
       </div>
     </div>
+    <nav className="map-minimap" aria-label="Мини-карта проекта">
+      <svg className="map-minimap-preview" aria-hidden="true" viewBox={`${left} ${top} ${mapWidth} ${mapHeight}`} preserveAspectRatio="xMidYMid meet">
+        <polyline points={points.map(p=>(p.x+101)+','+(p.y+60)).join(' ')} fill="none" stroke="var(--gm-faint)" strokeWidth="5"/>
+        {points.map((point,i)=><rect key={steps[i].key} x={point.x} y={point.y} width="202" height="120" rx="16"
+          fill={selected===steps[i].key?'var(--gm-accent-blue)':'var(--gm-raised)'} stroke="var(--gm-faint)" strokeWidth="5"/>)}
+      </svg>
+      <span>Перейти к этапу</span>
+      {steps.map((step,i)=><button key={step.key} aria-label={'Показать '+step.title} aria-pressed={selected===step.key}
+        onClick={()=>{center(points[i]);select(step.key)}}>{i+1}</button>)}
+    </nav>
   </>
 }

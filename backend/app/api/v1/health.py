@@ -20,10 +20,14 @@ _REQUIRED_TABLES = frozenset(
         "sprints",
         "project_memory",
         "registration_invitations",
+        "backlog_trash",
+        "email_preferences",
+        "discussion_notes",
+        "discussion_state",
     }
 )
-_REQUIRED_BACKLOG_COLUMNS = frozenset({"result_url", "started_at", "completed_at"})
-_EXPECTED_ALEMBIC_REVISION = "0018_discussion"
+_REQUIRED_BACKLOG_COLUMNS = frozenset({"result_url", "started_at", "completed_at", "due_date"})
+_EXPECTED_ALEMBIC_REVISION = "0020_backlog_trash"
 
 
 class HealthResponse(BaseModel):
@@ -47,7 +51,9 @@ async def health_check(session: DbSessionDep, settings: SettingsDep) -> HealthRe
                     "SELECT name FROM sqlite_master "
                     "WHERE type = 'table' AND name IN "
                     "('users', 'projects', 'artifacts', 'dialogs', 'backlog_items', "
-                    "'sprints', 'project_memory', 'registration_invitations', 'alembic_version')"
+                    "'sprints', 'project_memory', 'registration_invitations', "
+                    "'backlog_trash', 'email_preferences', 'discussion_notes', "
+                    "'discussion_state', 'alembic_version')"
                 )
             )
         )

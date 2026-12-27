@@ -42,7 +42,8 @@ export function ProjectMemoryPanel({
   const [formError, setFormError] = useState('')
   const [notice, setNotice] = useState('')
 
-  const atLimit = entries.length >= MAX_MEMORY_ENTRIES_PER_PROJECT
+  const [editing, edit] = useState<ProjectMemoryOut | null>(null)
+  const atLimit = !editing && entries.length >= MAX_MEMORY_ENTRIES_PER_PROJECT
   const trimmedLen = content.trim().length
 
   async function handleAdd(event: FormEvent<HTMLFormElement>) {
@@ -56,8 +57,9 @@ export function ProjectMemoryPanel({
     }
     setSubmitting(true)
     try {
-      const created = await memoryApi.create(projectId, { kind, content })
+      const created = editing ? await memoryApi.update(projectId, editing, kind, content) : await memoryApi.create(projectId, { kind, content })
       onEntriesChange([created, ...entries.filter(item => item.id !== created.id)])
+      edit(null)
       setContent('')
       setNotice('Запись сохранена в памяти проекта.')
     } catch (error) {
@@ -103,7 +105,7 @@ export function ProjectMemoryPanel({
           </select>
         </label>
         <label className="byok-field">
-          <span>Что запомнить</span>
+          <span>{editing ? 'Исправить запись' : 'Что запомнить'}</span>
           <textarea
             maxLength={MAX_MEMORY_CONTENT_CHARS}
             disabled={submitting || atLimit}
@@ -122,8 +124,11 @@ export function ProjectMemoryPanel({
             className="byok-btn byok-btn--primary"
             disabled={submitting || atLimit || trimmedLen < 3}
           >
-            {submitting ? 'Сохранение…' : 'Добавить запись'}
+            {submitting ? 'Сохранение…' : editing ? 'Сохранить правку' : 'Добавить запись'}
           </button>
+          {editing && <button type="button" className="byok-btn" disabled={submitting}
+            onClick={()=>{edit(null); setContent(''); setFormError('')}}>Отменить правку</button>}
+
         </div>
       </form>
 
@@ -146,10 +151,15 @@ export function ProjectMemoryPanel({
             <li key={entry.id} className="memory-item">
               <div className="memory-item-header">
                 <span className="memory-kind-badge">{MEMORY_KIND_LABELS[entry.kind] ?? entry.kind}</span>
+                <button type="button" className="byok-btn" disabled={!!content || submitting || !!deletingId || !!editing}
+                  onClick={event=>{
+                    edit(entry); setContent(entry.content); setKind(entry.kind); setNotice('')
+                    event.currentTarget.closest('.byok-panel')?.querySelector('textarea')?.focus()
+                  }}>Изменить</button>
                 <button
                   type="button"
                   className="memory-delete-btn"
-                  disabled={deletingId === entry.id}
+                  disabled={!!deletingId || submitting || !!editing}
                   onClick={() => void handleDelete(entry.id)}
                 >
                   {deletingId === entry.id ? 'Удаление…' : 'Удалить'}

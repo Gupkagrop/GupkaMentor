@@ -16,7 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
 from app.agent.events import append_draft_ready_step, sanitize_agent_steps
-from app.agent.memory import compact_older_history, load_project_memory_context
+from app.agent.memory import (
+    compact_older_history,
+    load_project_memory_context,
+    project_review_context,
+)
 from app.agent.runner import AgentRunner
 from app.config import Settings
 from app.core.concurrency import RuntimeLocks, track_shielded
@@ -1465,7 +1469,7 @@ async def _execute_locked_turn(
                 is_canvas_full = norm_mode == "canvas" and norm_active_field is None
                 confirmed_ikr = (
                     _extract_confirmed_ikr(project_artifacts)
-                    if norm_mode in {"research_plan", "smarter"}
+                    if norm_mode in {"research_plan", "smarter", "general"}
                     else None
                 )
                 confirmed_smarter = (
@@ -1554,6 +1558,8 @@ async def _execute_locked_turn(
                     [(pair[0], pair[1], pair[3]) for pair in older_pairs]
                 )
                 project_memory_ctx = await load_project_memory_context(session, project_id)
+                if norm_mode == "general" and norm_content.startswith("Проанализируй проект"):
+                    project_memory_ctx.extend(project_review_context(project_artifacts))
                 history: list[dict[str, str]] = []
                 for (
                     user_content,
@@ -1887,6 +1893,7 @@ async def _execute_locked_turn(
                 content=envelope.reply,
                 meta_json={
                     "turn_id": turn_id,
+                    "model_id": resolved_model_id,
                     "questions": list(envelope.questions),
                     "quick_replies": list(envelope.quick_replies),
                     "cited_source_ids": list(envelope.cited_source_ids),

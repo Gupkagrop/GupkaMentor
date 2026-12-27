@@ -9,12 +9,22 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, event, insert, or_, select
+from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapper
 
 from app.core.errors import AppError
 from app.core.pii import redact_pii
-from app.storage.models import ProjectEvent, User, utc_now
+from app.storage.models import (
+    DiscussionState,
+    ProjectEvent,
+    ProjectMember,
+    User,
+    UserNotification,
+    generate_uuid,
+    utc_now,
+)
 
 ProjectEventType = Literal[
     "artifact_version_saved",
@@ -137,6 +147,80 @@ def record_project_event(
     )
     session.add(event)
     return event
+
+
+_SECTION_TARGETS = {
+    "ikr": "ikr",
+    "research_plan": "research",
+    "research_analysis": "research",
+    "smarter": "smarter",
+    "canvas": "canvas",
+    "story_map": "story_map",
+    "backlog": "backlog",
+    "sprint": "sprints",
+}
+
+
+def event_targets(event_type: str, entity_id: str | None, meta: dict[str, Any]) -> set[str]:
+    targets: set[str] = set()
+    if event_type in {"artifact_version_saved", "draft_applied"}:
+        module = meta.get("module_type") or meta.get("artifact_type")
+        if isinstance(module, str) and module in _SECTION_TARGETS:
+            targets.add(_SECTION_TARGETS[module])
+    elif event_type.startswith("backlog_"):
+        targets.add("backlog")
+        if entity_id:
+            targets.add("task:" + entity_id)
+    elif event_type.startswith("sprint_") or event_type == "team_review_created":
+        targets.add("sprints")
+    return targets
+
+
+@event.listens_for(ProjectEvent, "after_insert")
+def notify_section_subscribers(
+    mapper: Mapper[ProjectEvent], connection: Connection, value: ProjectEvent
+) -> None:
+    """Создаёт уведомления в одной транзакции только действующим участникам."""
+    targets = event_targets(value.event_type, value.entity_id, value.meta_json)
+    if not targets:
+        return
+    subscribers = (
+        connection.execute(
+            select(DiscussionState.user_id)
+            .join(
+                ProjectMember,
+                and_(
+                    ProjectMember.project_id == DiscussionState.project_id,
+                    ProjectMember.user_id == DiscussionState.user_id,
+                ),
+            )
+            .where(
+                DiscussionState.project_id == value.project_id,
+                DiscussionState.target.in_(targets),
+                DiscussionState.subscribed.is_(True),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for uid in set(subscribers):
+        if uid == value.actor_user_id:
+            continue
+        connection.execute(
+            insert(UserNotification).values(
+                id=generate_uuid(),
+                user_id=uid,
+                project_id=value.project_id,
+                event_type="section_changed",
+                title="Изменился раздел проекта",
+                body="",
+                target_path=f"/projects/{value.project_id}?tool=overview",
+                actor_user_id=value.actor_user_id,
+                dedup_key=None,
+                read_at=None,
+                created_at=value.created_at,
+            )
+        )
 
 
 async def list_project_timeline(

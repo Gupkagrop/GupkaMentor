@@ -42,6 +42,7 @@ export function ProjectCreation({
   onAccountDeleted,
   onUnauthorized,
 }: ProjectCreationProps) {
+  const existing = new URLSearchParams(window.location.search).get('start') === 'existing'
   const [project, setProject] = useState({
     name: '',
     description: '',
@@ -87,8 +88,8 @@ export function ProjectCreation({
     >
       <div className="project-layout">
           <section className="project-card" aria-labelledby="project-title">
-            <h1 id="project-title">Создайте проект</h1>
-            <p className="project-intro">Укажите название и при желании добавьте краткое описание проекта.</p>
+            <h1 id="project-title">{existing ? 'Добавьте свой проект' : 'Создайте проект'}</h1>
+            <p className="project-intro">{existing ? 'Укажите название и опишите текущую работу. Позже добавьте материалы и задачи в рабочем пространстве.' : 'Укажите название и при желании добавьте краткое описание проекта.'}</p>
             <form className="project-form" noValidate onSubmit={submit}>
               {templates?.length ? <label className="ev-field">Начало работы
                 <select value={template} onChange={e=>pick(e.target.value)}>

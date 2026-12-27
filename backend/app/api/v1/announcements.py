@@ -24,7 +24,7 @@ from app.services.notifications import (
     mark_event_read,
 )
 from app.storage.database import begin_immediate
-from app.storage.models import Announcement, AnnouncementRead, utc_now
+from app.storage.models import Announcement, AnnouncementRead, EmailPreferences, utc_now
 
 router = APIRouter(prefix="/api/v1", tags=["announcements"], responses=COMMON_ERROR_RESPONSES)
 
@@ -83,6 +83,34 @@ async def list_notifications(
 
 
 # Статические пути /notifications/* регистрируются строго до /{announcement_id}/read.
+class EmailSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    daily_events: bool = False
+    weekly_digest: bool = False
+
+
+@router.get("/notifications/email-settings")
+async def get_email_settings(user: CurrentUserDep, session: DbSessionDep) -> EmailSettings:
+    row = await session.get(EmailPreferences, user.id)
+    if row is None:
+        return EmailSettings()
+    return EmailSettings(daily_events=row.daily_events, weekly_digest=row.weekly_digest)
+
+
+@router.put("/notifications/email-settings")
+async def put_email_settings(
+    payload: EmailSettings, user: CurrentUserDep, factory: SessionFactoryDep
+) -> EmailSettings:
+    async with begin_immediate(factory) as session:
+        row = await session.get(EmailPreferences, user.id)
+        if row is None:
+            row = EmailPreferences(user_id=user.id)
+            session.add(row)
+        row.daily_events = payload.daily_events
+        row.weekly_digest = payload.weekly_digest
+    return payload
+
+
 @router.get("/notifications/banner")
 async def get_active_banner(
     user: CurrentUserDep,

@@ -1,5 +1,6 @@
 import { useElapsed } from '../useGeneration'
 import { useConversationScroll } from '../chat/useConversationScroll'
+import { useMessagePins } from '../chat/useMessagePins'
 import { MAX_MESSAGE_CHARS, MESSAGE_LIMIT_NOTICE, messageCounter, messageLength } from '../api/messageLimits'
 import { AnswerTools } from '../platform/AnswerTools'
 import { ProposalChanges } from './ProposalChanges'
@@ -265,6 +266,7 @@ export const TRAINER_STYLES: ReadonlyArray<{
 ] as const
 
 type TrainerProps = {
+  userId: string
   dialog?: Dialog
   draft: string
   draftMode?: TrainerMode
@@ -758,6 +760,7 @@ export function isSingleInsertedLineBreak(previous: string, next: string): boole
 }
 
 export function Trainer({
+  userId,
   dialog,
   draft,
   draftMode,
@@ -797,6 +800,12 @@ export function Trainer({
   onManualFinding,
 }: TrainerProps) {
   const stage = stagePrompt(mode)
+  const [messageSearch, setMessageSearch] = useState('')
+  const pins = useMessagePins(userId, dialog?.id)
+  useEffect(() => { setMessageSearch('') }, [dialog?.id])
+  useEffect(() => {
+    if (busy) { setMessageSearch(''); pins.setShowPinned(false) }
+  }, [busy, pins.setShowPinned])
   const [limitExceeded, setLimitExceeded] = useState(false)
   const counter = messageCounter(draft)
   const valid = draft.trim().length > 0 && messageLength(draft) <= MAX_MESSAGE_CHARS
@@ -993,9 +1002,14 @@ export function Trainer({
         </div>
         <p className="trainer-style-hint">{activeStyle.description}</p>
       </div>
+      {Boolean(dialog?.messages.length) && <div className="conversation-search">
+        <span>Поиск в переписке</span>
+        <input type="search" aria-label="Поиск в переписке" value={messageSearch} placeholder="Найти сообщение" onChange={event => setMessageSearch(event.target.value)} />
+        <button type="button" aria-pressed={pins.showPinned} onClick={() => pins.setShowPinned(!pins.showPinned)}>Закреплённые {pins.pins.length}</button>
+      </div>}
       {dialog?.messages.length ? (
         <div className="trainer-messages" role="log" aria-label="Диалог с ИИ-тренером" {...scroll.list}>
-          {dialog.messages.map((message, index) => (
+          {dialog.messages.map((message, index) => ({ message, index })).filter(({ message }) => (!pins.showPinned || pins.pins.includes(message.id)) && message.text.toLocaleLowerCase().includes(messageSearch.trim().toLocaleLowerCase())).map(({ message, index }) => (
             <div className={`trainer-message trainer-message--${message.role}`} key={`${dialog.id}-${message.id}-${index}`}>
               {message.role === 'trainer' && (
                 <span className="trainer-avatar" aria-hidden="true">
@@ -1003,16 +1017,23 @@ export function Trainer({
                 </span>
               )}
               <div className="trainer-message-body">
+                {message.id !== message.client_message_id && <button type="button" className="conversation-pin" aria-pressed={pins.pins.includes(message.id)} onClick={() => pins.toggle(message.id)}>{pins.pins.includes(message.id) ? 'Открепить' : 'Закрепить'}</button>}
                 {message.role === 'user' && message.author_name && (
                   <span className="trainer-author">{message.author_name}</span>
                 )}
+                {message.role === 'trainer' && message.model_id && <small>Модель: {message.model_id}</small>}
                 {message.role === 'trainer' && message.mode && message.mode !== 'general' && (
                   <span className="trainer-mode-pill">{TRAINER_MODE_LABELS[message.mode]}</span>
                 )}
 
                 {message.role === 'trainer' ? (
                   <>{renderTrainerMarkdown(message.text)}
-                    <AnswerTools source="trainer" id={message.id} initial={message.my_rating} text={message.text}/></>
+                    <AnswerTools source="trainer" id={message.id} initial={message.my_rating} text={message.text}/>
+                    {dialog.messages[index - 1]?.role === 'user' && <button type="button" className="conversation-pin" disabled={busy}
+                      onClick={() => {
+                        const request = dialog.messages[index - 1]
+                        onSend(request.text, undefined, request.material_ids ?? [], true, { preserveComposer: true })
+                      }}>Ответить заново в текущем контексте</button>}</>
                 ) : (
                   <p className="trainer-message-text">{message.text}</p>
                 )}

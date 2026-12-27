@@ -43,7 +43,9 @@ export function ProjectActions({project,refresh}:{project:ProjectOut;refresh:()=
         <button disabled={action.busy} onClick={()=>change('duplicate')}>Создать копию</button>
         {project.role==='owner' && <>
           <button disabled={action.busy} onClick={()=>change(project.archived_at?'unarchive':'archive')}>{project.archived_at?'Восстановить':'В архив'}</button>
-          <button className="ev-danger" disabled={action.busy} onClick={()=>ask('')}>Удалить проект</button>
+          {project.archived_at
+            ? <button className="ev-danger" disabled={action.busy} onClick={()=>ask('')}>Удалить проект</button>
+            : <p>Проект можно восстановить из архива. Окончательное удаление доступно только там.</p>}
         </>}
       </div> : <>
         <label>Для удаления без возможности восстановления введите «{project.title}»

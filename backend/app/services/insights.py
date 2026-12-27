@@ -13,6 +13,7 @@ from app.storage.models import (
     AiDraft,
     Artifact,
     ChatLlmRun,
+    Message,
     Project,
     ProjectEvent,
     User,
@@ -25,6 +26,8 @@ class Performance(BaseModel):
     model: str
     channel: str
     count: int
+    drafts: int
+    applied: int
     success: int
     timeouts: int
     mean_ms: int
@@ -47,6 +50,20 @@ class Insights(BaseModel):
 
 async def performance(session: AsyncSession, days: int) -> list[Performance]:
     result = []
+    outcomes = await session.execute(
+        select(
+            AgentRun.provider,
+            AgentRun.model_id,
+            func.count(),
+            func.count().filter(AiDraft.status == "applied"),
+        )
+        .select_from(AiDraft)
+        .join(Message, Message.id == AiDraft.message_id)
+        .join(AgentRun, AgentRun.turn_id == Message.meta_json["turn_id"].as_string())
+        .where(AgentRun.created_at >= utc_now() - timedelta(days=days), AgentRun.provider != "byok")
+        .group_by(AgentRun.provider, AgentRun.model_id)
+    )
+    totals = {(p, m): (count, applied) for p, m, count, applied in outcomes}
     for table, channel in ((AgentRun, "Наставник"), (ChatLlmRun, "Чат")):
         stmt = select(table).where(
             table.created_at >= utc_now() - timedelta(days=days), table.status != "running"
@@ -65,8 +82,11 @@ async def performance(session: AsyncSession, days: int) -> list[Performance]:
                 for r in runs
                 if isinstance(r, ChatLlmRun) and r.first_delta_ms is not None
             ]
+            drafts, applied = totals.get((provider, model), (0, 0)) if table is AgentRun else (0, 0)
             result.append(
                 Performance(
+                    drafts=drafts,
+                    applied=applied,
                     provider=provider,
                     model=model,
                     channel=channel,

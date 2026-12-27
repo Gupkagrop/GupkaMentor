@@ -527,6 +527,7 @@ class BacklogItem(Base):
     estimate_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
     story_points: Mapped[int | None] = mapped_column(Integer, nullable=True)
     result_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    due_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
     acceptance_criteria_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -536,6 +537,19 @@ class BacklogItem(Base):
     updated_at: Mapped[datetime] = mapped_column(
         UTCDateTime(), default=utc_now, onupdate=utc_now, nullable=False
     )
+
+
+class BacklogTrash(Base):
+    """Снимок удалённой задачи проекта для восстановления."""
+
+    __tablename__ = "backlog_trash"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    project_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    deleted_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
 
 
 class Sprint(Base):
@@ -930,3 +944,36 @@ class DiscussionNote(Base):
     target: Mapped[str] = mapped_column(String(64))
     text: Mapped[str] = mapped_column(String(1200))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+    parent_id: Mapped[str | None] = mapped_column(
+        ForeignKey("discussion_notes.id", ondelete="SET NULL"), nullable=True
+    )
+    mentions: Mapped[list[str]] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+class DiscussionState(Base):
+    """Состояние прочтения и подписки участника на раздел."""
+
+    __tablename__ = "discussion_state"
+    __table_args__ = (
+        UniqueConstraint("project_id", "user_id", "target", name="uq_discussion_state"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    target: Mapped[str] = mapped_column(String(64))
+    subscribed: Mapped[bool] = mapped_column(Boolean, default=False)
+    read_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+class EmailPreferences(Base):
+    """Добровольные настройки писем и отметки успешной отправки."""
+
+    __tablename__ = "email_preferences"
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    daily_events: Mapped[bool] = mapped_column(Boolean, default=False)
+    weekly_digest: Mapped[bool] = mapped_column(Boolean, default=False)
+    daily_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    weekly_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)

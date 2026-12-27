@@ -7,7 +7,7 @@ import re
 import statistics
 import urllib.parse
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal, Protocol, Self
 
 from pydantic import (
@@ -150,6 +150,7 @@ class BacklogItemCreate(BaseModel):
     estimate_hours: float | None = Field(default=None, ge=0.0, le=10000.0)
     story_points: int | None = Field(default=None, ge=0, le=1000)
     result_url: str | None = Field(default=None, max_length=500)
+    due_date: date | None = None
     acceptance_criteria: list[str] = Field(default_factory=list, max_length=20)
 
     @field_validator("title")
@@ -256,6 +257,7 @@ class BacklogItemUpdate(BaseModel):
     )
     story_points: int | None = Field(default=None, ge=0, le=1000, json_schema_extra=_drop_default)
     result_url: str | None = Field(default=None, max_length=500, json_schema_extra=_drop_default)
+    due_date: date | None = None
     acceptance_criteria: Annotated[
         list[str] | None,
         WithJsonSchema(
@@ -381,6 +383,7 @@ class BacklogItemOut(BaseModel):
     estimate_hours: float | None = None
     story_points: int | None = None
     result_url: str | None = None
+    due_date: date | None = None
     acceptance_criteria: list[str] = Field(
         validation_alias=AliasChoices("acceptance_criteria", "acceptance_criteria_json")
     )
@@ -635,6 +638,7 @@ class UserTaskItemOut(BaseModel):
     sprint_title: str | None = None
     sprint_status: str | None = None
     sprint_end_date: str | None = None
+    due_date: date | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @field_validator("updated_at")
     @classmethod

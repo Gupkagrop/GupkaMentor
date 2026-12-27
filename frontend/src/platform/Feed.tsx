@@ -37,6 +37,25 @@ export function Feedback() {
   </>
 }
 
+type EmailSettings = {daily_events:boolean;weekly_digest:boolean}
+function EmailPreferences() {
+  const data = useResource<EmailSettings>('/notifications/email-settings')
+  const action = useAction()
+  async function change(key:keyof EmailSettings, value:boolean) {
+    if (!data.data) return
+    await action.run(async()=>{await apiRequest('/notifications/email-settings',{method:'PUT',body:{...data.data,[key]:value}});data.reload()})
+  }
+  return <details><summary>Письма на почту</summary>
+    <p>Письма включаются по вашему выбору. В них только количество событий и задач, без содержимого проектов.</p>
+    {data.error && <p role="alert">{data.error} <button onClick={data.reload}>Повторить</button></p>}
+    {data.data && <div className="email-settings">
+      <label><input type="checkbox" checked={data.data.daily_events} disabled={action.busy} onChange={e=>void change('daily_events',e.target.checked)}/> Ежедневно о непрочитанных событиях</label>
+      <label><input type="checkbox" checked={data.data.weekly_digest} disabled={action.busy} onChange={e=>void change('weekly_digest',e.target.checked)}/> Еженедельная сводка проектов и задач</label>
+    </div>}
+    {action.notice}
+  </details>
+}
+
 export function FeedPage({header,legacy}:{header:HeaderAccountProps;legacy:React.ReactNode}) {
   const nav = useNavigation()
   const [kind,pick] = useState('all')
@@ -57,6 +76,7 @@ export function FeedPage({header,legacy}:{header:HeaderAccountProps;legacy:React
   return <SupportPageLayout {...header}>
     <article className="project-card support-card">
       <div className="ev-row"><h1>Уведомления</h1><Feedback/></div>
+      <EmailPreferences/>
       <div className="ev-row ev-summary">
         <div className="ev-row" role="group" aria-label="Тип уведомления">
         {Object.entries(kinds).map(([id,title])=><button key={id} aria-pressed={kind===id} onClick={()=>{pick(id);page(0)}}>{title}</button>)}

@@ -59,3 +59,7 @@
 @media(max-width:1150px) { .ev-badge,.gm-frame[data-compact=true] .ev-badge {position:absolute;top:2px;right:2px;background:var(--gm-raised);border-radius:8px;padding:2px} }
 .gm-frame[data-compact=true] .ev-badge {position:absolute;top:2px;right:2px}
 .ev-row a { display:inline-flex;align-items:center;min-height:44px;color:var(--gm-accent-blue) }
+
+.email-settings { display:grid; gap:12px; margin:12px 0 }
+.email-settings label { display:flex; align-items:center; gap:10px; min-height:44px }
+.email-settings input { width:20px; height:20px }

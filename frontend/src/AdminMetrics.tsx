@@ -16,6 +16,7 @@ type Day = {
 }
 
 export type StorageHealth = {
+  history?: [number,number,number,number][]
   memory_available_bytes?:number|null
   load_1m?:number|null
   state: 'ok' | 'stale' | 'missing' | 'unknown' | 'disabled'
@@ -24,11 +25,15 @@ export type StorageHealth = {
   backup_bytes?: number | null
 }
 
+type ModelEvent = {at:string; failed:boolean; fallback:boolean; duration_ms:number}
+
 type Metrics = {
   storage?: StorageHealth
   providers?: Array<{
     provider: string
     model: string
+    last_event?: ModelEvent
+    incidents?: ModelEvent[]
     attempts: number
     errors: number
     repairs: number
@@ -111,6 +116,12 @@ export function AdminMetricsContent({ metrics }: { metrics: Metrics }) {
     {metrics.storage && <StorageSummary storage={metrics.storage} />}
     {!!metrics.providers?.length && <section>
       <h3>Скорость моделей</h3>
+      {metrics.providers.map(row=>row.last_event && <details key={row.provider+row.model}>
+        <summary>{row.provider} · {row.model} · {row.last_event.failed?'последняя попытка с ошибкой':'последняя попытка успешна'} · {new Date(row.last_event.at).toLocaleString('ru-RU')}</summary>
+        <p>Последние ошибки и переключения на резерв за время работы процесса</p>
+        {!row.incidents?.length && <p>Нет событий в окне наблюдения.</p>}
+        <ol>{row.incidents?.map((e,i)=><li key={e.at+i}>{new Date(e.at).toLocaleString('ru-RU')} · {e.fallback?'Резерв · ':''}{e.failed?'Ошибка':'Успешно'} · {e.duration_ms} мс</li>)}</ol>
+      </details>)}
       <p className="admin-note">До 200 последних вызовов каждой модели с запуска сервера, включая очередь. P95 — время, в которое укладываются 95% вызовов. Первый текст измеряется в потоковом чате.</p>
       <div className="admin-table-wrap" tabIndex={0} role="region" aria-label="Скорость моделей">
         <table className="admin-table">

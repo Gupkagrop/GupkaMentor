@@ -48,6 +48,38 @@ async def _register(
     return {"Authorization": f"Bearer {data['access_token']}"}, str(data["user"]["id"])
 
 
+async def test_platform_policy(test_settings_factory, app_client_factory):
+    settings = test_settings_factory(db_name="policy.sqlite")
+    async with app_client_factory(settings=settings) as (app, client):
+        h, uid = await _register(client, email="policy@example.com", name="Admin")
+        path = "/api/v1/admin/policy"
+        assert (await client.get(path, headers=h)).status_code == 403
+        app.state.settings.admin_user_ids = uid
+        initial = (await client.get(path, headers=h)).json()
+        config = initial["config"]
+        config.update(chat=False, budget=10)
+        assert (await client.put(path, headers=h, json=config)).status_code == 422
+        config.update(input_rate=20, output_rate=40)
+        result = await client.put(path, headers=h, json=config)
+        assert result.status_code == 200
+        assert (await client.get(path, headers=h)).json()["config"] == config
+        assert result.json()["spent"] == 0
+        blocked = await client.post(
+            "/api/v1/chat/threads/first-message",
+            headers=h,
+            json={"client_message_id": "blocked-1", "content": "Проверка отключения"},
+        )
+        assert blocked.status_code == 403, blocked.text
+        assert blocked.json()["error"]["code"] == "FEATURE_DISABLED"
+        stream = await client.post(
+            "/api/v1/chat/threads/first-message/stream",
+            headers=h,
+            json={"client_message_id": "blocked-2", "content": "Проверка отключения"},
+        )
+        assert "FEATURE_DISABLED" in stream.text
+        assert (await client.put(path, headers=h, json={**config, "budget": -1})).status_code == 422
+
+
 def test_csv_formula_injection_escaping() -> None:
     """Формульные префиксы (=, +, -, @, TAB, CR) экранируются апострофом."""
     assert csv_safe_cell("=CMD|' /C calc'!A0") == "'=CMD|' /C calc'!A0"

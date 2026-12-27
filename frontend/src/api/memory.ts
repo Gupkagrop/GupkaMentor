@@ -57,6 +57,12 @@ export const memoryApi = {
     })
   },
 
+  update(projectId: string, entry: ProjectMemoryOut, kind: MemoryKind, content: string) {
+    return apiRequest<ProjectMemoryOut>(`/projects/${encodeURIComponent(projectId)}/memory/${encodeURIComponent(entry.id)}`, {
+      method: 'PATCH', body: { kind, content: content.trim(), expected_updated_at: entry.updated_at },
+    })
+  },
+
   /** Удаляет запись памяти проекта. */
   remove(projectId: string, memoryId: string): Promise<void> {
     return apiRequest<void>(
