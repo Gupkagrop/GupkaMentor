@@ -1,0 +1,17 @@
+stats.gupka-mentor-ai.denislopuhov.ru {
+	header {
+		Referrer-Policy no-referrer
+		X-Robots-Tag noindex
+		X-Content-Type-Options nosniff
+		Cache-Control no-store
+		Content-Security-Policy "default-src 'none'; frame-ancestors https://gupka-mentor-ai.denislopuhov.ru; script-src 'self' https://mc.yandex.ru https://www.googletagmanager.com; connect-src https://mc.yandex.ru https://mc.yandex.com https://*.google-analytics.com https://analytics.google.com https://www.googletagmanager.com; img-src https://mc.yandex.ru https://mc.yandex.com https://*.google-analytics.com https://www.googletagmanager.com; base-uri 'none'; form-action 'none'"
+	}
+	header / Content-Type "text/html; charset=utf-8"
+	respond / `<!doctype html><meta charset="utf-8"><title>GupkaMentor</title><script src="/analytics.js"></script>`
+	root * /var/www/gupkamentor-stats
+	handle /analytics.js {
+		file_server
+	}
+	@other not path / /analytics.js
+	respond @other 404
+}

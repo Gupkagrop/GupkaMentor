@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { AccountLayout, PasswordField, validAccountEmail } from './AccountLayout'
+import { trackGoal } from './analytics'
 import { EmailCodeForm } from './EmailCodeForm'
 import { ExternalLinkIcon } from './ExternalLinkIcon'
 import { LegalLinks, PILOT_DOCUMENT_VERSION } from './Legal'
@@ -156,6 +157,7 @@ export function Registration({ profile, onComplete }: RegistrationProps) {
         terms_version: PILOT_DOCUMENT_VERSION, privacy_version: PILOT_DOCUMENT_VERSION,
       }, controller.signal)
       if (isCurrent()) {
+        trackGoal('sign_up')
         if (session.user.email_codes_enabled) {
           setCreated(session)
           change('password', '')

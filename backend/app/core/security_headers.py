@@ -8,6 +8,7 @@ __all__ = ["CSP_POLICY", "SecurityHeadersMiddleware", "build_security_headers"]
 CSP_POLICY = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
+    "frame-src 'self' https://stats.gupka-mentor-ai.denislopuhov.ru; "
     "object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 )
 

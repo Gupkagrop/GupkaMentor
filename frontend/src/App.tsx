@@ -1,3 +1,4 @@
+import { trackScreen } from './analytics'
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { accountApi, type Profile } from './api/account'
 import {
@@ -81,6 +82,7 @@ const PublicShare = lazy(()=>import('./platform/PublicShare'))
 
 export function App() {
   const [route, go] = useRoute()
+  useEffect(() => trackScreen(route.name), [route.name])
   if (route.name === 'share') return <Suspense fallback={<p role="status">Загружаем витрину…</p>}>
     <PublicShare key={route.token} token={route.token}/>
   </Suspense>

@@ -1,3 +1,4 @@
+import { trackGoal } from './analytics'
 import { useResource } from './platform/useResource'
 import { useState, type FormEvent } from 'react'
 import routeIcon from '../project-route.svg'
@@ -67,7 +68,9 @@ export function ProjectCreation({
 
     setSaving(true)
     try {
-      onComplete(await projectApi.createProject({ title: project.name, description: project.description, template_id:template || undefined }))
+      const created = await projectApi.createProject({ title: project.name, description: project.description, template_id:template || undefined })
+      trackGoal('project_created')
+      onComplete(created)
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) onUnauthorized?.()
       else setNotice(errorMessage(error, 'Не удалось создать проект. Попробуйте ещё раз.'))

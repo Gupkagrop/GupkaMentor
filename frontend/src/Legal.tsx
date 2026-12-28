@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { consent, refreshAnalytics } from './analytics'
 import { BackLink, SupportPageLayout, type HeaderAccountProps } from './ui'
 
 export const PILOT_DOCUMENT_VERSION = '2026-12'
@@ -58,7 +59,7 @@ export function buildLegalDocuments(operator: PilotOperator = resolvePilotOperat
     {
       id: 'privacy-data',
       heading: 'Обрабатываемые данные',
-      text: 'Сервис обрабатывает данные аккаунта (имя, email, логин, при желании — аватар), состав команды, рабочие материалы и диалоги. Они используются для входа, совместной работы в проектах, ответов ИИ-наставника и защиты от злоупотреблений.',
+      text: 'Сервис обрабатывает данные аккаунта (имя, email, логин, при желании — аватар), состав команды, рабочие материалы и диалоги. Они используются для входа, совместной работы в проектах, ответов ИИ-наставника и защиты от злоупотреблений. С отдельного согласия Яндекс Метрика и Google Analytics получают технические данные браузера, IP-адрес, сведения о посещении разделов и выполнении действий. Google может обрабатывать данные за рубежом. Изменить выбор можно на странице /cookies.',
     },
     {
       id: 'privacy-ai',
@@ -105,8 +106,8 @@ export function buildLegalDocuments(operator: PilotOperator = resolvePilotOperat
       title: 'Файлы cookie и данные браузера',
       sections: [] as readonly LegalSection[],
       paragraphs: [
-        'GupkaMentor использует функциональный cookie gm_cookie_notice (180 дней, SameSite=Lax, Secure по HTTPS), чтобы запомнить прочтение уведомления, и необязательный cookie gm_theme (365 дней, SameSite=Lax, Secure по HTTPS), который записывается только при явном переключении темы на главной странице. Их можно удалить в настройках браузера.',
-        'На сайте нет рекламных, аналитических и сторонних трекинговых cookie. Токен доступа хранится в локальном хранилище браузера до выхода из аккаунта или сброса сессии. Рабочие материалы и настройки проекта хранятся на сервере.',
+        'Cookie gm_analytics запоминает выбор на 180 дней. Старый gm_cookie_notice не считается согласием. Тема хранится в gm_theme до 365 дней, токен входа — в хранилище браузера до выхода или сброса сессии.',
+        'Если разрешить аналитику, Яндекс Метрика и Google Analytics могут сохранять идентификаторы браузера (_ym_*, _ga*). Мы измеряем посещения разделов, регистрацию, создание проекта и получение ответов наставника. Текст сообщений, адрес электронной почты и ключи в события не включаются. Отказ остановит дальнейший сбор. Уже сохранённые cookie можно удалить в настройках браузера.',
       ],
     },
   } as const
@@ -211,6 +212,7 @@ export function LegalPage({
               ))
             : paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
         </div>
+        {document === 'cookies' && <AnalyticsChoice settings />}
         <LegalLinks active={document} />
         {fromRegistration && <p className="legal-return-hint">Вернитесь на вкладку регистрации, чтобы продолжить заполнение формы.</p>}
         <LegalReturnActions profile={profile} showTopLink={sections.length > 0} />
@@ -219,22 +221,51 @@ export function LegalPage({
   )
 }
 
-const noticeCookie = 'gm_cookie_notice=1'
-
 export function CookieNotice() {
-  const [visible, setVisible] = useState(() => typeof document !== 'undefined' &&
-    !document.cookie.split(';').some(value => value.trim() === noticeCookie))
+  return <AnalyticsChoice />
+}
 
-  function acknowledge() {
+function AnalyticsChoice({ settings = false }: { settings?: boolean }) {
+  const [choice, setChoice] = useState(() => typeof document === 'undefined' ? undefined : consent(document.cookie))
+  useEffect(() => {
+    function sync() {
+      setChoice(consent(document.cookie))
+      refreshAnalytics()
+    }
+    window.addEventListener('gm-consent', sync)
+    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('gm-consent') : null
+    channel?.addEventListener('message', sync)
+    window.addEventListener('focus', sync)
+    window.addEventListener('pageshow', sync)
+    return () => {
+      window.removeEventListener('gm-consent', sync)
+      channel?.close()
+      window.removeEventListener('focus', sync)
+      window.removeEventListener('pageshow', sync)
+    }
+  }, [])
+
+  function choose(allow: boolean) {
     const secure = window.location.protocol === 'https:' ? '; Secure' : ''
-    document.cookie = `${noticeCookie}; Path=/; Max-Age=15552000; SameSite=Lax${secure}`
-    setVisible(false)
+    document.cookie = `gm_analytics=${allow ? 'yes' : 'no'}; Path=/; Max-Age=15552000; SameSite=Lax${secure}`
+    window.dispatchEvent(new Event('gm-consent'))
+    if (typeof BroadcastChannel === 'function') {
+      const channel = new BroadcastChannel('gm-consent')
+      channel.postMessage('sync')
+      channel.close()
+    }
   }
 
-  return visible ? (
-    <aside className="cookie-notice" aria-label="Уведомление о cookie">
-      <p>Функциональный cookie запоминает, что вы прочитали это уведомление. <a href="/cookies">Подробнее</a></p>
-      <button type="button" className="primary-button" onClick={acknowledge}>Понятно</button>
+  if (!settings && (choice !== undefined || typeof location === 'undefined' || location.pathname === '/cookies')) return null
+  return (
+    <aside className={settings ? 'analytics-settings' : 'cookie-notice'} aria-label="Настройки аналитики">
+      {settings
+        ? <p role="status">{choice ? 'Аналитика разрешена' : 'Аналитика выключена'}</p>
+        : <p>Разрешить Яндекс Метрике и Google Analytics использовать cookie для статистики посещений и действий? <a href="/cookies">Подробнее</a></p>}
+      <div className="analytics-actions">
+        <button type="button" className="primary-button" onClick={() => choose(false)}>Отказаться</button>
+        <button type="button" className="primary-button" onClick={() => choose(true)}>Разрешить</button>
+      </div>
     </aside>
-  ) : null
+  )
 }

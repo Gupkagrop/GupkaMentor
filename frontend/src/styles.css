@@ -1561,6 +1561,9 @@ a.projects-item,
     transform: translateY(8px);
   }
 }
+.analytics-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.analytics-actions .primary-button { flex: 1 1 110px; min-height: 44px; padding-inline: 8px; }
+.analytics-settings { margin: 20px 0; max-width: 390px; }
 .cookie-notice p { margin: 0 0 10px; }
 .cookie-notice a { color: var(--accent); font-weight: 500; text-decoration: none; }
 .cookie-notice a:hover { text-decoration: underline; }

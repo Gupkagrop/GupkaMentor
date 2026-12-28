@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { trackGoal } from '../../analytics'
 import { MAX_MESSAGE_CHARS, messageLength } from '../../api/messageLimits'
 import { useRetryDelay } from '../../useGeneration'
 import { ApiError, errorMessage } from '../../api/client'
@@ -757,6 +758,7 @@ export function useWorkspaceTrainer(params: {
         if (!matchingTurn) {
           throw new ApiError(0, 'INTERNAL_ERROR', 'Сообщение пока не появилось в истории. Повторите загрузку.')
         }
+        if (matchingTurn.run_status === 'succeeded' && matchingTurn.assistant_message?.reply) trackGoal('mentor_reply')
         if (matchingTurn.run_status === 'failed') pending.accepted = false
         else pendingClientMessageIdRef.current.delete(key)
         setDialogCache(current => ({ ...current, [detail.id]: mergeDialogDetail(detail, current[detail.id]) }))
