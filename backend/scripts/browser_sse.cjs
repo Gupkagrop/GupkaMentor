@@ -23,7 +23,8 @@ async function run() {
     const response = await page.request.post(base + '/api/v1/auth/login', { data: { email, password } })
     assert.equal(response.status(), 200)
     await page.addInitScript(token => localStorage.setItem('gupkamentor.auth.token.v1', token), (await response.json()).access_token)
-    await page.context().addCookies([{ name: 'gm_cookie_notice', value: '1', url: base }])
+    await page.getByRole('button', { name: 'Отказаться', exact: true }).click()
+    assert.ok((await page.context().cookies(base)).some(cookie => cookie.name === 'gm_analytics' && cookie.value === 'no'))
     await page.goto(base + '/chat')
     if (scheme === 'https') {
       assert.equal(await page.evaluate(() => performance.getEntriesByType('navigation')[0].nextHopProtocol), 'h2')
