@@ -47,7 +47,7 @@ const legalSeo: Record<LegalDocument, { title: string; description: string }> = 
   cookies: {
     title: 'Файлы cookie и данные браузера · GupkaMentor',
     description:
-      'Настройки cookie и согласия на статистику посещений в GupkaMentor.',
+      'Узнайте, какие cookie использует GupkaMentor, зачем нужна статистика посещений и как разрешить или отключить аналитику в браузере.',
   },
 }
 
