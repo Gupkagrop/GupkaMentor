@@ -13,16 +13,18 @@ type ExampleProps = {
 
 function Example({ title, detail, scene, children }: ExampleProps) {
   const reduced = useReducedMotion()
+  const [near, setNear] = useState(false)
   return (
     <motion.article
       className="gm-bento-card"
       initial={reduced ? false : { opacity: 0, y: 22 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.12 }}
+      onViewportEnter={() => setNear(true)}
+      viewport={{ once: true, amount: 0.01, margin: '160px' }}
       transition={{ duration: reduced ? 0 : 0.52, ease: [0.23, 1, 0.32, 1] }}
     >
       <h3 className="gm-bento-title">{title} <span className="gm-bento-title-muted">{detail}</span></h3>
-      <div className={`gm-bento-stage gm-example gm-example-${scene}`}>
+      <div className={`gm-bento-stage gm-example gm-example-${scene}${near?' is-near':''}`}>
         <div className="gm-bento-preview">{children}</div>
       </div>
     </motion.article>

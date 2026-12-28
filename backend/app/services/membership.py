@@ -19,6 +19,7 @@ from app.storage.models import (
     Project,
     ProjectMember,
     ProjectWorkspace,
+    SectionOwner,
     Sprint,
     TeamReview,
     User,
@@ -268,6 +269,11 @@ async def remove_project_member(
                 status_code=409,
             )
 
+        await session.execute(
+            delete(SectionOwner).where(
+                SectionOwner.project_id == project_id, SectionOwner.user_id == target_user_id
+            )
+        )
         await session.delete(target_member)
         await session.execute(
             delete(ProjectWorkspace).where(

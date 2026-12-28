@@ -178,6 +178,28 @@ async def test_first_message_atomic_create_rollback_sort_and_limit(
         assert limited.status_code == 200
         assert len(limited.json()["turns"]) == 1
         assert limited.json()["turns"][0]["user_message"]["client_message_id"] == "cm-2"
+        found = await client.get(
+            f"/api/v1/projects/{p1}/dialogs/{dlg2_id}", params={"q": "УТОЧНИ"}, headers=_auth(tok1)
+        )
+        assert found.status_code == 200
+        assert [turn["user_message"]["client_message_id"] for turn in found.json()["turns"]] == [
+            "cm-2"
+        ]
+        anchor = limited.json()["turns"][0]["user_message"]["id"]
+        previous = await client.get(
+            f"/api/v1/projects/{p1}/dialogs/{dlg2_id}",
+            params={"limit": 1, "before": anchor},
+            headers=_auth(tok1),
+        )
+        assert previous.status_code == 200
+        assert len(previous.json()["turns"]) == 1
+        assert previous.json()["turns"][0]["user_message"]["id"] != anchor
+        missing = await client.get(
+            f"/api/v1/projects/{p1}/dialogs/{dlg2_id}",
+            params={"limit": 1, "before": "missing"},
+            headers=_auth(tok1),
+        )
+        assert missing.status_code == 404
 
 
 async def test_first_message_retry_after_failed_and_queued_turns(

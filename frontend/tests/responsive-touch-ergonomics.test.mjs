@@ -282,6 +282,7 @@ test('WorkspacePanel, StoryMap и Sprints содержат тач-перенос
 test('WorkspaceSidebar в компактном drawer показывает быстрые ссылки на Проекты и Свободный чат', () => {
   const ctx = {
     state: {
+      profile: { id: 'user-local' },
       collapsed: false,
       isCompactViewport: true,
       mobileNavOpen: true,

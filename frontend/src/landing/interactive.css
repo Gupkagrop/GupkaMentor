@@ -1632,10 +1632,10 @@
 .gm-landing .gm-bento-chip:nth-child(3n)[aria-pressed="false"] svg { color: var(--gm-i-ok-fg); }
 .gm-landing .gm-bento-chip:nth-child(3n+1)[aria-pressed="false"] svg { color: var(--gm-i-warn-fg); }
 .gm-landing .gm-example { background-size: cover; background-position: center; }
-.gm-landing .gm-example-sources { background-image: url('./assets/stage-discovery.webp'); }
-.gm-landing .gm-example-stories { background-image: url('./assets/stage-design.webp'); }
-.gm-landing .gm-example-capacity { background-image: url('./assets/bento-horizon.webp'); }
-.gm-landing .gm-example-draft { background-image: url('./assets/stage-delivery.webp'); }
+.gm-landing .gm-example-sources.is-near { background-image: url('./assets/stage-discovery.webp'); }
+.gm-landing .gm-example-stories.is-near { background-image: url('./assets/stage-design.webp'); }
+.gm-landing .gm-example-capacity.is-near { background-image: url('./assets/bento-horizon.webp'); }
+.gm-landing .gm-example-draft.is-near { background-image: url('./assets/stage-delivery.webp'); }
 
 .gm-landing .gm-example .gm-bento-preview {
   display: grid;

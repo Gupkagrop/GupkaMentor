@@ -36,3 +36,16 @@ export function zoom(view: View, factor: number, x: number, y: number): View {
   const scale = Math.min(3, Math.max(.1, view.scale * factor))
   return { x: x + (view.x - x) * scale / view.scale, y: y + (view.y - y) * scale / view.scale, scale }
 }
+
+/** Последняя сохранённая версия каждого документа на выбранный момент. */
+export function versionsAt(history: RecordEntry[], at: string): RecordEntry[] {
+  const cutoff = Date.parse(at)
+  if (!Number.isFinite(cutoff)) return []
+  const latest = new Map<string, RecordEntry>()
+  for (const entry of history) {
+    if (!entry.artifact || !entry.version || Date.parse(entry.date) > cutoff) continue
+    const old = latest.get(entry.artifact)
+    if (!old || Date.parse(entry.date) > Date.parse(old.date) || (Date.parse(entry.date) === Date.parse(old.date) && entry.version > (old.version ?? 0))) latest.set(entry.artifact, entry)
+  }
+  return [...latest.values()]
+}

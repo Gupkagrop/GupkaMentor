@@ -33,3 +33,17 @@
   .gm-project-row .gm-pin { align-self:end }
   .gm-project-row .ev-button { align-self:start }
 }
+
+.gm-policy { display:grid; gap:16px; max-width:860px; color:var(--gm-body); line-height:1.55 }
+.gm-policy fieldset.ev-row { border:1px solid var(--gm-edge);border-radius:16px;min-width:0;padding:14px;gap:14px;align-items:end }
+.gm-policy fieldset legend { font-weight:550; color:var(--gm-heading); padding:0 6px }
+.gm-policy .ev-row label { display:grid; min-width:0; gap:5px;flex:1 1 152px }
+.gm-policy .ev-row label:has([type=checkbox]) { display:flex; align-items:center;min-height:44px;cursor:pointer }
+.gm-policy .ev-row input[type=checkbox] { min-width:18px; min-height:18px; width:18px; height:18px; accent-color:var(--gm-accent-blue) }
+.gm-policy :is(input[type=number],input[type=text],textarea) {width:100%;box-sizing:border-box}
+.gm-policy details {border-block-start:1px solid var(--gm-edge);padding-top:8px}
+.gm-policy summary {cursor:pointer;line-height:2.8;color:var(--gm-heading);font-weight:550}
+.gm-policy details>button,.gm-policy>button {margin-top:10px;justify-self:start;min-height:44px;padding:8px 14px;border:1px solid var(--gm-edge);border-radius:12px;background:var(--gm-raised);color:var(--gm-heading);cursor:pointer}
+.gm-policy>button:enabled {background:var(--gm-key-dark-bg);color:var(--gm-key-dark-fg)}
+.map-history p { color:var(--gm-body);line-height:1.5;margin:8px 0 16px }
+.map-history label {font-weight:550}

@@ -1,6 +1,7 @@
 import { MAX_MESSAGE_CHARS, MESSAGE_LIMIT_NOTICE, messageCounter, messageLength } from '../api/messageLimits'
 import { AnswerTools, RolePicker } from '../platform/AnswerTools'
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -45,9 +46,12 @@ import { routePath } from '../router'
 import type { HeaderAccountProps } from '../ui'
 import { ChatMarkdown } from './ChatMarkdown'
 import './chat.css'
-import { useConversationScroll } from './useConversationScroll'
+import { latestReply, useConversationScroll } from './useConversationScroll'
 import { draftKey, readDraft, writeDraft } from './draftStorage'
 import { useLocalDraft } from './useLocalDraft'
+import { ConnectionNotice } from './ConnectionNotice'
+import { exportConversation, messageDay, quoteMessage } from './conversationTools'
+import { listAllThreads } from './listAllThreads'
 import { useMessagePins } from './useMessagePins'
 
 export type StandaloneChatPageProps = HeaderAccountProps & {
@@ -84,6 +88,11 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
   const [activeThread, setActiveThread] = useState<ChatThreadOut | null>(null)
   const [messages, setMessages] = useState<ChatMessageOut[]>([])
   const [threadLoading, setThreadLoading] = useState(false)
+  const [olderLoading, setOlderLoading] = useState(false)
+  const olderRequest = useRef<string | null>(null)
+  const activeThreadIdRef = useRef(threadId)
+  activeThreadIdRef.current = threadId
+  const [allLoaded, setAllLoaded] = useState(false)
 
   // Черновые настройки для ещё не созданного треда
   const [draftProjectId, setDraftProjectId] = useState<string>('')
@@ -94,10 +103,16 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
 
   // Композер и вложения
   const localDraftKey = draftKey(shellProps.profile?.id ?? 'anonymous', threadId)
-  const [composer, setComposer] = useLocalDraft(localDraftKey)
+  const [composer, setComposer, draftSaved, draftConflict, resolveDraftConflict] = useLocalDraft(localDraftKey)
   const [messageSearch, setMessageSearch] = useState('')
+  const [branches, setBranches] = useState<Array<{ id: string; title: string }>>([])
+  const [branchEdit, setBranchEdit] = useState<{ id: string; text: string } | null>(null)
+  const [branchBusy, setBranchBusy] = useState(false)
+  const [searchMessages, setSearchMessages] = useState<ChatMessageOut[]>([])
+  const [searchLoading, setSearchLoading] = useState(false)
   const pins = useMessagePins(shellProps.profile?.id ?? 'anonymous', threadId)
   const [attachments, setAttachments] = useState<ChatAttachmentInput[]>([])
+  const [filesToRestore, setFilesToRestore] = useState<string[]>([])
   const [extractBusy, setExtractBusy] = useState(false)
   const [dragActive, setDragActive] = useState(false)
 
@@ -125,7 +140,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
   const abortRef = useRef<AbortController | null>(null)
   const skipNextLoadIdRef = useRef<string | null>(null)
   // После первого ответа меняется URL того же диалога.
-  const scroll = useConversationScroll(threadId, skipNextLoadIdRef.current === threadId)
+  const scroll = useConversationScroll(threadId, skipNextLoadIdRef.current === threadId, messageSearch.trim()||pins.showPinned?undefined:latestReply(messages))
   const retryRef = useRef<{ key: string; id: string } | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -134,7 +149,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
     setThreadsLoading(true)
     setThreadsError('')
     void Promise.all([
-      chatApi.listThreads({ limit: 100, signal: controller.signal }),
+      listAllThreads(controller.signal),
       projectApi.listProjects(controller.signal).catch(() => [] as ProjectOut[]),
     ])
       .then(([threadItems, projectItems]) => {
@@ -152,7 +167,18 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
   }, [])
 
   useEffect(() => {
+    setAttachments([])
+    try {
+      const saved: unknown = JSON.parse(readDraft(localDraftKey + '.files') || '[]')
+      setFilesToRestore(Array.isArray(saved) ? saved.filter((name): name is string => typeof name === 'string').slice(0, MAX_CHAT_ATTACHMENTS) : [])
+    } catch { setFilesToRestore([]) }
+  }, [localDraftKey])
+
+  useEffect(() => {
     setMessageSearch('')
+    setAllLoaded(false)
+    olderRequest.current = null
+    setOlderLoading(false)
     if (threadId && skipNextLoadIdRef.current === threadId) {
       skipNextLoadIdRef.current = null
       return
@@ -177,11 +203,12 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
     setThreadLoading(true)
     setChatError('')
     void chatApi
-      .getThread(threadId, controller.signal)
+      .getThread(threadId, controller.signal, { limit: 50 })
       .then(detail => {
         if (controller.signal.aborted) return
         setActiveThread(detail.thread)
         setMessages(detail.messages)
+        setAllLoaded(detail.messages.length >= detail.thread.message_count)
         setSystemPromptInput(detail.thread.system_prompt)
         setThreadLoading(false)
       })
@@ -196,6 +223,31 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
   }, [threadId])
 
   useEffect(() => {
+    setBranchEdit(null)
+    if (!threadId) { setBranches([]); return }
+    const controller = new AbortController()
+    void chatApi.listBranches(threadId, controller.signal).then(result => {
+      if (!controller.signal.aborted) setBranches(result)
+    }).catch(() => { if (!controller.signal.aborted) setBranches([]) })
+    return () => controller.abort()
+  }, [threadId])
+
+  useEffect(() => {
+    const query = messageSearch.trim()
+    if (!threadId || !query) { setSearchMessages([]); setSearchLoading(false); return }
+    const controller = new AbortController()
+    setSearchLoading(true)
+    const timer = window.setTimeout(() => {
+      void chatApi.getThread(threadId, controller.signal, { q: query.slice(0, 200) }).then(detail => {
+        if (!controller.signal.aborted) setSearchMessages(detail.messages)
+      }).catch(error => {
+        if (!controller.signal.aborted) setChatError(errorMessage(error, 'Не удалось выполнить поиск.'))
+      }).finally(() => { if (!controller.signal.aborted) setSearchLoading(false) })
+    }, 250)
+    return () => { controller.abort(); window.clearTimeout(timer) }
+  }, [messageSearch, threadId])
+
+  useEffect(() => {
     if (!drawerOpen) return
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') setDrawerOpen(false)
@@ -205,6 +257,27 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
   }, [drawerOpen])
 
   useEffect(() => () => abortRef.current?.abort(), [])
+
+  async function loadHistory(all: boolean) {
+    if (!threadId || !messages.length || olderRequest.current || allLoaded) return
+    const requestedThread = threadId
+    olderRequest.current = requestedThread
+    setOlderLoading(true)
+    try {
+      const detail = await chatApi.getThread(threadId, undefined, all ? undefined : { limit: 50, before: messages[0].id })
+      if (requestedThread !== activeThreadIdRef.current) return
+      scroll.prepend(() => setMessages(current => {
+        const seen = new Set(current.map(item => item.id))
+        return [...detail.messages.filter(item => !seen.has(item.id)), ...current]
+      }))
+      if (all || detail.messages.length < 50) setAllLoaded(true)
+    } catch (error) {
+      if (requestedThread === activeThreadIdRef.current) setChatError(errorMessage(error, 'Не удалось загрузить историю.'))
+    } finally {
+      if (olderRequest.current === requestedThread) olderRequest.current = null
+      if (requestedThread === activeThreadIdRef.current) setOlderLoading(false)
+    }
+  }
 
   const filteredThreads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -257,14 +330,18 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
             pii_redacted: extracted.pii_redacted,
           })
         }
-        setAttachments(prev => [...prev, ...added].slice(0, MAX_CHAT_ATTACHMENTS))
+        const next = [...attachments, ...added].slice(0, MAX_CHAT_ATTACHMENTS)
+        setAttachments(next)
+        setFilesToRestore(current => current.filter(name => !added.some(item => item.filename === name)))
+        const remainingNames = filesToRestore.filter(name => !added.some(item => item.filename === name))
+        writeDraft(localDraftKey + '.files', JSON.stringify([...remainingNames, ...next.map(item => item.filename)]))
       } catch (error) {
         setChatError(errorMessage(error, 'Не удалось обработать прикреплённый файл.'))
       } finally {
         setExtractBusy(false)
       }
     },
-    [attachments.length],
+    [attachments, filesToRestore, localDraftKey],
   )
 
   const handleDrop = useCallback(
@@ -364,7 +441,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
 
   const handleSend = useCallback(async (repeatText?: string) => {
     const content = (repeatText ?? composer).trim()
-    if (!content || remaining || sending || sendLockRef.current || extractBusy || threadLoading || (threadId && !activeThread) || messageLength(content) > MAX_MESSAGE_CHARS) return
+    if (!content || remaining || sending || sendLockRef.current || extractBusy || (repeatText === undefined && filesToRestore.length > 0) || threadLoading || (threadId && !activeThread) || messageLength(content) > MAX_MESSAGE_CHARS) return
     sendLockRef.current = true
 
     const controller = new AbortController()
@@ -438,7 +515,11 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
       controller.signal.throwIfAborted()
       retryRef.current = null
       writeDraft(localDraftKey + '.retry', '')
-      if (repeatText === undefined) setComposer('')
+      if (repeatText === undefined) {
+        setComposer('')
+        writeDraft(localDraftKey + '.files', '')
+        setFilesToRestore([])
+      }
       setActiveThread(response.thread)
       setMessages(prev => {
         const next = activeThread ? [...prev] : []
@@ -483,6 +564,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
     draftProjectId,
     draftSystemPrompt,
     extractBusy,
+    filesToRestore,
     localDraftKey,
     threadId,
     threadLoading,
@@ -761,12 +843,28 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
             </div>
           )}
 
+          {branches.length > 1 && <label className="conversation-search">Вариант диалога
+            <select aria-label="Вариант диалога" value={threadId} onChange={event => openThread(event.target.value)}>
+              {branches.map((branch, index) => <option key={branch.id} value={branch.id}>{index === 0 ? 'Исходный диалог' : `Вариант ${index}`}</option>)}
+            </select>
+          </label>}
           {messages.length > 0 && <div className="conversation-search">
             <span>Поиск в переписке</span>
-            <input type="search" aria-label="Поиск в переписке" value={messageSearch} placeholder="Найти сообщение" onChange={event => setMessageSearch(event.target.value)} />
-            <button type="button" aria-pressed={pins.showPinned} onClick={() => pins.setShowPinned(!pins.showPinned)}>Закреплённые {pins.pins.length}</button>
+            <input type="search" aria-label="Поиск в переписке" maxLength={200} value={messageSearch} placeholder="Найти сообщение" onChange={event => setMessageSearch(event.target.value)} />
+            <button type="button" disabled={olderLoading} onClick={() => void (async () => {
+              try {
+                const items = threadId && !allLoaded ? (await chatApi.getThread(threadId)).messages : messages
+                exportConversation(activeThread?.title ?? 'Чат', items.map(item => ({ role: item.role === 'user' ? 'Вы' : 'Ассистент', text: item.content })))
+              } catch (error) { setChatError(errorMessage(error, 'Не удалось экспортировать историю.')) }
+            })()}>Экспорт</button>
+            <button type="button" aria-pressed={pins.showPinned} onClick={() => { if (!pins.showPinned) void loadHistory(true); pins.setShowPinned(!pins.showPinned) }}>Закреплённые {pins.pins.length}</button>
           </div>}
-          <div className="chat-messages" role="log" aria-label="Переписка" {...scroll.list}>
+          <div className="chat-messages" role="log" aria-label="Переписка" {...scroll.list} onScroll={event => {
+            scroll.list.onScroll()
+            if (event.currentTarget.scrollTop < 80 && !threadLoading && !sending && !messageSearch.trim() && !pins.showPinned) void loadHistory(false)
+          }}>
+            {searchLoading && <p role="status">Поиск по истории…</p>}
+            {!allLoaded && !messageSearch.trim() && messages.length > 0 && <button type="button" className="chat-bar-btn" disabled={olderLoading} onClick={() => void loadHistory(false)}>{olderLoading ? 'Загрузка…' : 'Загрузить предыдущие сообщения'}</button>}
             {threadLoading && <p className="chat-empty-state" role="status">Загрузка сообщений…</p>}
 
             {!threadLoading && !sending && messages.length === 0 && (
@@ -795,16 +893,41 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
               </div>
             )}
 
-            {messages.map((msg, index) => ({msg, index})).filter(({msg}) => (!pins.showPinned || pins.pins.includes(msg.id)) && msg.content.toLocaleLowerCase().includes(messageSearch.trim().toLocaleLowerCase())).map(({msg, index}) => (
-              <article
-                key={msg.id}
-                className={msg.role === 'user' ? 'chat-msg chat-msg--user' : 'chat-msg chat-msg--assistant'}
-              >
+            {(messageSearch.trim() ? searchMessages : messages).map((msg, index) => ({msg, index})).filter(({msg}) => !pins.showPinned || pins.pins.includes(msg.id)).map(({msg, index}) => (
+              <Fragment key={msg.id}>
+              {messageDay(msg.created_at) && messageDay(msg.created_at) !== messageDay((messageSearch.trim() ? searchMessages : messages)[index - 1]?.created_at) && <div className="conversation-date">{messageDay(msg.created_at)}</div>}
+              <article data-response={msg.id} className={msg.role === 'user' ? 'chat-msg chat-msg--user' : 'chat-msg chat-msg--assistant'}>
                 <div className="chat-msg-meta">
                   <span>{msg.role === 'user' ? 'Вы' : 'Ассистент'}</span>
                   {msg.model_id && <span className="chat-msg-model">{msg.model_id}</span>}
+                  {msg.role === 'user' && msg.attachments_meta.length === 0 && <button type="button" className="conversation-pin" disabled={sending} onClick={() => setBranchEdit({ id: msg.id, text: msg.content })}>Изменить и создать вариант</button>}
+                  <button type="button" className="conversation-pin" disabled={sending} onMouseDown={event => event.preventDefault()} onClick={event => {
+                    const article = event.currentTarget.closest('article')
+                    if (article) {
+                      const next = [composer, quoteMessage(article, msg.content)].filter(Boolean).join('\n\n')
+                      if (messageLength(next) > MAX_MESSAGE_CHARS) setLimitExceeded(true)
+                      else setComposer(next)
+                    }
+                  }}>Цитировать</button>
                   <button type="button" className="conversation-pin" aria-pressed={pins.pins.includes(msg.id)} onClick={() => pins.toggle(msg.id)}>{pins.pins.includes(msg.id) ? 'Открепить' : 'Закрепить'}</button>
                 </div>
+                {branchEdit?.id === msg.id && <div>
+                  <textarea aria-label="Изменённое сообщение" value={branchEdit.text} maxLength={MAX_MESSAGE_CHARS} onChange={event => setBranchEdit({ id: msg.id, text: event.target.value })} />
+                  <button type="button" className="conversation-pin" disabled={branchBusy || !branchEdit.text.trim()} onClick={() => void (async () => {
+                    if (!threadId || !branchEdit.text.trim()) return
+                    setBranchBusy(true)
+                    try {
+                      const created = await chatApi.createBranch(threadId, msg.id)
+                      const key = draftKey(shellProps.profile?.id ?? 'anonymous', created.id)
+                      if (!writeDraft(key, branchEdit.text)) { setChatError('Вариант создан, но черновик не сохранился. Скопируйте изменённый текст и откройте вариант из списка.'); setThreads(prev => sortThreads([created, ...prev])); return }
+                      setThreads(prev => sortThreads([created, ...prev]))
+                      setBranchEdit(null)
+                      openThread(created.id)
+                    } catch (error) { setChatError(errorMessage(error, 'Не удалось создать вариант.')) }
+                    finally { setBranchBusy(false) }
+                  })()}>Создать вариант с черновиком</button>
+                  <button type="button" className="conversation-pin" onClick={() => setBranchEdit(null)}>Отмена</button>
+                </div>}
                 {msg.attachments_meta.length > 0 && (
                   <div className="chat-msg-attachments">
                     {msg.attachments_meta.map((att, idx) => (
@@ -819,12 +942,13 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
                 {msg.role === 'assistant' ? (
                   <><ChatMarkdown content={msg.content} />
                     <AnswerTools key={msg.id} source="chat" initial={msg.my_rating} id={msg.id} text={msg.content} projects={projects}/>
-                    {messages[index - 1]?.role === 'user' && messages[index - 1].attachments_meta.length === 0 && <button type="button" className="conversation-pin" disabled={sending || threadLoading}
+                    {!messageSearch.trim() && messages[index - 1]?.role === 'user' && messages[index - 1].attachments_meta.length === 0 && <button type="button" className="conversation-pin" disabled={sending || threadLoading}
                       onClick={() => void handleSend(messages[index - 1].content)}>Ответить заново в текущем контексте</button>}</>
                 ) : (
                   <p className="chat-user-text">{msg.content}</p>
                 )}
               </article>
+              </Fragment>
             ))}
 
             {sending && <article className="chat-msg chat-msg--user">
@@ -846,6 +970,10 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
           </div>
           {scroll.jump}
 
+          <ConnectionNotice />
+          {filesToRestore.length > 0 && <div role="status">После перезагрузки выберите файлы заново: {filesToRestore.join(', ')}. <button type="button" className="chat-bar-btn" onClick={() => fileInputRef.current?.click()}>Выбрать файлы</button> <button type="button" className="chat-bar-btn" onClick={() => { setFilesToRestore([]); writeDraft(localDraftKey + '.files', attachments.length ? JSON.stringify(attachments.map(item => item.filename)) : '') }}>Продолжить без них</button></div>}
+          {draftConflict && <div role="alert">Черновик изменён в другой вкладке. <button type="button" className="chat-bar-btn" onClick={() => resolveDraftConflict(false)}>Оставить текущий</button> <button type="button" className="chat-bar-btn" onClick={() => resolveDraftConflict(true)}>Взять из другой вкладки</button></div>}
+          {!draftSaved && <p role="alert">Не удалось сохранить черновик в браузере. Скопируйте текст перед закрытием страницы и проверьте настройки хранилища.</p>}
           {chatError && (
             <div className="chat-error" role="alert">
               <span>{chatError}</span>
@@ -884,7 +1012,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
                       type="button"
                       className="chat-chip-remove"
                       aria-label={`Убрать файл ${att.filename}`}
-                      onClick={() => setAttachments(prev => prev.filter((_, i) => i !== idx))}
+                      onClick={() => { const next = attachments.filter((_, i) => i !== idx); setAttachments(next); const names = [...filesToRestore, ...next.map(item => item.filename)]; writeDraft(localDraftKey + '.files', names.length ? JSON.stringify(names) : '') }}
                     >
                       <X size={12} aria-hidden="true" />
                     </button>
@@ -958,7 +1086,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
                 <button
                   type="button"
                   className="chat-send-btn"
-                  disabled={!composer.trim() || extractBusy || remaining > 0 || threadLoading || Boolean(threadId && !activeThread)}
+                  disabled={!composer.trim() || extractBusy || filesToRestore.length > 0 || remaining > 0 || threadLoading || Boolean(threadId && !activeThread)}
                   onClick={() => void handleSend()}
                 >
                   <Send size={14} aria-hidden="true" />

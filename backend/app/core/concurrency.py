@@ -25,6 +25,19 @@ class RuntimeLocks:
     chat_thread_inflight: set[str] = field(default_factory=set)
     chat_first_message_inflight: set[tuple[str, str]] = field(default_factory=set)
 
+    failures: dict[str, tuple[int, float]] = field(default_factory=dict)
+
+    def provider_failure(self, name: str, now: float) -> None:
+        count, last = self.failures.get(name, (0, now))
+        self.failures[name] = (count + 1 if now - last <= 120 else 1, now)
+
+    def provider_paused(self, name: str, now: float) -> bool:
+        count, last = self.failures.get(name, (0, 0))
+        return count >= 3 and now - last < 60
+
+    def provider_success(self, name: str) -> None:
+        self.failures.pop(name, None)
+
     def get_provider_semaphore(
         self,
         provider_name: str,

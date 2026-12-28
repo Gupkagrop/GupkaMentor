@@ -92,7 +92,7 @@ async function fetchInitialWorkspaceData(
   let activeDialog: DialogDetailOut | null = null
   if (savedDialogId && dialogs.some(dialog => dialog.id === savedDialogId)) {
     try {
-      activeDialog = await trainerApi.getDialog(projectId, savedDialogId, signal)
+      activeDialog = await trainerApi.getDialog(projectId, savedDialogId, signal, { limit: 50 })
     } catch (error) {
       if (signal.aborted) throw error
       if (!(error instanceof ApiError && error.status === 404)) throw error

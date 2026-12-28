@@ -1,10 +1,12 @@
 import { useElapsed } from '../useGeneration'
-import { useConversationScroll } from '../chat/useConversationScroll'
+import { latestReply, useConversationScroll } from '../chat/useConversationScroll'
 import { useMessagePins } from '../chat/useMessagePins'
+import { ConnectionNotice } from '../chat/ConnectionNotice'
+import { exportConversation, messageDay, quoteMessage } from '../chat/conversationTools'
 import { MAX_MESSAGE_CHARS, MESSAGE_LIMIT_NOTICE, messageCounter, messageLength } from '../api/messageLimits'
 import { AnswerTools } from '../platform/AnswerTools'
 import { ProposalChanges } from './ProposalChanges'
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { MAX_IMPORT_FILE_BYTES, type MaterialImportOptions } from '../api/artifacts'
 import { BACKLOG_TYPE_LABELS } from '../api/backlog'
 import { errorMessage } from '../api/client'
@@ -13,6 +15,8 @@ export { sprintPreviewCapacity } from '../api/sprints'
 import { TEAM_REVIEW_KIND_LABELS } from '../api/teamReviews'
 import {
   TRAINER_MODE_LABELS,
+  trainerApi,
+  dialogDetailToView,
   stagePrompt,
   starterPrompts,
   type Dialog,
@@ -266,6 +270,7 @@ export const TRAINER_STYLES: ReadonlyArray<{
 ] as const
 
 type TrainerProps = {
+  projectId: string
   userId: string
   dialog?: Dialog
   draft: string
@@ -760,6 +765,7 @@ export function isSingleInsertedLineBreak(previous: string, next: string): boole
 }
 
 export function Trainer({
+  projectId,
   userId,
   dialog,
   draft,
@@ -801,8 +807,35 @@ export function Trainer({
 }: TrainerProps) {
   const stage = stagePrompt(mode)
   const [messageSearch, setMessageSearch] = useState('')
+  const [searchMessages, setSearchMessages] = useState<Message[]>([])
+  const [searchLoading, setSearchLoading] = useState(false)
+  const [visibleCount, setVisibleCount] = useState(100)
+  const [olderMessages, setOlderMessages] = useState<Message[]>([])
+  const olderOwner = useRef<string | undefined>(dialog?.id)
+  const [historyDone, setHistoryDone] = useState(false)
+  const [historyError, setHistoryError] = useState('')
+  const historyRequest = useRef<string | null>(null)
+  const currentDialogId = useRef(dialog?.id)
+  currentDialogId.current = dialog?.id
+  const allMessages = [...(olderOwner.current === dialog?.id ? olderMessages : []).filter(item => !dialog?.messages.some(message => message.id === item.id)), ...(dialog?.messages ?? [])]
+  const displayedMessages = messageSearch.trim() ? searchMessages : allMessages
   const pins = useMessagePins(userId, dialog?.id)
-  useEffect(() => { setMessageSearch('') }, [dialog?.id])
+  useEffect(() => { setMessageSearch(''); setVisibleCount(100); setOlderMessages([]); setHistoryDone(false); setHistoryError(''); historyRequest.current = null; olderOwner.current = dialog?.id }, [dialog?.id])
+  useEffect(() => {
+    const query = messageSearch.trim()
+    const id = dialog?.id
+    if (!id || !query) { setSearchMessages([]); setSearchLoading(false); return }
+    const controller = new AbortController()
+    setSearchLoading(true)
+    const timer = window.setTimeout(() => {
+      void trainerApi.getDialog(projectId, id, controller.signal, { q: query.slice(0, 200) }).then(detail => {
+        if (!controller.signal.aborted) setSearchMessages(dialogDetailToView(detail).messages)
+      }).catch(error => {
+        if (!controller.signal.aborted) setHistoryError(errorMessage(error, 'Не удалось выполнить поиск.'))
+      }).finally(() => { if (!controller.signal.aborted) setSearchLoading(false) })
+    }, 250)
+    return () => { controller.abort(); window.clearTimeout(timer) }
+  }, [messageSearch, dialog?.id, projectId])
   useEffect(() => {
     if (busy) { setMessageSearch(''); pins.setShowPinned(false) }
   }, [busy, pins.setShowPinned])
@@ -821,7 +854,29 @@ export function Trainer({
       : null
   const activeStyle = TRAINER_STYLES.find(item => item.id === style) ?? TRAINER_STYLES[1]
   const styleRefs = useRef<Array<HTMLButtonElement | null>>([])
-  const scroll = useConversationScroll(dialog?.id)
+  const scroll = useConversationScroll(dialog?.id,false,messageSearch.trim()||pins.showPinned?undefined:latestReply(dialog?.messages))
+  async function loadHistory(all = false) {
+    if (!dialog || historyRequest.current || historyDone) return
+    const id = dialog.id
+    const first = allMessages.find(item => item.role === 'user')
+    if (!first) return
+    historyRequest.current = id
+    setHistoryError('')
+    try {
+      const page = await trainerApi.getDialog(projectId, id, undefined, all ? undefined : { limit: 50, before: first.id })
+      if (currentDialogId.current !== id) return
+      const previous = dialogDetailToView(page).messages
+      scroll.prepend(() => setOlderMessages(current => {
+        if (all) return previous
+        const known = new Set(current.map(item => item.id))
+        return [...previous.filter(item => !known.has(item.id)), ...current]
+      }))
+      if (all || page.turns.length < 50) setHistoryDone(true)
+    } catch (error) {
+      if (currentDialogId.current === id) setHistoryError(errorMessage(error, 'Не удалось загрузить историю.'))
+    } finally { if (historyRequest.current === id) historyRequest.current = null }
+  }
+
   const quickImportRef = useRef<HTMLInputElement>(null)
   const [quickImporting, setQuickImporting] = useState(false)
   const [quickImportNotice, setQuickImportNotice] = useState('')
@@ -937,7 +992,9 @@ export function Trainer({
     <div className={mode !== 'general' ? 'trainer trainer--context' : 'trainer'}>
       <div className="trainer-conversation-bar" role="status">
         <div className="trainer-bar-title">
-          {dialog?.messages.length ? (
+          {searchLoading && <p role="status">Поиск по истории…</p>}
+      {historyError && <p className="field-error" role="alert">{historyError}</p>}
+      {dialog?.messages.length ? (
             <span className="trainer-conversation-active">
               <span className="trainer-conversation-dot" aria-hidden="true" />
               <span>Диалог: {dialog.title}</span>
@@ -1002,21 +1059,45 @@ export function Trainer({
         </div>
         <p className="trainer-style-hint">{activeStyle.description}</p>
       </div>
+      <ConnectionNotice />
       {Boolean(dialog?.messages.length) && <div className="conversation-search">
         <span>Поиск в переписке</span>
-        <input type="search" aria-label="Поиск в переписке" value={messageSearch} placeholder="Найти сообщение" onChange={event => setMessageSearch(event.target.value)} />
-        <button type="button" aria-pressed={pins.showPinned} onClick={() => pins.setShowPinned(!pins.showPinned)}>Закреплённые {pins.pins.length}</button>
+        <input type="search" aria-label="Поиск в переписке" maxLength={200} value={messageSearch} placeholder="Найти сообщение" onChange={event => setMessageSearch(event.target.value)} />
+        <button type="button" onClick={() => void (async () => {
+          if (!dialog) return
+          try {
+            const full = dialogDetailToView(await trainerApi.getDialog(projectId, dialog.id))
+            exportConversation(full.title, full.messages.map(item => ({ role: item.role === 'user' ? 'Вы' : 'Наставник', text: item.text })))
+          } catch (error) { setHistoryError(errorMessage(error, 'Не удалось экспортировать историю.')) }
+        })()}>Экспорт</button>
+        <button type="button" aria-pressed={pins.showPinned} onClick={() => { if (!pins.showPinned) void loadHistory(true); pins.setShowPinned(!pins.showPinned) }}>Закреплённые {pins.pins.length}</button>
       </div>}
       {dialog?.messages.length ? (
-        <div className="trainer-messages" role="log" aria-label="Диалог с ИИ-тренером" {...scroll.list}>
-          {dialog.messages.map((message, index) => ({ message, index })).filter(({ message }) => (!pins.showPinned || pins.pins.includes(message.id)) && message.text.toLocaleLowerCase().includes(messageSearch.trim().toLocaleLowerCase())).map(({ message, index }) => (
-            <div className={`trainer-message trainer-message--${message.role}`} key={`${dialog.id}-${message.id}-${index}`}>
+        <div className="trainer-messages" role="log" aria-label="Диалог с ИИ-тренером" {...scroll.list} onScroll={event => {
+          scroll.list.onScroll()
+          if (event.currentTarget.scrollTop < 80 && !messageSearch.trim() && !pins.showPinned && (allMessages.length > visibleCount || (!historyDone && allMessages.filter(item => item.role === 'user').length >= 50))) {
+            allMessages.length > visibleCount ? scroll.prepend(() => setVisibleCount(count => count + 100)) : void loadHistory()
+          }
+        }}>
+          {!messageSearch.trim() && !pins.showPinned && (allMessages.length > visibleCount || (!historyDone && allMessages.filter(item => item.role === 'user').length >= 50)) && <button type="button" className="conversation-pin" onClick={() => allMessages.length > visibleCount ? scroll.prepend(() => setVisibleCount(count => count + 100)) : void loadHistory()}>Загрузить предыдущие сообщения</button>}
+          {displayedMessages.map((message, index) => ({ message, index })).filter(({ message, index }) => (messageSearch.trim() || pins.showPinned || index >= displayedMessages.length - visibleCount) && (!pins.showPinned || pins.pins.includes(message.id)) && message.text.toLocaleLowerCase().includes(messageSearch.trim().toLocaleLowerCase())).map(({ message, index }) => (
+            <Fragment key={`${dialog.id}-${message.id}-${index}`}>
+            {messageDay(message.created_at) && messageDay(message.created_at) !== messageDay(displayedMessages[index - 1]?.created_at) && <div className="conversation-date">{messageDay(message.created_at)}</div>}
+            <div data-response={message.id} className={`trainer-message trainer-message--${message.role}`}>
               {message.role === 'trainer' && (
                 <span className="trainer-avatar" aria-hidden="true">
                   <Icon name="trainer" />
                 </span>
               )}
               <div className="trainer-message-body">
+                <button type="button" className="conversation-pin" disabled={busy} onMouseDown={event => event.preventDefault()} onClick={event => {
+                  const container = event.currentTarget.closest('.trainer-message')
+                  if (container) {
+                    const next = [draft, quoteMessage(container, message.text)].filter(Boolean).join('\n\n')
+                    if (messageLength(next) > MAX_MESSAGE_CHARS) setLimitExceeded(true)
+                    else onDraft(next)
+                  }
+                }}>Цитировать</button>
                 {message.id !== message.client_message_id && <button type="button" className="conversation-pin" aria-pressed={pins.pins.includes(message.id)} onClick={() => pins.toggle(message.id)}>{pins.pins.includes(message.id) ? 'Открепить' : 'Закрепить'}</button>}
                 {message.role === 'user' && message.author_name && (
                   <span className="trainer-author">{message.author_name}</span>
@@ -1029,9 +1110,9 @@ export function Trainer({
                 {message.role === 'trainer' ? (
                   <>{renderTrainerMarkdown(message.text)}
                     <AnswerTools source="trainer" id={message.id} initial={message.my_rating} text={message.text}/>
-                    {dialog.messages[index - 1]?.role === 'user' && <button type="button" className="conversation-pin" disabled={busy}
+                    {displayedMessages[index - 1]?.role === 'user' && <button type="button" className="conversation-pin" disabled={busy}
                       onClick={() => {
-                        const request = dialog.messages[index - 1]
+                        const request = displayedMessages[index - 1]
                         onSend(request.text, undefined, request.material_ids ?? [], true, { preserveComposer: true })
                       }}>Ответить заново в текущем контексте</button>}</>
                 ) : (
@@ -1089,7 +1170,7 @@ export function Trainer({
 
                 {(() => {
                   if (mode !== 'research_analysis' || multiTargets.length > 1) return null
-                  const fallback = latestResearchAnalysisFallback(dialog.messages, index)
+                  const fallback = latestResearchAnalysisFallback(allMessages, index)
                   if (!fallback) return null
                   const { request } = fallback
                   return <div className="trainer-recovery">
@@ -1161,6 +1242,7 @@ export function Trainer({
                 )}
               </div>
             </div>
+            </Fragment>
           ))}
           {busy && (
             <div className="trainer-live-card" role="status" aria-live="polite">

@@ -17,6 +17,9 @@ type Day = {
 
 export type StorageHealth = {
   history?: [number,number,number,number][]
+  service_memory_bytes?:number|null
+  service_peak_bytes?:number|null
+  service_max_bytes?:number|null
   memory_available_bytes?:number|null
   load_1m?:number|null
   state: 'ok' | 'stale' | 'missing' | 'unknown' | 'disabled'
@@ -95,6 +98,11 @@ export function StorageSummary({ storage }: { storage: StorageHealth }) {
   return <section className="admin-storage" aria-label="Хранилище">
     <div>
       {storage.memory_available_bytes!=null && <span>Доступно {Math.round(storage.memory_available_bytes/1048576)} МиБ RAM · нагрузка за минуту {storage.load_1m??'—'}</span>}
+      {storage.service_memory_bytes!=null&&<span>GupkaMentor · {Math.round(storage.service_memory_bytes/1048576)} МиБ
+        {storage.service_peak_bytes!=null&&' · пик '+Math.round(storage.service_peak_bytes/1048576)+' МиБ'}
+        {storage.service_max_bytes!=null&&' · предел '+Math.round(storage.service_max_bytes/1048576)+' МиБ'}</span>}
+      {storage.memory_available_bytes!=null&&storage.memory_available_bytes<192*1048576&&<span role="alert">Мало памяти для соседних сайтов и обновлений</span>}
+      {!low&&storage.free_bytes!=null&&storage.free_bytes<3*1024**3&&<span role="alert">Перед выпуском проверьте место для сборки и отката</span>}
       <span>Диск базы данных</span>
       <strong>{storage.free_bytes == null ? 'Нет данных' : number.format(storage.free_bytes / 1024 ** 3) + ' ГиБ свободно'}</strong>
       {low && <span role="alert">Осталось меньше 1 ГиБ</span>}

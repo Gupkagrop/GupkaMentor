@@ -8,6 +8,25 @@ from app.export_openapi import default_openapi_path
 
 _EXPECTED_ENDPOINTS: set[tuple[str, str]] = {
     ("GET", "/api/v1/health"),
+    ("DELETE", "/api/v1/projects/{project_id}/personal-shares/{share_id}"),
+    ("GET", "/api/v1/chat/threads/{thread_id}/branches"),
+    ("GET", "/api/v1/projects/{project_id}/personal-shares"),
+    ("GET", "/api/v1/shared-with-me"),
+    ("GET", "/api/v1/shared-with-me/{share_id}"),
+    ("POST", "/api/v1/chat/threads/{thread_id}/branches/{message_id}"),
+    ("POST", "/api/v1/projects/{project_id}/personal-shares"),
+    ("GET", "/api/v1/projects/{project_id}/approvals/history"),
+    ("GET", "/api/v1/projects/{project_id}/approvals/owners"),
+    ("GET", "/api/v1/projects/{project_id}/memory/impact"),
+    ("POST", "/api/v1/projects/{project_id}/approvals/{module}/comments"),
+    ("PUT", "/api/v1/projects/{project_id}/approvals/{module}/owner"),
+    ("GET", "/api/v1/projects/{project_id}/approvals"),
+    ("GET", "/api/v1/projects/{project_id}/memory/context"),
+    ("GET", "/api/v1/projects/{project_id}/memory/decisions"),
+    ("GET", "/api/v1/projects/{project_id}/memory/materials"),
+    ("POST", "/api/v1/projects/{project_id}/approvals/{module}/decision"),
+    ("PUT", "/api/v1/projects/{project_id}/approvals/{module}"),
+    ("PUT", "/api/v1/projects/{project_id}/memory/materials/{material_id}"),
     ("GET", "/api/v1/auth/registration-policy"),
     ("POST", "/api/v1/auth/invitations"),
     ("POST", "/api/v1/auth/register"),
@@ -84,6 +103,7 @@ _EXPECTED_ENDPOINTS: set[tuple[str, str]] = {
     ("POST", "/api/v1/projects"),
     ("GET", "/api/v1/projects/templates"),
     ("GET", "/api/v1/projects/hub"),
+    ("GET", "/api/v1/projects/recent-actions"),
     ("POST", "/api/v1/projects/demo"),
     ("POST", "/api/v1/projects/{project_id}/invite"),
     ("DELETE", "/api/v1/projects/{project_id}/invite"),
@@ -310,5 +330,5 @@ def test_openapi_matches_committed_snapshot(app: FastAPI) -> None:
         for method in methods
         if method.lower() in {"get", "post", "put", "patch", "delete"}
     }
-    assert len(actual_endpoints) == 153
+    assert len(actual_endpoints) == 173
     assert actual_endpoints == _EXPECTED_ENDPOINTS

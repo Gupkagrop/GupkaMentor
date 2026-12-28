@@ -40,6 +40,7 @@ from app.storage.models import (
     Artifact,
     BacklogItem,
     Material,
+    MentorExcludedMaterial,
     Project,
     ProjectMember,
     Sprint,
@@ -329,6 +330,7 @@ async def _get_materials_handler(
                 .where(
                     Material.project_id == ctx.project_id,
                     Material.code.in_(unread_codes),
+                    Material.id.not_in(select(MentorExcludedMaterial.material_id)),
                 )
                 .order_by(Material.code.asc())
             )
@@ -426,7 +428,12 @@ async def _search_materials_handler(
                 started_monotonic=started,
             )
 
-        filters = ["materials_fts.project_id = :project_id", "materials.project_id = :project_id"]
+        filters = [
+            "materials_fts.project_id = :project_id",
+            "materials.project_id = :project_id",
+            "NOT EXISTS (SELECT 1 FROM mentor_excluded_materials e "
+            "WHERE e.material_id = materials.id)",
+        ]
         params: dict[str, Any] = {
             "project_id": ctx.project_id,
             "limit": args.limit,

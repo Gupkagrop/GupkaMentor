@@ -21,13 +21,20 @@ _REQUIRED_TABLES = frozenset(
         "project_memory",
         "registration_invitations",
         "backlog_trash",
+        "document_approvals",
+        "document_approval_events",
+        "section_owners",
+        "personal_project_shares",
+        "chat_branches",
+        "mentor_decision_events",
+        "mentor_excluded_materials",
         "email_preferences",
         "discussion_notes",
         "discussion_state",
     }
 )
 _REQUIRED_BACKLOG_COLUMNS = frozenset({"result_url", "started_at", "completed_at", "due_date"})
-_EXPECTED_ALEMBIC_REVISION = "0020_backlog_trash"
+_EXPECTED_ALEMBIC_REVISION = "0023_chat_branches"
 
 
 class HealthResponse(BaseModel):
@@ -53,6 +60,9 @@ async def health_check(session: DbSessionDep, settings: SettingsDep) -> HealthRe
                     "('users', 'projects', 'artifacts', 'dialogs', 'backlog_items', "
                     "'sprints', 'project_memory', 'registration_invitations', "
                     "'backlog_trash', 'email_preferences', 'discussion_notes', "
+                    "'document_approval_events','section_owners', "
+                    "'personal_project_shares','chat_branches', "
+                    "'document_approvals','mentor_decision_events','mentor_excluded_materials', "
                     "'discussion_state', 'alembic_version')"
                 )
             )

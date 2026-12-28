@@ -43,7 +43,7 @@ function Period({value,set}:{value:string;set:(s:string)=>void}) {
     {[7,14,30,90].map(n=><option key={n} value={n}>{n} дней</option>)}</select>
 }
 const sectionLabels:Record<string,string>={ikr:'ИКР',research_plan:'План исследования',research_analysis:'Анализ исследования',smarter:'SMARTER',canvas:'Lean Canvas',story_map:'Карта историй'}
-type Insights={registrations:number;idle_projects:number;sections:Record<string,number>;first_apply_minutes:number|null;drafts:number;applied:number;performance:{provider:string;model:string;channel:string;drafts:number;applied:number;count:number;success:number;timeouts:number;mean_ms:number;p95_ms:number;first_ms:number|null;input_tokens:number;output_tokens:number}[]}
+type Insights={first_document:number;creators:number;onboarded:number;stalled:Record<string,number>;ratings:Record<string,number[]>;registrations:number;idle_projects:number;sections:Record<string,number>;first_apply_minutes:number|null;drafts:number;applied:number;performance:{provider:string;model:string;channel:string;drafts:number;applied:number;count:number;success:number;timeouts:number;mean_ms:number;p95_ms:number;first_ms:number|null;input_tokens:number;output_tokens:number}[]}
 function EvalReports(){
  const [rows,set]=useState<string[][]>([])
  const [error,fail]=useState('')
@@ -82,6 +82,10 @@ function InsightsPanel({days}:{days:string}){
  return <Panel source={source}>{p=><>
   <h2>Активация и использование</h2>
   <Stats values={{'Регистрации':p.registrations,'Проекты без обновлений':p.idle_projects,'Черновики':p.drafts,'Из них применено':p.applied}}/>
+  <Stats values={{'Создали свой проект':p.creators,'Завершили знакомство':p.onboarded,'Сохранили документ':p.first_document}}/>
+  <p>Уникальные владельцы новых проектов за период без учебных примеров.</p>
+  <Table name="Новые проекты без обновлений 7 дней" columns={['Этап','Проекты']} rows={Object.entries(p.stalled).map(([k,n])=>[sectionLabels[k]??k,n])}/>
+  <Table name="Оценки ответов" columns={['Модель','Полезно','Всего']} rows={Object.entries(p.ratings).map(([m,[up,total]])=>[m,up,total])}/>
   <p>От регистрации до первого применения, медиана за период — {p.first_apply_minutes==null?'нет данных':p.first_apply_minutes+' мин'}.</p>
   <Table name="Обновлённые документы" columns={['Раздел','Проекты']} rows={Object.entries(p.sections).map(([k,n])=>[sectionLabels[k]??k,n])}/>
   <Table name="Модели сайта" columns={['Канал','Модель','Успешно','Применено черновиков','Таймауты','Среднее, мс','P95, мс','Первый фрагмент, медиана, мс','Вход / выход','Стоимость']} rows={p.performance.map(m=>[m.channel,m.provider+' · '+m.model,m.success+' / '+m.count,m.drafts?m.applied+' / '+m.drafts:'—',m.timeouts,m.mean_ms,m.p95_ms,m.first_ms??'—',m.input_tokens+' / '+m.output_tokens,<Estimate key={m.provider+m.model+m.channel} run={m}/>])}/>

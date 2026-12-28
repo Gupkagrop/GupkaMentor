@@ -6,7 +6,7 @@ export const RECOMMENDED_TEAM_MIN = 5
 
 export const MEMBER_ROLE_LABELS: Record<ProjectMemberRole, string> = {
   owner: 'Владелец',
-  member: 'Участник',
+  member: 'Редактор',
 }
 
 /** HTTP-клиент управления участниками проекта (5–7 человек). */

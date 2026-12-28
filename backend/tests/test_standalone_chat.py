@@ -66,6 +66,50 @@ async def test_chat_crud_autoname_isolation_and_idempotency(client: AsyncClient)
     assert payload["assistant_message"]["role"] == "assistant"
     assert "### Ответ по свободному запросу" in payload["assistant_message"]["content"]
 
+    # Страницы сохраняют полный счётчик и стабильный порядок сообщений.
+    recent = await client.get(f"/api/v1/chat/threads/{thread_id}?limit=1", headers=headers_a)
+    assert recent.status_code == 200
+    assert recent.json()["thread"]["message_count"] == 2
+    assert recent.json()["messages"][0]["id"] == payload["assistant_message"]["id"]
+    previous = await client.get(
+        f"/api/v1/chat/threads/{thread_id}",
+        params={"limit": 1, "before": payload["assistant_message"]["id"]},
+        headers=headers_a,
+    )
+    assert previous.status_code == 200
+    assert previous.json()["messages"][0]["id"] == payload["user_message"]["id"]
+    invalid = await client.get(
+        f"/api/v1/chat/threads/{thread_id}", params={"before": "missing"}, headers=headers_a
+    )
+    assert invalid.status_code == 404
+
+    found = await client.get(
+        f"/api/v1/chat/threads/{thread_id}", params={"q": "ПОМОГИ"}, headers=headers_a
+    )
+    assert found.status_code == 200
+    assert payload["user_message"]["id"] in [message["id"] for message in found.json()["messages"]]
+    assert all("помоги" in message["content"].casefold() for message in found.json()["messages"])
+    forbidden = await client.get(
+        f"/api/v1/chat/threads/{thread_id}", params={"q": "ПОМОГИ"}, headers=headers_b
+    )
+    assert forbidden.status_code == 404
+
+    branch_url = f"/api/v1/chat/threads/{thread_id}/branches/{payload['user_message']['id']}"
+    assert (await client.post(branch_url, headers=headers_b)).status_code == 404
+    created = await client.post(branch_url, headers=headers_a)
+    assert created.status_code == 201
+    branch_id = created.json()["id"]
+    assert branch_id != thread_id
+    assert (
+        await client.get(f"/api/v1/chat/threads/{branch_id}", headers=headers_b)
+    ).status_code == 404
+    related = await client.get(f"/api/v1/chat/threads/{branch_id}/branches", headers=headers_a)
+    assert related.status_code == 200
+    assert {item["id"] for item in related.json()} == {thread_id, branch_id}
+    assert (
+        await client.get(f"/api/v1/chat/threads/{branch_id}/branches", headers=headers_b)
+    ).status_code == 404
+
     # Повтор с тем же client_message_id возвращает ту же пару сообщений без дублей.
     replay = await client.post(
         f"/api/v1/chat/threads/{thread_id}/messages",

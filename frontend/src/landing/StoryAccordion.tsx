@@ -99,6 +99,7 @@ export function StoryAccordion({ onSelectStage }: StoryAccordionProps): JSX.Elem
           >
             <img
               src={panel.image}
+              fetchPriority="low"
               alt={panel.alt}
               width={panel.width}
               height={panel.height}

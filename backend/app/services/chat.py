@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any, Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -47,6 +47,7 @@ from app.services.quotas import enforce_daily_ai_quota
 from app.storage.database import begin_immediate
 from app.storage.models import (
     Artifact,
+    ChatBranch,
     ChatLlmRun,
     ChatMessage,
     ChatThread,
@@ -352,19 +353,154 @@ async def create_thread(
         )
 
 
+async def create_chat_branch(
+    session_factory: async_sessionmaker[AsyncSession], user_id: str, thread_id: str, message_id: str
+) -> ChatThreadOut:
+    """Создаёт личный вариант с историей до редактируемого сообщения."""
+    async with begin_immediate(session_factory) as session:
+        source = await _get_owned_thread(session, user_id, thread_id)
+        anchor = await session.scalar(
+            select(ChatMessage).where(
+                ChatMessage.id == message_id,
+                ChatMessage.thread_id == source.id,
+                ChatMessage.role == "user",
+            )
+        )
+        if anchor is None:
+            raise AppError("NOT_FOUND", "Сообщение не найдено", 404)
+        if anchor.attachments_meta_json:
+            raise AppError(
+                "VALIDATION_ERROR", "Вариант сообщения с вложениями создайте заново", 400
+            )
+        branch = ChatThread(
+            user_id=user_id,
+            title=(source.title + " · вариант")[:255],
+            linked_project_id=source.linked_project_id,
+            system_prompt=source.system_prompt,
+        )
+        session.add(branch)
+        await session.flush()
+        rows = await session.scalars(
+            select(ChatMessage)
+            .where(
+                ChatMessage.thread_id == source.id,
+                or_(
+                    ChatMessage.created_at < anchor.created_at,
+                    and_(ChatMessage.created_at == anchor.created_at, ChatMessage.id < anchor.id),
+                ),
+            )
+            .order_by(ChatMessage.created_at, ChatMessage.id)
+        )
+        previous = list(rows)
+        for message in previous:
+            session.add(
+                ChatMessage(
+                    thread_id=branch.id,
+                    role=message.role,
+                    content=message.content,
+                    attachments_meta_json=message.attachments_meta_json,
+                    model_id=message.model_id,
+                    client_message_id=None,
+                    created_at=message.created_at,
+                )
+            )
+        session.add(
+            ChatBranch(
+                source_thread_id=source.id, source_message_id=anchor.id, branch_thread_id=branch.id
+            )
+        )
+        await session.flush()
+        access = (
+            await _resolve_project_access_map(session, user_id, {source.linked_project_id})
+            if source.linked_project_id
+            else {}
+        )
+        return _build_thread_out(
+            branch,
+            message_count=len(previous),
+            linked_project_title=access.get(source.linked_project_id)
+            if source.linked_project_id
+            else None,
+            project_access_lost=bool(
+                source.linked_project_id and source.linked_project_id not in access
+            ),
+        )
+
+
+async def list_chat_branches(
+    session: AsyncSession, user_id: str, thread_id: str
+) -> list[dict[str, str]]:
+    """Возвращает только варианты, принадлежащие владельцу исходного диалога."""
+    await _get_owned_thread(session, user_id, thread_id)
+    root_id = thread_id
+    while True:
+        link = await session.scalar(
+            select(ChatBranch).where(ChatBranch.branch_thread_id == root_id)
+        )
+        if link is None:
+            break
+        root_id = link.source_thread_id
+    root = await _get_owned_thread(session, user_id, root_id)
+    results = [{"id": root.id, "title": root.title}]
+    visited = {root.id}
+    pending = [root.id]
+    while pending:
+        parent = pending.pop(0)
+        rows = (
+            await session.execute(
+                select(ChatBranch, ChatThread)
+                .join(ChatThread, ChatThread.id == ChatBranch.branch_thread_id)
+                .where(ChatBranch.source_thread_id == parent, ChatThread.user_id == user_id)
+                .order_by(ChatBranch.created_at, ChatBranch.id)
+            )
+        ).all()
+        for _, branch in rows:
+            if branch.id in visited:
+                continue
+            visited.add(branch.id)
+            results.append({"id": branch.id, "title": branch.title})
+            pending.append(branch.id)
+    return results
+
+
 async def get_thread_detail(
     session: AsyncSession,
     user_id: str,
     thread_id: str,
+    *,
+    limit: int | None = None,
+    before: str | None = None,
+    q: str | None = None,
 ) -> ChatThreadDetailOut:
     """Возвращает тред со всеми сообщениями строго для его владельца."""
     thread = await _get_owned_thread(session, user_id, thread_id)
-    msgs_res = await session.execute(
-        select(ChatMessage)
-        .where(ChatMessage.thread_id == thread.id)
-        .order_by(ChatMessage.created_at.asc(), ChatMessage.id.asc())
+    query = select(ChatMessage).where(ChatMessage.thread_id == thread.id)
+    if before:
+        anchor = await session.scalar(query.where(ChatMessage.id == before))
+        if anchor is None:
+            raise AppError("CHAT_MESSAGE_NOT_FOUND", "Сообщение не найдено", 404)
+        query = query.where(
+            or_(
+                ChatMessage.created_at < anchor.created_at,
+                and_(ChatMessage.created_at == anchor.created_at, ChatMessage.id < anchor.id),
+            )
+        )
+    if limit is None:
+        query = query.order_by(ChatMessage.created_at.asc(), ChatMessage.id.asc())
+    else:
+        query = query.order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc()).limit(limit)
+    if q:
+        # SQLite lower() не поддерживает Unicode casefold для кириллицы.
+        rows = await session.stream_scalars(query.execution_options(yield_per=100))
+        messages = [message async for message in rows if q.casefold() in message.content.casefold()]
+    else:
+        msgs_res = await session.execute(query)
+        messages = list(msgs_res.scalars().all())
+    if limit is not None:
+        messages.reverse()
+    count = await session.scalar(
+        select(func.count(ChatMessage.id)).where(ChatMessage.thread_id == thread.id)
     )
-    messages = list(msgs_res.scalars().all())
     access_map = (
         await _resolve_project_access_map(session, user_id, {thread.linked_project_id})
         if thread.linked_project_id
@@ -375,7 +511,7 @@ async def get_thread_detail(
     return ChatThreadDetailOut(
         thread=_build_thread_out(
             thread,
-            message_count=len(messages),
+            message_count=count or 0,
             linked_project_title=(
                 access_map.get(thread.linked_project_id) if thread.linked_project_id else None
             ),
@@ -926,6 +1062,8 @@ async def send_chat_message(
                 chat_run = await session.get(ChatLlmRun, run_id)
                 if chat_run is not None:
                     chat_run.status = "succeeded"
+                    if not is_byok and telemetry.resolved_provider:
+                        chat_run.provider = telemetry.resolved_provider
                     chat_run.model_id = resolved_model_id
                     chat_run.model_requests_cnt = telemetry.model_requests_cnt
                     chat_run.prompt_tokens = telemetry.prompt_tokens or None

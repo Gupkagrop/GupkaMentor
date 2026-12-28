@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { apiRequest, errorMessage } from '../api/client'
-import { Ellipsis } from 'lucide-react'
+import { readLocalDraft, storeLocalDraft } from "../api/client"
+import { Maximize,Minimize,Scan,Ellipsis } from 'lucide-react'
 import { AppHeader, SkipLink } from '../ui'
 import { ArtifactHistory } from './ArtifactHistory'
 import { TeamMembersModal } from './TeamMembersModal'
@@ -127,6 +128,25 @@ function WorkspaceShell() {
     }
     return () => { guard.current = null }
   }, [guard, state.project.id, actions.onNavigate, openTool])
+  const widthKey='gm.workspace.width.'+state.profile.id
+  const [sidebarWidth,setSidebarWidth]=useState(()=>Math.max(190,Math.min(340,Number(readLocalDraft(widthKey))||220)))
+  const [quiet,setQuiet]=useState(false)
+  const [full,setFull]=useState(false)
+  const [screenError,setScreenError]=useState(false)
+  useEffect(()=>{
+    const sync=()=>setFull(document.fullscreenElement===document.documentElement)
+    const escape=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'&&!event.defaultPrevented&&!document.querySelector('dialog[open]')) setQuiet(false)
+    }
+    document.addEventListener('keydown',escape)
+    document.addEventListener('fullscreenchange',sync)
+    return ()=>{document.removeEventListener('keydown',escape);document.removeEventListener('fullscreenchange',sync)}
+  },[])
+  function resize(value:number){
+    const clamped=Math.round(Math.max(190,Math.min(340,value)))
+    setSidebarWidth(clamped)
+    storeLocalDraft(widthKey,String(clamped))
+  }
   const desktopCollapsed = !state.isCompactViewport && state.collapsed
   const root = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -442,14 +462,25 @@ function WorkspaceShell() {
   }, [actions.closeTabletTrainer, state.historyOpen, state.isTablet, state.tabletTrainerOpen, state.trainerInDrawer])
 
   return (
-    <div ref={root} className={['workspace', desktopCollapsed ? 'workspace--collapsed' : '', state.mobileNavOpen ? 'workspace--mobile-nav-open' : ''].filter(Boolean).join(' ')}>
+    <div ref={root} data-concentrate={quiet&&!state.isCompactViewport} style={!state.isCompactViewport&&!desktopCollapsed&&!quiet?{gridTemplateColumns:sidebarWidth+'px minmax(0,1fr)'}:undefined} className={['workspace', desktopCollapsed ? 'workspace--collapsed' : '', state.mobileNavOpen ? 'workspace--mobile-nav-open' : ''].filter(Boolean).join(' ')}>
       <SkipLink />
       <WorkspaceSidebar />
+      {!desktopCollapsed&&!state.isCompactViewport&&!quiet&&<div className="gm-side-resize" role="separator" aria-label="Ширина навигации" aria-orientation="vertical" aria-valuemin={190} aria-valuemax={340} aria-valuenow={sidebarWidth} tabIndex={0} style={{left:sidebarWidth-4}}
+        onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
+        onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))setSidebarWidth(Math.max(190,Math.min(340,Math.round(e.clientX))))}}
+        onPointerUp={e=>resize(e.clientX)}
+        onDoubleClick={()=>resize(220)}
+        onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();resize(sidebarWidth+(e.key==='ArrowRight'?10:-10))}}}/>}
       <div className="workspace-sidebar-backdrop" aria-hidden="true" onClick={() => closeMobileNav(true)} />
       <main className="workspace-main" id="main-content" tabIndex={-1} inert={state.mobileNavOpen}>
         <AppHeader
           profile={state.profile}
-          searchSlot={<WorkspaceSearch />}
+          searchSlot={<>
+            {!state.isCompactViewport&&<button type="button" className="gm-screen-mode" aria-label="Режим концентрации" title="Режим концентрации · Esc для выхода" aria-pressed={quiet} onClick={()=>setQuiet(!quiet)}><Scan size={18}/></button>}
+            {!state.isCompactViewport&&document.fullscreenEnabled&&<button type="button" className="gm-screen-mode" aria-label={full?'Выйти из полноэкранного режима':'На весь экран'} title={full?'Свернуть':'На весь экран'}
+              onClick={()=>{setScreenError(false);void (full?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>setScreenError(true))}}>{full?<Minimize size={17}/>:<Maximize size={17}/>}</button>}
+            {screenError&&<span role="alert">Полный экран недоступен</span>}
+            <WorkspaceSearch /></>}
           workspace={!state.isCompactViewport ? true : (
             <div className="workspace-mobile-header">
               <button
@@ -583,7 +614,7 @@ function WorkspaceShell() {
               return (
                 <div
                   className="workspace-panel-slot"
-                  hidden={(narrowPanels || state.isMobile) && panel.id !== state.layout.focused && state.visiblePanels.length > 1}
+                  hidden={(narrowPanels || state.isMobile || (quiet&&!state.isCompactViewport)) && panel.id !== state.layout.focused && state.visiblePanels.length > 1}
                   key={panel.id}
                   ref={node => {
                     meta.slotRefs.current[index] = node
@@ -594,7 +625,7 @@ function WorkspaceShell() {
                       : undefined
                   }
                 >
-                  {index === 1 && !state.isMobile && !narrowPanels && (
+                  {index === 1 && !state.isMobile && !narrowPanels && !quiet && (
                     <div
                       ref={dividerRef}
                       className="workspace-divider"

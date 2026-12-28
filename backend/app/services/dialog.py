@@ -4,7 +4,7 @@ import copy
 from datetime import UTC, timedelta
 from typing import Literal, cast
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
@@ -269,17 +269,36 @@ async def get_dialog_detail(
     *,
     stale_run_seconds: int = 75,
     limit: int | None = None,
+    before: str | None = None,
+    q: str | None = None,
 ) -> DialogDetailOut:
     """Возвращает ходы общего диалога с авторами и статусами из снимка чтения WAL."""
     async with begin_read_snapshot(session_factory) as session:
         dialog = await get_accessible_dialog(session, project_id, dialog_id, user_id)
+        if before and limit is None:
+            raise AppError("VALIDATION_ERROR", "Для курсора нужен размер страницы", 400)
         if limit is not None and limit > 0:
+            condition = [Message.dialog_id == dialog_id, Message.role == "user"]
+            if before:
+                anchor = await session.scalar(
+                    select(Message).where(
+                        Message.id == before, Message.dialog_id == dialog_id, Message.role == "user"
+                    )
+                )
+                if anchor is None:
+                    raise AppError("MESSAGE_NOT_FOUND", "Сообщение не найдено", 404)
+                condition.append(
+                    or_(
+                        Message.created_at < anchor.created_at,
+                        and_(Message.created_at == anchor.created_at, Message.id < anchor.id),
+                    )
+                )
             user_messages = list(
                 reversed(
                     (
                         await session.scalars(
                             select(Message)
-                            .where(Message.dialog_id == dialog_id, Message.role == "user")
+                            .where(*condition)
                             .order_by(Message.created_at.desc(), Message.id.desc())
                             .limit(limit)
                         )
@@ -301,6 +320,43 @@ async def get_dialog_detail(
                 )
                 if user_ids
                 else []
+            )
+        elif q:
+            rows = await session.stream(
+                select(Message.id, Message.role, Message.content, Message.reply_to_id)
+                .where(Message.dialog_id == dialog_id)
+                .execution_options(yield_per=100)
+            )
+            matching_turns: set[str] = set()
+            async for message_id, role, content, reply_to_id in rows:
+                if q.casefold() in (content or "").casefold():
+                    if role == "user":
+                        matching_turns.add(message_id)
+                    elif reply_to_id:
+                        matching_turns.add(reply_to_id)
+            user_messages = list(
+                (
+                    await session.scalars(
+                        select(Message)
+                        .where(
+                            Message.dialog_id == dialog_id,
+                            Message.role == "user",
+                            Message.id.in_(matching_turns),
+                        )
+                        .order_by(Message.created_at.asc(), Message.id.asc())
+                    )
+                ).all()
+            )
+            assistant_messages = list(
+                (
+                    await session.scalars(
+                        select(Message).where(
+                            Message.dialog_id == dialog_id,
+                            Message.role == "assistant",
+                            Message.reply_to_id.in_(matching_turns),
+                        )
+                    )
+                ).all()
             )
         else:
             all_messages = (
@@ -425,6 +481,17 @@ async def get_dialog_detail(
                 )
             )
 
+        if q:
+            needle = q.casefold()
+            turns = [
+                turn
+                for turn in turns
+                if needle in turn.user_message.content.casefold()
+                or (
+                    turn.assistant_message is not None
+                    and needle in turn.assistant_message.reply.casefold()
+                )
+            ]
         return DialogDetailOut(
             id=dialog.id,
             title=dialog.title,

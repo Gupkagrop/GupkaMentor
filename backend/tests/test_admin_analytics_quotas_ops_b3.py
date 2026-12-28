@@ -60,6 +60,9 @@ async def test_platform_policy(test_settings_factory, app_client_factory):
         config.update(chat=False, budget=10)
         assert (await client.put(path, headers=h, json=config)).status_code == 422
         config.update(input_rate=20, output_rate=40)
+        config["groups"] = [{"name": "Тест", "users": ["absent"], "limit": 7}]
+        assert (await client.put(path, headers=h, json=config)).status_code == 422
+        config["groups"][0]["users"] = [uid]
         result = await client.put(path, headers=h, json=config)
         assert result.status_code == 200
         assert (await client.get(path, headers=h)).json()["config"] == config
@@ -678,3 +681,46 @@ async def test_concurrent_trainer_and_chat_share_quota_atomically(
         assert sorted([resp_trainer.status_code, resp_chat.status_code]) == [200, 429]
         rejected = resp_trainer if resp_trainer.status_code == 429 else resp_chat
         assert rejected.json()["error"]["code"] == "AI_DAILY_QUOTA_EXCEEDED"
+
+
+async def test_active_reservation_settlement_and_private_keys(
+    test_settings_factory, app_client_factory
+):
+    """Занятый резерв нельзя повторно потратить, личные модели не учитываются."""
+    settings = test_settings_factory(db_name="reserve.sqlite")
+    async with app_client_factory(settings=settings) as (app, client):
+        headers, uid = await _register(client, email="reserve@example.com", name="Админ")
+        app.state.settings.admin_user_ids = uid
+        path = "/api/v1/admin/policy"
+        config = {
+            "input_rate": 10,
+            "output_rate": 20,
+            "budget": 3,
+            "reserve_input": 10000,
+            "reserve_output": 5000,
+            "rates": [{"model": "pro", "input_rate": 100, "output_rate": 200}],
+        }
+        assert (await client.put(path, headers=headers, json=config)).status_code == 200
+        async with begin_immediate(app.state.session_factory) as session:
+            active = ChatLlmRun(
+                user_id=uid, provider="cloudru", model_id="pending", status="running"
+            )
+            session.add_all(
+                [
+                    active,
+                    ChatLlmRun(
+                        user_id=uid, provider="byok", model_id="pro", status="running", is_byok=True
+                    ),
+                ]
+            )
+            await session.flush()
+            run_id = active.id
+        assert (await client.get(path, headers=headers)).json()["reserved"] == 2
+        async with begin_immediate(app.state.session_factory) as session:
+            row = await session.get(ChatLlmRun, run_id)
+            row.status = "succeeded"
+            row.model_id = "pro"
+            row.model_requests_cnt = 1
+            row.prompt_tokens = row.completion_tokens = 1000
+        data = (await client.get(path, headers=headers)).json()
+        assert data["reserved"] == 0 and data["spent"] == 0.3

@@ -17,9 +17,10 @@ from sqlalchemy.orm import aliased
 
 from app.agent.events import append_draft_ready_step, sanitize_agent_steps
 from app.agent.memory import (
+    bounded_project_review_context,
     compact_older_history,
     load_project_memory_context,
-    project_review_context,
+    project_stage_context,
 )
 from app.agent.runner import AgentRunner
 from app.config import Settings
@@ -74,6 +75,7 @@ from app.storage.models import (
     BacklogItem,
     Dialog,
     Material,
+    MentorExcludedMaterial,
     Message,
     Project,
     Sprint,
@@ -559,6 +561,7 @@ async def _validate_project_materials(
     stmt = select(Material.code).where(
         Material.project_id == project_id,
         Material.code.in_(material_ids),
+        Material.id.not_in(select(MentorExcludedMaterial.material_id)),
     )
     found_codes = set((await session.scalars(stmt)).all())
     missing = sorted(set(material_ids) - found_codes)
@@ -1507,7 +1510,10 @@ async def _execute_locked_turn(
                             Material.status,
                             func.length(Material.content),
                         )
-                        .where(Material.project_id == project_id)
+                        .where(
+                            Material.project_id == project_id,
+                            Material.id.not_in(select(MentorExcludedMaterial.material_id)),
+                        )
                         .order_by(Material.code.asc())
                     )
                 ).all()
@@ -1558,8 +1564,8 @@ async def _execute_locked_turn(
                     [(pair[0], pair[1], pair[3]) for pair in older_pairs]
                 )
                 project_memory_ctx = await load_project_memory_context(session, project_id)
-                if norm_mode == "general" and norm_content.startswith("Проанализируй проект"):
-                    project_memory_ctx.extend(project_review_context(project_artifacts))
+                project_memory_ctx.append(project_stage_context(project_artifacts))
+                project_memory_ctx.extend(bounded_project_review_context(project_artifacts))
                 history: list[dict[str, str]] = []
                 for (
                     user_content,
@@ -1784,6 +1790,8 @@ async def _execute_locked_turn(
         ) from exc
 
     envelope = turn_result.envelope
+    if provider_name != "byok" and telemetry.resolved_provider:
+        provider_name = telemetry.resolved_provider
     resolved_model_id = turn_result.model_id or telemetry.model_id or settings.active_llm_model
     draft_id = generate_uuid() if envelope.draft is not None else None
     if draft_id is not None and envelope.draft is not None:
@@ -1844,6 +1852,7 @@ async def _execute_locked_turn(
                 .values(
                     status="succeeded",
                     model_id=resolved_model_id,
+                    provider=provider_name,
                     prompt_version=turn_result.prompt_version,
                     model_requests_cnt=telemetry.model_requests_cnt,
                     prompt_tokens=telemetry.prompt_tokens

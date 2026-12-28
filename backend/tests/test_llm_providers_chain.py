@@ -632,3 +632,27 @@ async def test_openai_compat_json_schema_response_format_wire_payload(tmp_path: 
     assert rf["json_schema"]["strict"] is True
     assert isinstance(rf["json_schema"]["schema"], dict)
     assert rf["json_schema"]["schema"].get("type") == "object"
+
+
+async def test_paused_primary_and_explicit_selection() -> None:
+    """Временный отказ меняет только автоматический маршрут."""
+    primary = _StubTransport(provider_name="primary")
+    backup = _StubTransport(provider_name="backup")
+    chain = ProviderChainTransport(
+        (ProviderEntry("primary", primary, "p"), ProviderEntry("backup", backup, "b"))
+    )
+    locks = RuntimeLocks()
+    loop = asyncio.get_running_loop()
+    for _ in range(3):
+        locks.provider_failure("primary", loop.time())
+    for transport, expected in [(chain, "backup"), (primary, "primary")]:
+        gateway = LLMGateway(transport=transport, locks=locks, settings=_make_settings())
+        deadline = loop.time() + 30
+        await gateway.prepare_auth(deadline=deadline)
+        telemetry = TurnTelemetry()
+        req = ChatCompletionRequest(
+            messages=[{"role": "user", "content": "Привет"}], session_id="p:d"
+        )
+        await gateway.call_model(req, deadline=deadline, min_remaining_s=0, telemetry=telemetry)
+        assert telemetry.resolved_provider == expected
+    assert primary.calls == 1 and backup.calls == 1

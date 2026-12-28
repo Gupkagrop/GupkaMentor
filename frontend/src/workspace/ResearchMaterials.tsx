@@ -25,6 +25,7 @@ import type {
 } from '../api/types'
 import { IconButton } from './Icon'
 import { RussianDateInput } from './RussianDateInput'
+import { OfflineMaterialSave } from './OfflineMaterialSave'
 
 const MATERIAL_KINDS: MaterialKind[] = ['note', 'interview', 'survey']
 const MATERIAL_STATUSES: MaterialStatus[] = ['conducted', 'planned']
@@ -139,6 +140,7 @@ export function ResearchMaterialsView({
   onAnalyze?: (code: string) => void
   focusedMaterialId?: string | null
 }) {
+  const [offlineMaterial,setOfflineMaterial] = useState<MaterialOut|null>(null)
   const [kindFilter, setKindFilter] = useState<MaterialKind | ''>('')
   const [statusFilter, setStatusFilter] = useState<MaterialStatus | ''>('')
   const { draft, initial, saving } = editor
@@ -598,6 +600,7 @@ export function ResearchMaterialsView({
               )}
 
               <div className="research-material-actions">
+                <button type="button" className="research-flow-ghost" onClick={()=>setOfflineMaterial(item)}>Сохранить для чтения без сети</button>
                 <button
                   type="button"
                   className="research-flow-ghost" disabled={saving}
@@ -619,6 +622,7 @@ export function ResearchMaterialsView({
         </ul>
       )}
 
+      {offlineMaterial && <OfflineMaterialSave material={offlineMaterial} close={()=>setOfflineMaterial(null)}/>}
     </div>
   )
 }

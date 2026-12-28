@@ -1,8 +1,9 @@
 """Сводка использования без содержимого проектов и сообщений."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from math import ceil
 from statistics import median
+from uuid import NAMESPACE_URL, uuid5
 
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -11,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.storage.models import (
     AgentRun,
     AiDraft,
+    AiFeedback,
     Artifact,
     ChatLlmRun,
     Message,
@@ -38,6 +40,11 @@ class Performance(BaseModel):
 
 
 class Insights(BaseModel):
+    first_document: int
+    creators: int
+    onboarded: int
+    stalled: dict[str, int]
+    ratings: dict[str, list[int]]
     accounts: int
     registrations: int
     idle_projects: int
@@ -130,7 +137,66 @@ async def insights(session: AsyncSession, days: int) -> Insights:
         .group_by(AiDraft.status)
     )
     drafts = {k: v for k, v in counts}
+    last_saved: dict[str, tuple[str, datetime]] = {}
+    for project_id, section, changed in await session.execute(
+        select(Artifact.project_id, Artifact.module_type, Artifact.updated_at)
+        .join(Project, Project.id == Artifact.project_id)
+        .where(Artifact.current_version > 0, Project.created_at >= start)
+        .order_by(Artifact.updated_at, Artifact.id)
+    ):
+        last_saved[project_id] = (section, changed)
+    creators = set()
+    authors = set()
+    onboarded = set()
+    stalled: dict[str, int] = {}
+    rows = await session.execute(
+        select(
+            Project.id,
+            Project.owner_id,
+            Project.onboarding_completed,
+            Project.updated_at,
+            Project.archived_at,
+        ).where(Project.created_at >= start)
+    )
+    for pid, uid, done, updated, archived in rows:
+        if any(
+            pid == str(uuid5(NAMESPACE_URL, f"gupkamentor:{key}:{uid}"))
+            for key in ("demo", "filled-demo")
+        ):
+            continue
+        creators.add(uid)
+        if done:
+            onboarded.add(uid)
+        if pid in last_saved:
+            authors.add(uid)
+        label, last_edit = last_saved.get(
+            pid, ("После знакомства" if done else "До завершения знакомства", updated)
+        )
+        if archived is None and max(updated, last_edit) < utc_now() - timedelta(days=7):
+            stalled[label] = stalled.get(label, 0) + 1
+    ratings = await session.execute(
+        select(
+            AiFeedback.provider,
+            AiFeedback.model_id,
+            func.count().filter(AiFeedback.rating == "up"),
+            func.count(),
+        )
+        .where(
+            AiFeedback.created_at >= start,
+            AiFeedback.provider.not_in(("byok", "mock")),
+            AiFeedback.model_id.is_not(None),
+        )
+        .group_by(AiFeedback.provider, AiFeedback.model_id)
+    )
     return Insights(
+        first_document=len(authors),
+        creators=len(creators),
+        onboarded=len(onboarded),
+        stalled=stalled,
+        ratings={
+            f"{provider} · {model}": [positive, total]
+            for provider, model, positive, total in ratings
+        },
         accounts=await session.scalar(select(func.count(User.id))) or 0,
         registrations=await session.scalar(
             select(func.count(User.id)).where(User.created_at >= start)

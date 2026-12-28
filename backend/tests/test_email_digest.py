@@ -12,7 +12,9 @@ async def test_digest_opt_in_and_verified_email(
     app_client_factory, test_settings_factory, monkeypatch
 ):
     settings = test_settings_factory(db_name="email_digest.sqlite", rate_limit_enabled=False)
-    send = AsyncMock()
+    import httpx
+
+    send = AsyncMock(side_effect=[httpx.ConnectError("Временно недоступно"), None, None])
     monkeypatch.setattr("app.services.email_digest.send_digest", send)
     async with app_client_factory(settings=settings) as (app, client):
         owner, owner_id = await _register(client, "Автор", "owner-digest@example.com")
@@ -52,6 +54,8 @@ async def test_digest_opt_in_and_verified_email(
             await session.commit()
             sent, failed = await process_digests(session, settings, now)
             assert sent >= 1 and failed == 0
+            assert send.await_count == sent + 1
+            assert send.await_args_list[0] == send.await_args_list[1]
             assert all("секрет" not in str(call) for call in send.call_args_list)
             assert (await process_digests(session, settings, now)) == (0, 0)
         assert (

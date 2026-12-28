@@ -50,9 +50,18 @@ export function TrainerPanel() {
     const local = readDraft(localDraftKey)
     return local && local !== draft ? local : ''
   })
+  const [localError, setLocalError] = useState(false)
+  const [otherTab, setOtherTab] = useState<string|null>(null)
   useEffect(() => {
-    if (!recoverDraft) writeDraft(localDraftKey, draft)
-  }, [localDraftKey, draft, recoverDraft])
+    if (!recoverDraft && otherTab === null) setLocalError(!writeDraft(localDraftKey, draft))
+  }, [localDraftKey, draft, recoverDraft, otherTab])
+  useEffect(() => {
+    const changed = (event:StorageEvent) => {
+      if(event.key === localDraftKey) setOtherTab((event.newValue ?? '') === draft ? null : event.newValue ?? '')
+    }
+    window.addEventListener('storage',changed)
+    return () => window.removeEventListener('storage',changed)
+  },[localDraftKey,draft])
   const regionRef = useRef<HTMLDivElement>(null)
   const backdropRef = useRef<HTMLDivElement>(null)
   const historyRef = useRef<HTMLElement>(null)
@@ -263,6 +272,12 @@ export function TrainerPanel() {
             </button>
           </div>
         )}
+        {localError&&<p role="alert">Браузер не сохранил локальную копию. Скопируйте текст перед выходом.</p>}
+        {otherTab!==null&&<div className="trainer-recovery" role="status">
+          <p>Текст изменён в другой вкладке. Выберите версию черновика.</p>
+          <button type="button" className="text-button" onClick={()=>{actions.setDraft(otherTab);setRecoverDraft('');setOtherTab(null)}}>Из другой вкладки</button>
+          <button type="button" className="text-button" onClick={()=>setOtherTab(null)}>Оставить мой</button>
+        </div>}
         {recoverDraft && <div className="trainer-recovery" role="status">
           <p>На этом устройстве найден черновик, который отличается от сохранённого. Восстановить его в текущий контекст?</p>
           <div className="project-action-row">
@@ -274,6 +289,7 @@ export function TrainerPanel() {
           </div>
         </div>}
         <Trainer
+          projectId={state.project.id}
           userId={state.profile.id}
           dialog={trainerDialog}
           draft={draft}
@@ -309,7 +325,7 @@ export function TrainerPanel() {
           onSwitchMode={switchMode}
           onSwitchField={field => actions.setActiveField(trainerMode, field)}
           onDraft={value => {
-            writeDraft(localDraftKey, value)
+            if (otherTab === null) setLocalError(!writeDraft(localDraftKey, value))
             setRecoverDraft('')
             actions.setDraft(value)
           }}
@@ -349,6 +365,11 @@ export function TrainerPanel() {
       </div>
       <ProjectMemoryModal
         open={memoryOpen}
+          onReview={!draft.trim()&&!recoverDraft&&!state.tabsAtLimit ? (module,request)=>{
+            setMemoryOpen(false)
+            switchMode(module)
+            actions.setDraft(request)
+          }:undefined}
         projectId={state.project.id}
         entries={memoryEntries}
         loading={memoryLoading}

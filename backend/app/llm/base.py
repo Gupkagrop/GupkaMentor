@@ -105,6 +105,7 @@ class TurnTelemetry:
     completion_tokens: int = 0
     precached_prompt_tokens: int = 0
     model_id: str = ""
+    resolved_provider: str = ""
     tools_called: list[str] = field(default_factory=list)
 
 

@@ -18,6 +18,7 @@ from app.core.errors import AppError
 from app.core.pii import redact_pii
 from app.storage.models import (
     DiscussionState,
+    Project,
     ProjectEvent,
     ProjectMember,
     User,
@@ -38,6 +39,38 @@ ProjectEventType = Literal[
     "project_archived",
     "project_unarchived",
 ]
+
+
+class RecentAction(BaseModel):
+    id: str
+    project_id: str
+    title: str
+    event_type: str
+    created_at: datetime
+
+
+async def recent_actions(session: AsyncSession, user_id: str) -> list[RecentAction]:
+    stmt = (
+        select(
+            ProjectEvent.id,
+            Project.id.label("project_id"),
+            Project.title,
+            ProjectEvent.event_type,
+            ProjectEvent.created_at,
+        )
+        .select_from(ProjectEvent)
+        .join(Project, Project.id == ProjectEvent.project_id)
+        .join(ProjectMember, ProjectMember.project_id == Project.id)
+        .where(
+            ProjectMember.user_id == user_id,
+            ProjectEvent.actor_user_id == user_id,
+            Project.archived_at.is_(None),
+        )
+        .order_by(ProjectEvent.created_at.desc(), ProjectEvent.id.desc())
+        .limit(15)
+    )
+    return [RecentAction.model_validate(row) for row in (await session.execute(stmt)).mappings()]
+
 
 _MAX_META_STR_LEN = 160
 _MAX_META_KEYS = 16

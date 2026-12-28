@@ -53,7 +53,9 @@ from app.services.project_templates import list_project_templates
 from app.services.timeline import (
     ProjectEventType,
     ProjectTimelineOut,
+    RecentAction,
     list_project_timeline,
+    recent_actions,
 )
 
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"], responses=COMMON_ERROR_RESPONSES)
@@ -90,6 +92,14 @@ async def post_project(
 async def get_project_templates() -> list[ProjectTemplateOut]:
     """Возвращает каталог стартовых шаблонов проектов."""
     return list_project_templates()
+
+
+@router.get("/recent-actions")
+async def read_recent_actions(
+    current_user: CurrentUserDep, session: DbSessionDep
+) -> list[RecentAction]:
+    """Последние личные действия в доступных проектах."""
+    return await recent_actions(session, current_user.id)
 
 
 @router.get("/hub")

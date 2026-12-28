@@ -183,12 +183,50 @@ async def resolve_effective_user_limit(
         return None
     if override is not None and override > 0:
         return int(override)
+    if snapshot_policy := (await platform_policy(session)).groups:
+        for group in snapshot_policy:
+            if owner_id in group.users:
+                return group.limit
     snapshot = runtime_snapshot or await get_runtime_settings_snapshot(session, settings)
     raw_default = snapshot[KEY_DAILY_TURN_LIMIT_PER_USER]
     return int(raw_default) if raw_default is not None else None
 
 
+class ModelRate(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", allow_inf_nan=False, str_strip_whitespace=True, strict=True
+    )
+    model: str = Field(min_length=1, max_length=128)
+    input_rate: float = Field(ge=0, le=1e9)
+    output_rate: float = Field(ge=0, le=1e9)
+
+
+class LimitGroup(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
+    name: str = Field(min_length=1, max_length=60)
+    users: list[str] = Field(min_length=1, max_length=500)
+    limit: int = Field(ge=1, le=10000)
+
+
 class PlatformPolicy(BaseModel):
+    rates: list[ModelRate] = Field(default_factory=list, max_length=100)
+    groups: list[LimitGroup] = Field(default_factory=list, max_length=50)
+    reserve_input: int = Field(default=16000, ge=1, le=2000000)
+    reserve_output: int = Field(default=4096, ge=1, le=200000)
+
+    def estimate(self, model: str, inputs: int, outputs: int) -> float:
+        rate = next((r for r in self.rates if r.model == model), None)
+        return (
+            inputs * (rate.input_rate if rate else self.input_rate)
+            + outputs * (rate.output_rate if rate else self.output_rate)
+        ) / 1e6
+
+    def reserve(self) -> float:
+        return max(
+            self.estimate(model, self.reserve_input, self.reserve_output)
+            for model in ["", *(r.model for r in self.rates)]
+        )
+
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, strict=True)
     chat: bool = True
     mentor: bool = True
@@ -199,6 +237,11 @@ class PlatformPolicy(BaseModel):
 
     @model_validator(mode="after")
     def check_rates(self) -> PlatformPolicy:
+        users = [u for group in self.groups for u in group.users]
+        if len(users) != len(set(users)) or any(not u or len(u) > 36 for u in users):
+            raise ValueError("Укажите уникальные идентификаторы участников")
+        if len({r.model for r in self.rates}) != len(self.rates):
+            raise ValueError("Модель встречается дважды")
         if self.budget and not (self.input_rate and self.output_rate):
             raise ValueError("Для бюджета укажите обе ставки")
         return self
@@ -208,6 +251,13 @@ class PolicyStatus(BaseModel):
     config: PlatformPolicy
     spent: float
     incomplete: int
+    reserved: float = 0
+
+    def can_start(self) -> bool:
+        return (
+            not self.config.budget
+            or self.spent + self.reserved + self.config.reserve() <= self.config.budget
+        )
 
 
 async def platform_policy(session: AsyncSession) -> PlatformPolicy:
@@ -217,28 +267,38 @@ async def platform_policy(session: AsyncSession) -> PlatformPolicy:
 async def policy_status(session: AsyncSession, config: PlatformPolicy) -> PolicyStatus:
     _, start, end = utc5_day_bounds()
     spent = 0.0
-    incomplete = 0
+    incomplete = active = 0
     for table in (AgentRun, ChatLlmRun):
-        query = select(
-            func.sum(table.prompt_tokens),
-            func.sum(table.completion_tokens),
-            func.count().filter(
-                or_(table.prompt_tokens.is_(None), table.completion_tokens.is_(None))
-            ),
-        ).where(
-            table.created_at >= start,
-            table.created_at < end,
-            table.provider.not_in(_EXCLUDED_PROVIDERS),
-            table.model_requests_cnt > 0,
+        query = (
+            select(
+                table.model_id,
+                table.status,
+                func.count(),
+                func.sum(table.prompt_tokens),
+                func.sum(table.completion_tokens),
+                func.count().filter(
+                    or_(table.prompt_tokens.is_(None), table.completion_tokens.is_(None))
+                ),
+            )
+            .where(
+                table.created_at >= start,
+                table.created_at < end,
+                table.provider.not_in(_EXCLUDED_PROVIDERS),
+                or_(table.status == "running", table.model_requests_cnt > 0),
+            )
+            .group_by(table.model_id, table.status)
         )
         if table is ChatLlmRun:
             query = query.where(ChatLlmRun.is_byok.is_(False))
-        inputs, outputs, missing = (await session.execute(query)).one()
-        spent += (
-            (inputs or 0) * config.input_rate + (outputs or 0) * config.output_rate
-        ) / 1_000_000
-        incomplete += missing
-    return PolicyStatus(config=config, spent=spent, incomplete=incomplete)
+        for model, status, count, inputs, outputs, missing in await session.execute(query):
+            if status == "running":
+                active += count
+                continue
+            spent += config.estimate(model, inputs or 0, outputs or 0)
+            incomplete += missing
+    return PolicyStatus(
+        config=config, spent=spent, incomplete=incomplete, reserved=active * config.reserve()
+    )
 
 
 async def enforce_daily_ai_quota(
@@ -257,7 +317,7 @@ async def enforce_daily_ai_quota(
     if is_byok or provider_name.strip().lower() in _EXCLUDED_PROVIDERS:
         return
 
-    if policy.budget and (await policy_status(session, policy)).spent >= policy.budget:
+    if policy.budget and not (await policy_status(session, policy)).can_start():
         raise AppError("AI_BUDGET_EXCEEDED", "Дневной бюджет моделей сайта исчерпан", 429)
     snapshot = await get_runtime_settings_snapshot(session, settings)
     user_limit = await resolve_effective_user_limit(

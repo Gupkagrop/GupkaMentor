@@ -1,5 +1,5 @@
 import { readLocalDraft, storeLocalDraft } from '../api/client'
-import { useState } from 'react'
+import { Fragment, lazy, Suspense, useState } from 'react'
 import { apiRequest, errorMessage } from '../api/client'
 import type { ProjectOut } from '../api/types'
 import { ArrowRight, Boxes, MessageSquare } from 'lucide-react'
@@ -13,7 +13,10 @@ import { navigate } from '../router'
 import { resolveToolIdForModuleKey } from '../workspace/toolRegistry'
 import { toolIds, tools } from '../workspace/tools'
 import { Projects, Tasks } from './Blocks'
+import {useHomeLayout,type Block} from './Customize'
 import './dashboard.css'
+
+const SharedWithMe=lazy(()=>import('../platform/SharedWithMe').then(m=>({default:m.SharedWithMe})))
 
 function Resume({ hub }: {hub:Hub}) {
   const target = hub.resume_target
@@ -48,6 +51,17 @@ function Resume({ hub }: {hub:Hub}) {
         {hub.projects.length?'К проектам':'Создать проект'} <ArrowRight/>
       </a>
     </div>}
+  </section>
+}
+
+const eventLabels:Record<string,string>={artifact_version_saved:'Сохранена версия документа',draft_applied:'Применён черновик',backlog_item_created:'Добавлена задача',backlog_status_changed:'Изменён статус задачи',sprint_started:'Начат спринт',sprint_completed:'Завершён спринт',team_review_created:'Создан обзор',member_joined:'Вступление в команду',project_unarchived:'Проект восстановлен'}
+function RecentActions(){
+  const {data,error}=useResource<{id:string;project_id:string;title:string;event_type:string;created_at:string}[]>('/projects/recent-actions')
+  return <section className="dc-tasks"><h2>Последние действия</h2>
+    {data?.length?<ul>{data.map(e=><li key={e.id}><a className="dc-task" href={'/projects/'+e.project_id}>
+      <strong>{eventLabels[e.event_type]??'Изменение проекта'}</strong>
+      <small>{e.title} · {new Date(e.created_at).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})}</small></a></li>)}</ul>:
+      <p role="status">{error||(data?'Ваши изменения в проектах появятся здесь.':'Загружаем историю…')}</p>}
   </section>
 }
 
@@ -102,19 +116,33 @@ function GettingStarted({userId,hasProjects}:{userId:string;hasProjects:boolean}
 
 export default function Dashboard(props:AccountMenuProps) {
   const {data,error,reload} = useResource<Hub>('/projects/hub')
+  const [shared,setShared]=useState(()=>typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('shared')==='1')
+  const {controls,visible}=useHomeLayout(props.profile.id)
+  const blocks:Record<Block,React.ReactNode>={
+    start:data&&<GettingStarted userId={props.profile.id} hasProjects={data.projects.length>0}/>,
+    resume:data&&<Resume hub={data}/>,
+    projects:data&&<Projects projects={data.projects}/>,
+    tasks:<Tasks projects={data?.projects} refreshHub={reload}/>,
+    actions:data&&<Actions hub={data}/>,
+    history:visible.includes('history')&&<RecentActions/>
+  }
   return <AppShell {...props} mainClassName="gm-center">
     <div className="dc">
       <div className="dc-heading dc-title"><h1>Рабочий центр</h1>
         <a href="/chat" className="dc-chat"><MessageSquare/> Новый чат</a>
       </div>
-      {data && <GettingStarted userId={props.profile.id} hasProjects={data.projects.length>0}/>}
+      <div className="dc-options">
+        {controls}
+        <button className="dc-incoming" aria-expanded={shared} onClick={()=>setShared(!shared)}>{shared?'Вернуться к моим проектам':'Доступные мне проекты'}</button>
+      </div>
+      {shared?<Suspense fallback={<p role="status">Загружаем проекты…</p>}><SharedWithMe/></Suspense>:<>
       <div className="dc-grid">
-        {data ? <><Resume hub={data}/><Projects projects={data.projects}/></> :
+        {data ? visible.map(id=><Fragment key={id}>{blocks[id]}</Fragment>) :
           error ? <p className="dc-state" role="alert">{error} <button onClick={reload}>Обновить</button> · <a href="/projects">К проектам</a></p> :
           <p role="status">Загружаем проекты…</p>}
-        <Tasks projects={data?.projects} refreshHub={reload}/>
-        {data && <Actions hub={data}/>}
+
       </div>
+      </>}
     </div>
   </AppShell>
 }

@@ -1,3 +1,5 @@
+import {useEffect,useRef} from 'react'
+import {readLocalDraft,storeLocalDraft} from '../api/client'
 import { Favorite, useNavigation } from '../platform/NavigationContext'
 import { House, Menu } from 'lucide-react'
 import { MAX_PROJECT_MEMBERS } from '../api/members'
@@ -17,8 +19,20 @@ export function WorkspaceSidebar() {
     if (isCompactViewport) actions.closeMobileNav(false)
   }
 
+  const swipe=useRef<{x:number;y:number}|null>(null)
   const nav = useNavigation()
   const sidebarGroups = getSidebarGroups()
+  const recentKey='gm.recent.projects.'+state.profile.id
+  useEffect(()=>{
+    const ids=(readLocalDraft(recentKey)??'').split(',').filter(id=>id&&id!==project.id)
+    storeLocalDraft(recentKey,[project.id,...ids].slice(0,8).join(','))
+  },[recentKey,project.id])
+  async function recentProjects(){
+    const projects=await projectApi.listProjects()
+    const ids=(readLocalDraft(recentKey)??'').split(',')
+    const rank=(id:string)=>ids.includes(id)?ids.indexOf(id):ids.length
+    return [...projects].sort((a,b)=>rank(a.id)-rank(b.id))
+  }
 
   function navigationButton(tool: ToolId) {
     const descriptor = getWorkspaceTool(tool)
@@ -54,6 +68,17 @@ export function WorkspaceSidebar() {
   return (
     <aside
       className="workspace-sidebar"
+      onTouchStart={e=>{
+        const t=e.touches[0]
+        swipe.current=mobileNavOpen&&e.touches.length===1?{x:t.clientX,y:t.clientY}:null
+      }}
+      onTouchCancel={()=>{swipe.current=null}}
+      onTouchEnd={e=>{
+        const start=swipe.current
+        swipe.current=null
+        const end=e.changedTouches[0]
+        if(start&&end&&start.x-end.clientX>72&&Math.abs(start.y-end.clientY)<35) actions.closeMobileNav(true)
+      }}
       id="workspace-sidebar-drawer"
       aria-label={isCompactViewport ? 'Навигация проекта' : undefined}
       inert={isCompactViewport && !mobileNavOpen}
@@ -98,7 +123,7 @@ export function WorkspaceSidebar() {
         <ProjectSwitcher
           currentProject={project}
           collapsed={!isCompactViewport && collapsed}
-          onLoadProjects={() => projectApi.listProjects()}
+          onLoadProjects={recentProjects}
           onSelectProject={item => {
             if (item.id !== project.id) actions.onSelectProject?.(item)
             closeCompactNav()

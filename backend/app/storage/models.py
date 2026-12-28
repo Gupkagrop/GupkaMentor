@@ -717,6 +717,23 @@ class ChatMessage(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
 
 
+class ChatBranch(Base):
+    """Связь исходного личного диалога и ответвления от сообщения."""
+
+    __tablename__ = "chat_branches"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    source_thread_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("chat_threads.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_message_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("chat_messages.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    branch_thread_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("chat_threads.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
+
+
 class UserNotification(Base):
     """Персональное уведомление о ключевом событии в доступном проекте."""
 
@@ -977,3 +994,13 @@ class EmailPreferences(Base):
     weekly_digest: Mapped[bool] = mapped_column(Boolean, default=False)
     daily_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     weekly_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+from app.storage.mentor_decisions import MentorDecisionEvent as MentorDecisionEvent  # noqa: E402
+from app.storage.mentor_decisions import MentorExcludedMaterial as MentorExcludedMaterial  # noqa: E402
+
+# Регистрация моделей согласования в общей метадате Alembic.
+from app.storage.team_approval import DocumentApproval as DocumentApproval  # noqa: E402
+from app.storage.team_approval import DocumentApprovalEvent as DocumentApprovalEvent  # noqa: E402
+from app.storage.team_approval import PersonalProjectShare as PersonalProjectShare  # noqa: E402
+from app.storage.team_approval import SectionOwner as SectionOwner  # noqa: E402

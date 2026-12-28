@@ -119,12 +119,19 @@ async def process_digests(
             kinds.append("daily")
         if (
             pref.weekly_digest
-            and now.weekday() == 0
+            and (
+                now.weekday() == 0
+                or (
+                    pref.weekly_sent_at is not None
+                    and now - pref.weekly_sent_at >= timedelta(days=7)
+                )
+            )
             and (pref.weekly_sent_at is None or now - pref.weekly_sent_at >= timedelta(days=6))
         ):
             kinds.append("weekly")
         for kind in kinds:
-            since = now - timedelta(days=1 if kind == "daily" else 7)
+            previous = pref.daily_sent_at if kind == "daily" else pref.weekly_sent_at
+            since = previous or now - timedelta(days=1 if kind == "daily" else 7)
             count, tasks = await activity_count(session, user.id, since, kind)
             if kind == "daily" and not count or kind == "weekly" and not (count or tasks):
                 continue
@@ -134,7 +141,18 @@ async def process_digests(
                 else f"{now.isocalendar().year}-{now.isocalendar().week}"
             )
             try:
-                await send_digest(settings, user.email, user.id, kind, count, tasks, period)
+                for attempt in range(3):
+                    try:
+                        await send_digest(settings, user.email, user.id, kind, count, tasks, period)
+                        break
+                    except httpx.HTTPError as error:
+                        if attempt == 2 or (
+                            isinstance(error, httpx.HTTPStatusError)
+                            and error.response.status_code < 500
+                            and error.response.status_code != 429
+                        ):
+                            raise
+                        await asyncio.sleep(2**attempt)
             except (httpx.HTTPError, RuntimeError):
                 failed += 1
                 await asyncio.sleep(0.6)

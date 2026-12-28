@@ -293,6 +293,8 @@ async def get_project_dialog_detail(
     session_factory: SessionFactoryDep,
     settings: SettingsDep,
     limit: Annotated[int | None, Query(ge=1, le=200)] = None,
+    before: Annotated[str | None, Query(max_length=100)] = None,
+    q: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
 ) -> DialogDetailOut:
     """Возвращает историю ходов диалога из снимка чтения с учётом протухания running."""
     return await dialog_service.get_dialog_detail(
@@ -302,6 +304,8 @@ async def get_project_dialog_detail(
         dialog_id,
         stale_run_seconds=settings.stale_run_seconds,
         limit=limit,
+        before=before,
+        q=q,
     )
 
 

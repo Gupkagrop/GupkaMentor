@@ -264,6 +264,143 @@ async def test_public_share_allowlist_pii_headers_and_spa(
             },
         )
 
+        # Ответственного назначает только владелец, только участника проекта.
+        owner_path = f"/api/v1/projects/{pid}/approvals/ikr/owner"
+        assert (
+            await client.put(owner_path, headers=member_h, json={"user_id": member_id})
+        ).status_code == 403
+        assert (
+            await client.put(owner_path, headers=owner_h, json={"user_id": member_id})
+        ).status_code == 204
+        owners = await client.get(f"/api/v1/projects/{pid}/approvals/owners", headers=member_h)
+        assert owners.status_code == 200
+        assert owners.json() == [{"module_type": "ikr", "user_id": member_id}]
+        assert (
+            await client.put(owner_path, headers=owner_h, json={"user_id": None})
+        ).status_code == 204
+
+        # Согласование привязано к версии и выбранному участнику.
+        approval_path = f"/api/v1/projects/{pid}/approvals/ikr"
+        request = await client.put(
+            approval_path, headers=owner_h, json={"reviewer_id": member_id, "expected_version": 1}
+        )
+        assert request.status_code == 200, request.text
+        assert request.json()["status"] == "pending"
+        assert (
+            await client.post(
+                approval_path + "/decision",
+                headers=owner_h,
+                json={"decision": "approved", "expected_version": 1},
+            )
+        ).status_code == 403
+        decision = await client.post(
+            approval_path + "/decision",
+            headers=member_h,
+            json={"decision": "approved", "expected_version": 1},
+        )
+        assert decision.status_code == 200, decision.text
+        assert decision.json()["status"] == "approved"
+        assert (
+            await client.post(
+                approval_path + "/decision",
+                headers=member_h,
+                json={"decision": "approved", "expected_version": 1},
+            )
+        ).status_code == 409
+
+        history = await client.get(f"/api/v1/projects/{pid}/approvals/history", headers=member_h)
+        assert history.status_code == 200
+        assert {event["action"] for event in history.json()} == {"requested", "approved"}
+        assert {event["actor_id"] for event in history.json()} == {owner_id, member_id}
+
+        comment_url = approval_path + "/comments"
+        comment = await client.post(
+            comment_url,
+            headers=member_h,
+            json={"expected_version": 1, "excerpt": "Call", "comment": "Уточнить основание"},
+        )
+        assert comment.status_code == 200, comment.text
+        assert comment.json()["excerpt"] == "Call"
+        assert (
+            await client.post(
+                comment_url,
+                headers=member_h,
+                json={
+                    "expected_version": 1,
+                    "excerpt": "Несуществующий фрагмент",
+                    "comment": "Уточнить",
+                },
+            )
+        ).status_code == 422
+        assert (
+            await client.post(
+                comment_url,
+                headers=member_h,
+                json={"expected_version": 2, "excerpt": "Call", "comment": "Уточнить"},
+            )
+        ).status_code == 409
+
+        # После изменения документа утверждение старой версии невозможно.
+        changed = await client.put(
+            f"/api/v1/projects/{pid}/artifacts/ikr",
+            headers=owner_h,
+            json={"expected_version": 1, "data": {"level_1_self_service": "Новая версия"}},
+        )
+        assert changed.status_code == 200
+        approvals = await client.get(f"/api/v1/projects/{pid}/approvals", headers=member_h)
+        assert approvals.status_code == 200
+        assert approvals.json()[0]["current"] is False
+        assert (
+            await client.put(
+                approval_path,
+                headers=owner_h,
+                json={"reviewer_id": member_id, "expected_version": 1},
+            )
+        ).status_code == 409
+        outsider_h, _ = await _register(client, "sh-outsider@example.com", "Outsider")
+        assert (
+            await client.get(f"/api/v1/projects/{pid}/approvals", headers=outsider_h)
+        ).status_code == 404
+        assert (
+            await client.put(
+                approval_path,
+                headers=outsider_h,
+                json={"reviewer_id": member_id, "expected_version": 2},
+            )
+        ).status_code == 404
+
+        # Персональный доступ связан с аккаунтом и отдельным набором разделов.
+        grant_path = f"/api/v1/projects/{pid}/personal-shares"
+        payload = {
+            "email": "sh-outsider@example.com",
+            "role": "customer",
+            "sections": ["overview"],
+            "days": 7,
+        }
+        assert (await client.post(grant_path, headers=member_h, json=payload)).status_code == 403
+        grant = await client.post(grant_path, headers=owner_h, json=payload)
+        assert grant.status_code == 200, grant.text
+        grant_id = grant.json()["id"]
+        feed_url = "/api/v1/notifications/feed?kind=event"
+        feed = await client.get(feed_url, headers=outsider_h)
+        assert feed.status_code == 200 and "/dashboard?shared=1" in feed.text
+        my_shares = await client.get("/api/v1/shared-with-me", headers=outsider_h)
+        assert my_shares.status_code == 200 and my_shares.json()[0]["id"] == grant_id
+        view = await client.get(f"/api/v1/shared-with-me/{grant_id}", headers=outsider_h)
+        assert view.status_code == 200 and view.json()["sections"] == ["overview"]
+        assert (
+            await client.get(f"/api/v1/shared-with-me/{grant_id}", headers=member_h)
+        ).status_code == 404
+        assert (await client.delete(f"{grant_path}/{grant_id}", headers=owner_h)).status_code == 204
+        assert (
+            await client.get(f"/api/v1/shared-with-me/{grant_id}", headers=member_h)
+        ).status_code == 404
+
+        assert (
+            await client.get(f"/api/v1/shared-with-me/{grant_id}", headers=outsider_h)
+        ).status_code == 404
+        assert "/dashboard?shared=1" not in (await client.get(feed_url, headers=outsider_h)).text
+
         # Member не может управлять витриной.
         assert (
             await client.get(f"/api/v1/projects/{pid}/share", headers=member_h)
@@ -280,6 +417,32 @@ async def test_public_share_allowlist_pii_headers_and_spa(
         assert cfg["sections"] == ["overview", "ikr", "smarter", "canvas"]
         token = cfg["token"]
         assert isinstance(token, str) and len(token) >= 32
+
+        # Смена разделов сохраняет срок, а явное null отключает его.
+        original_expiry = cfg["expires_at"]
+        updated = await client.put(
+            f"/api/v1/projects/{pid}/share", headers=owner_h, json={"sections": ["overview"]}
+        )
+        assert updated.status_code == 200
+        assert updated.json()["expires_at"] == original_expiry
+        unlimited = await client.put(
+            f"/api/v1/projects/{pid}/share", headers=owner_h, json={"expires_in_days": None}
+        )
+        assert unlimited.status_code == 200
+        assert unlimited.json()["expires_at"] is None
+        assert (
+            await client.put(
+                f"/api/v1/projects/{pid}/share", headers=owner_h, json={"expires_in_days": 366}
+            )
+        ).status_code == 422
+        assert (
+            await client.put(
+                f"/api/v1/projects/{pid}/share", headers=member_h, json={"expires_in_days": 90}
+            )
+        ).status_code == 403
+        await client.put(
+            f"/api/v1/projects/{pid}/share", headers=owner_h, json={"expires_in_days": 7}
+        )
 
         # HTML-маршрут /share/<token> отдаёт no-store + noindex, а пустой /share — 404.
         html_resp = await client.get(f"/share/{token}")
@@ -352,6 +515,17 @@ async def test_public_share_allowlist_pii_headers_and_spa(
             )
             await session.commit()
         assert (await client.get(f"/api/v1/public/share/{new_token}")).status_code == 404
+
+        # Истёкший токен нельзя оживить изменением срока.
+        renewed = await client.put(
+            f"/api/v1/projects/{pid}/share", headers=owner_h, json={"expires_in_days": 90}
+        )
+        assert renewed.status_code == 200
+        renewed_token = renewed.json()["token"]
+        assert renewed_token and renewed_token != new_token
+        assert (await client.get(f"/api/v1/public/share/{new_token}")).status_code == 404
+        assert (await client.get(f"/api/v1/public/share/{renewed_token}")).status_code == 200
+        new_token = renewed_token
 
         # Возвращаем срок, архивируем проект -> 404.
         async with test_app.state.session_factory() as session:

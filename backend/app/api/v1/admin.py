@@ -121,13 +121,19 @@ async def update_policy(
     admin: AdminDep, payload: PlatformPolicy, factory: SessionFactoryDep
 ) -> PolicyStatus:
     async with begin_immediate(factory) as session:
+        members = {uid for group in payload.groups for uid in group.users}
+        if members:
+            found = set(await session.scalars(select(User.id).where(User.id.in_(members))))
+            old = {uid for group in (await platform_policy(session)).groups for uid in group.users}
+            if members - found - old:
+                raise AppError("VALIDATION_ERROR", "В группе есть неизвестный ID пользователя", 422)
         await set_runtime_value(session, "platform_policy", payload.model_dump(), admin.id)
         write_audit_event(
             session,
             actor_id=admin.id,
             action="platform_policy",
             target_type="platform",
-            details=payload.model_dump(),
+            details={**payload.model_dump(exclude={"groups"}), "group_count": len(payload.groups)},
         )
         return await policy_status(session, payload)
 

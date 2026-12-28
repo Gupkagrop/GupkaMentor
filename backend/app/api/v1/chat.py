@@ -264,9 +264,30 @@ async def get_chat_thread(
     thread_id: str,
     user: CurrentUserDep,
     session: DbSessionDep,
+    limit: Annotated[int | None, Query(ge=1, le=200)] = None,
+    before: Annotated[str | None, Query(max_length=100)] = None,
+    q: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
 ) -> ChatThreadDetailOut:
     """Возвращает тред чата и историю его сообщений."""
-    return await chat_service.get_thread_detail(session, user.id, thread_id)
+    return await chat_service.get_thread_detail(
+        session, user.id, thread_id, limit=limit, before=before, q=q
+    )
+
+
+@router.post("/threads/{thread_id}/branches/{message_id}", status_code=status.HTTP_201_CREATED)
+async def create_branch(
+    thread_id: str, message_id: str, user: CurrentUserDep, session_factory: SessionFactoryDep
+) -> ChatThreadOut:
+    """Создаёт вариант диалога до выбранного сообщения."""
+    return await chat_service.create_chat_branch(session_factory, user.id, thread_id, message_id)
+
+
+@router.get("/threads/{thread_id}/branches")
+async def list_branches(
+    thread_id: str, user: CurrentUserDep, session: DbSessionDep
+) -> list[dict[str, str]]:
+    """Показывает владельцу связанные варианты."""
+    return await chat_service.list_chat_branches(session, user.id, thread_id)
 
 
 @router.patch("/threads/{thread_id}")

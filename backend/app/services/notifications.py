@@ -17,6 +17,8 @@ from app.storage.database import begin_immediate
 from app.storage.models import (
     Announcement,
     AnnouncementRead,
+    PersonalProjectShare,
+    Project,
     ProjectMember,
     UserNotification,
     utc_now,
@@ -181,6 +183,16 @@ def _accessible_events_clause(user_id: str) -> object:
     return or_(
         UserNotification.project_id.is_(None),
         UserNotification.project_id.in_(member_projects),
+        select(PersonalProjectShare.id)
+        .join(Project, Project.id == PersonalProjectShare.project_id)
+        .where(
+            PersonalProjectShare.user_id == user_id,
+            PersonalProjectShare.project_id == UserNotification.project_id,
+            UserNotification.dedup_key == "personal-share:" + PersonalProjectShare.id,
+            PersonalProjectShare.expires_at > utc_now(),
+            Project.archived_at.is_(None),
+        )
+        .exists(),
     )
 
 

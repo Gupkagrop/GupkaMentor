@@ -8,7 +8,7 @@ import type { ArtifactVersionDetail, BacklogStatus } from '../api/types'
 import { useResource } from '../platform/useResource'
 import { useWorkspaceContext } from './WorkspaceContext'
 import { resolveToolIdForModuleKey } from './toolRegistry'
-import { activity, documents, type RecordEntry } from './projectMap'
+import { activity, documents, versionsAt, type RecordEntry } from './projectMap'
 import { MapBoard } from './MapBoard'
 import './projectMap.css'
 
@@ -57,6 +57,15 @@ function useHistory(id:string, revision:string) {
     const { signal } = controller
     void Promise.allSettled(documents.map(async artifact => {
       const versions = await listArtifactVersions(id,artifact,{signal})
+      let page = versions
+      while (page.length === 25) {
+        const before = Math.min(...page.map(item=>item.version))
+        if (!Number.isFinite(before) || before <= 1) break
+        const next = await listArtifactVersions(id,artifact,{signal,before})
+        if (next.some(item=>item.version >= before)) throw new Error('Неверная страница истории')
+        versions.push(...next)
+        page = next
+      }
       return versions.map(v => ({
         module: artifact === 'research_analysis' ? 'research_plan' : artifact, artifact,
         date:v.created_at, author:v.author_name, version:v.version,
@@ -72,7 +81,7 @@ function useHistory(id:string, revision:string) {
   return { history, partial }
 }
 
-function downloadMap(title:string,rows:{key:string;title:string;status:string;needs_review?:boolean}[],events:RecordEntry[]){
+function makeMap(title:string,rows:{key:string;title:string;status:string;needs_review?:boolean}[],events:RecordEntry[]){
  const doc=document.implementation.createDocument('http://www.w3.org/2000/svg','svg')
  const svg=doc.documentElement
  function draw(tag:string,attrs:Record<string,string|number>,label=''){
@@ -97,11 +106,27 @@ function downloadMap(title:string,rows:{key:string;title:string;status:string;ne
   draw('text',{x:126,y:y+8,fill:'#2f2d2c','font-size':20},row.title.slice(0,32))
   draw('text',{x:752,y:y+6,'text-anchor':'end',fill:'#635e58','font-size':16},status+(date?' · '+new Date(date).toLocaleDateString('ru-RU'):''))
  })
- const link=document.createElement('a')
- link.download='project-map.svg'
- link.href=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(doc)],{type:'image/svg+xml'}))
- link.click()
- setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+ return {svg:new XMLSerializer().serializeToString(doc),height}
+}
+
+function downloadMap(title:string,rows:{key:string;title:string;status:string;needs_review?:boolean}[],events:RecordEntry[],format:'svg'|'png') {
+ const {svg,height} = makeMap(title,rows,events)
+ const url = URL.createObjectURL(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}))
+ const save = (href:string) => {const a=document.createElement('a');a.href=href;a.download='project-map.'+format;a.click()}
+ if (format==='svg') { save(url); setTimeout(()=>URL.revokeObjectURL(url),30000); return }
+ const image = new Image()
+ image.onload = () => {
+   const canvas = document.createElement('canvas');canvas.width=1640;canvas.height=height*2
+   const context = canvas.getContext('2d')
+   if (context) {context.drawImage(image,0,0,canvas.width,canvas.height);canvas.toBlob(blob=>{
+     if (!blob) return
+     const png=URL.createObjectURL(blob);save(png);setTimeout(()=>URL.revokeObjectURL(png),30000)
+   },'image/png')}
+   URL.revokeObjectURL(url)
+ }
+ image.onerror = () => URL.revokeObjectURL(url)
+ image.src=url
+
 }
 
 export function ProjectMap({ children }: { children:ReactNode }) {
@@ -109,6 +134,9 @@ export function ProjectMap({ children }: { children:ReactNode }) {
   const { project,overview,backlog,sprints,teamReviews } = state
   const steps = overview.phases.flatMap(p => p.modules)
   const [selected,select] = useState('')
+  const [mode,setMode] = useState<'map'|'timeline'|'progress'>('map')
+  const [presentation,setPresentation] = useState(false)
+  const [historyIndex,setHistoryIndex] = useState<number|null>(null)
   const [preview,open] = useState<RecordEntry|null>(null)
   const [limit,extend] = useState(12)
   const [fromDate,setFromDate] = useState('')
@@ -120,6 +148,9 @@ export function ProjectMap({ children }: { children:ReactNode }) {
   })
   const {history,partial} = useHistory(project.id,JSON.stringify(overview.phases)+state.canvasEditor.version)
   const events = activity(backlog,sprints,teamReviews,history)
+  const chronological = [...history].sort((a,b)=>Date.parse(a.date)-Date.parse(b.date))
+  const snapshotEntry = historyIndex === null ? null : chronological[Math.min(historyIndex,chronological.length-1)]
+  const snapshot = snapshotEntry ? versionsAt(history,snapshotEntry.date) : []
   const stage = steps.find(s => s.key === selected)
   const tool = resolveToolIdForModuleKey(selected)
   const module = documents.find(m => m === selected)
@@ -130,12 +161,32 @@ export function ProjectMap({ children }: { children:ReactNode }) {
   })
   const entries = datedEvents.filter(e => !stage || e.module === selected)
   if (lean) return <><button className="map-back" onClick={() => show(false)}>← Карта проекта</button>{children}</>
-  return <section className="project-map" aria-label="Canvas проекта">
+  return <section className="project-map" data-presentation={presentation} aria-label="Canvas проекта">
     <header><h1>Карта проекта</h1><span>{steps.filter(s => s.status === 'done').length} из {steps.length} шагов</span>
-      <button onClick={()=>downloadMap(project.title,steps,events)}>Скачать SVG</button>
+      <button onClick={()=>downloadMap(project.title,steps,datedEvents,'svg')}>SVG</button>
+      <button onClick={()=>downloadMap(project.title,steps,datedEvents,'png')}>PNG</button>
+      <button onClick={()=>window.print()}>Печать / PDF</button>
+      <button aria-pressed={presentation} onClick={()=>setPresentation(!presentation)}>{presentation?'Завершить показ':'Режим показа'}</button>
       <button onClick={() => show(true)}>Lean Canvas ↗</button></header>
-    <small>Расположение карточек сохраняется до перезагрузки страницы.</small>
-    <MapBoard key={project.id} id={project.id} steps={steps} records={datedEvents} selected={selected} select={select}/>
+    <nav className="map-modes" aria-label="Режим карты проекта">
+      {([['map','Карта'],['timeline','Хронология'],['progress','Прогресс']] as const).map(([key,label])=><button key={key} aria-pressed={mode===key} onClick={()=>setMode(key)}>{label}</button>)}
+    </nav>
+    {mode==='map' && <><small>Расположение карточек сохраняется до перезагрузки страницы.</small>
+    <MapBoard key={project.id} id={project.id} steps={steps} records={datedEvents} selected={selected} select={select}/></>}
+    {mode==='progress' && <div className="map-progress" aria-label="Состояние этапов">{steps.map(step=><button key={step.key} aria-pressed={selected===step.key} onClick={()=>select(step.key)}><strong>{step.title}</strong><span>{step.needs_review?'Требует пересмотра':step.status==='done'?'Готово':step.status==='in_progress'?'В работе':'Не начато'}</span><small>{datedEvents.filter(event=>event.module===step.key).length} изменений за период</small></button>)}</div>}
+    {mode==='timeline' && <div className="map-history">
+      <p>Выберите дату, чтобы сравнить версии документов. Задачи и спринты показаны в текущем состоянии.</p>
+      {!!chronological.length && <><label htmlFor="map-history-position">{snapshotEntry ? 'Версии на '+new Date(snapshotEntry.date).toLocaleString('ru-RU') : 'Последние версии документов'}</label>
+        <input id="map-history-position" type="range" min="0" max={chronological.length-1} value={historyIndex ?? chronological.length-1} onChange={event=>setHistoryIndex(Number(event.target.value))}/>
+        <div className="map-progress">{(snapshotEntry ? snapshot : versionsAt(history,chronological[chronological.length-1].date)).map(entry=><button key={entry.artifact} onClick={()=>open(entry)}><strong>{entry.artifact==='research_analysis'?'Анализ исследования':steps.find(step=>step.key===entry.module)?.title ?? entry.artifact}</strong><span>Версия {entry.version}</span><small>{new Date(entry.date).toLocaleString('ru-RU')}</small></button>)}</div>
+      </>}
+    </div>}
+    {mode==='map' && <details className="map-connections"><summary>Связи материалов и задач</summary>
+      <p>Показаны только сохранённые ссылки на материалы исследования и задачи спринтов.</p>
+      {state.analysisEditor.value.findings.flatMap(finding=>finding.cited_source_ids.map(sourceId=>({finding,source:state.materials.find(material=>material.code===sourceId)}))).filter(link=>link.source).map(({finding,source})=><p key={finding.id+source!.id}>{source!.title} → {finding.text}</p>)}
+      {sprints.flatMap(sprint=>sprint.items.map(item=><p key={sprint.id+item.id}>{sprint.title} → {item.title}</p>))}
+      {!state.analysisEditor.value.findings.some(f=>f.cited_source_ids.some(id=>state.materials.some(material=>material.code===id))) && !sprints.some(s=>s.items.length) && <p>Сохранённых связей пока нет.</p>}
+    </details>}
     <div className="map-info"><h2>{stage?.title ?? 'Последние изменения'}</h2>
       {stage && <button onClick={() => select('')}>Все этапы</button>}
       {stage && <button onClick={() => selected === 'canvas' ? show(true) : actions.openTool(tool ?? (selected === 'sprint' ? 'sprints':'overview'))}>

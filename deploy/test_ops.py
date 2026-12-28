@@ -28,6 +28,21 @@ class Operations(unittest.TestCase):
         patches.start()
         self.addCleanup(patches.stop)
 
+    def test_release_rotation(self):
+        releases=[]
+        for n in range(7):
+            folder=self.root/f"{n:012x}-abcdef01"
+            folder.mkdir()
+            (folder/"release.json").write_text(json.dumps({"sha":folder.name[:12]}))
+            if releases:
+                (folder/"parent").write_text(releases[-1].name)
+            releases.append(folder)
+        (self.root/"backup").mkdir()
+        (self.root/"0123456789ab-abcdef12").mkdir()
+        self.assertEqual(set(ops.obsolete_releases(self.root,releases[-1],releases[-2])),set(releases[:3]))
+        with self.assertRaises(ValueError):
+            ops.obsolete_releases(self.root,releases[-1],self.root/"backup")
+
     def test_encrypted_export_requires_public_key(self):
         snapshot = self.root / "source.sqlite"
         snapshot.write_bytes(b"fixture")

@@ -124,3 +124,16 @@ test('Проверка проекта отмечает старую аудито
  assert.equal(checkProject(s,'Редакторы').length,5)
  assert.deepEqual(s,before)
 })
+
+test('История выбирает последнюю сохранённую версию каждого документа на указанную дату', async () => {
+  const {versionsAt}=await server.ssrLoadModule('/src/workspace/projectMap.ts')
+  const history=[
+    {artifact:'ikr',module:'ikr',version:2,date:'2026-03-01T10:00:00Z',title:'вторая'},
+    {artifact:'canvas',module:'canvas',version:1,date:'2026-02-01T10:00:00Z',title:'первая'},
+    {artifact:'ikr',module:'ikr',version:1,date:'2026-01-01T10:00:00Z',title:'первая'},
+  ]
+  assert.deepEqual(versionsAt(history,'2026-02-15T00:00:00Z').map(e=>[e.artifact,e.version]).sort(),[['canvas',1],['ikr',1]])
+  assert.deepEqual(versionsAt(history,'2025-01-01T00:00:00Z'),[])
+  assert.deepEqual(versionsAt(history,'не дата'),[])
+  assert.equal(versionsAt(history,'2026-03-01T10:00:00Z').find(e=>e.artifact==='ikr').version,2)
+})

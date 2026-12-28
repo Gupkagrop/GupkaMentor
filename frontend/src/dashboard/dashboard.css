@@ -143,3 +143,25 @@
 
 .dc-checklist { list-style:none; padding:0; margin:12px 0 0; color:var(--gm-body); font-size:12px; line-height:1.6 }
 .dc-start > details > summary { cursor:pointer; padding:10px 0 0; color:var(--gm-accent-blue); min-height:44px }
+
+.dc-grid > .dc-start { grid-column:1/-1; margin:0 }
+.dc-custom { margin: 0 0 20px; font-size:14px; color:var(--gm-body) }
+.dc-custom summary { display:flex; gap:8px; align-items:center; width:fit-content; cursor:pointer; padding:8px 0 }
+.dc-custom[open] { border-bottom:var(--line); padding-bottom:14px }
+.dc-custom>div { max-width:32rem }
+.dc-custom>div>div,.dc-custom label { display:flex;align-items:center;gap:6px;min-height:44px }
+.dc-custom label { flex:1 }
+.dc-custom button { min-width:40px; min-height:40px; color:var(--gm-accent-blue); margin-right:6px }
+.dc-custom button:disabled { opacity:.35; cursor:default }
+.dc-custom input { accent-color:var(--gm-accent-blue) }
+.dc-custom button:hover:enabled { color:var(--gm-heading) }
+
+.dc-options {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;column-gap:12px;margin-bottom:16px}
+.dc-options .dc-custom { margin:0 }
+.dc-options .dc-custom[open] {flex:1 1 100%}
+.dc-options :is(summary,.dc-incoming),.dc .dc-shared button {min-height:44px}
+.dc .dc-incoming,.dc .dc-shared button {color:var(--gm-accent-blue);font-weight:500}
+.dc .ev-public { width:100%;margin:0 }
+.dc .dc-shared .ev-public h1 {font-size:clamp(23px,3vw,34px)}
+.dc .dc-shared article {padding-block:14px;border-top:var(--line)}
+.dc .dc-shared h2 {margin-block:12px}

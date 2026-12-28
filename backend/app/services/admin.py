@@ -25,6 +25,8 @@ from app.services.quotas import (
     UTC5_TZ,
     RegistrationMode,
     get_runtime_settings_snapshot,
+    platform_policy,
+    resolve_effective_user_limit,
     set_runtime_value,
     utc5_day_bounds,
 )
@@ -534,6 +536,9 @@ async def get_admin_triage(
     )
     snapshot = await get_runtime_settings_snapshot(session, settings)
     default_limit = snapshot[KEY_DAILY_TURN_LIMIT_PER_USER]
+    group_limits = {
+        uid: g.limit for g in (await platform_policy(session)).groups for uid in g.users
+    }
     today_counts = await _load_today_turns_by_user(session)
     at_quota = 0
     if today_counts:
@@ -550,7 +555,7 @@ async def get_admin_triage(
             ov = overrides.get(uid)
             if ov == -1:
                 continue
-            limit = int(ov) if (ov is not None and ov > 0) else default_limit
+            limit = int(ov) if (ov is not None and ov > 0) else group_limits.get(uid, default_limit)
             if limit is not None and used >= int(limit):
                 at_quota += 1
 
@@ -1225,13 +1230,9 @@ async def get_admin_user_detail(
     )
     today_counts = await _load_today_turns_by_user(session, user_ids=[user_id])
     snapshot = await get_runtime_settings_snapshot(session, settings)
-    if user.daily_ai_limit_override == -1:
-        effective_limit: int | None = None
-    elif user.daily_ai_limit_override is not None and user.daily_ai_limit_override > 0:
-        effective_limit = int(user.daily_ai_limit_override)
-    else:
-        raw_default = snapshot[KEY_DAILY_TURN_LIMIT_PER_USER]
-        effective_limit = int(raw_default) if raw_default is not None else None
+    effective_limit = await resolve_effective_user_limit(
+        session, owner_id=user.id, settings=settings, runtime_snapshot=snapshot
+    )
 
     return AdminUserDetailOut(
         id=user.id,

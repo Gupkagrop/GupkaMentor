@@ -23,6 +23,7 @@ import { applyDocumentTheme, readThemeCookie } from './theme'
 import './styles.css'
 import './platform/surfaces.css'
 
+import './platform/install'
 applyDocumentTheme(readThemeCookie())
 
 createRoot(document.getElementById('root')!).render(

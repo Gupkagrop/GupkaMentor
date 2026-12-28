@@ -22,6 +22,29 @@ export interface ProjectMemoryCreate {
   content: string
   source_mode?: string | null
   source_message_id?: string | null
+  reason?: string
+}
+
+export interface DecisionEvent {
+  id: string
+  memory_id: string
+  author_id: string | null
+  action: 'created' | 'updated' | 'deleted'
+  kind: string
+  content: string
+  reason: string
+  created_at: string
+}
+export interface MentorMaterial {
+  id: string
+  code: string
+  title: string
+  excluded: boolean
+}
+export interface ChangeImpact {
+  module: string
+  version: number
+  status: string
 }
 
 export const MAX_MEMORY_ENTRIES_PER_PROJECT = 50
@@ -37,6 +60,23 @@ export const MEMORY_KIND_LABELS: Record<MemoryKind, string> = {
 
 /** HTTP-клиент долговременной памяти проекта (project_memory). */
 export const memoryApi = {
+  impact(projectId: string, source: string): Promise<ChangeImpact[]> {
+    return apiRequest(`/projects/${encodeURIComponent(projectId)}/memory/impact?source=${encodeURIComponent(source)}`)
+  },
+  materials(projectId: string): Promise<MentorMaterial[]> {
+    return apiRequest(`/projects/${encodeURIComponent(projectId)}/memory/materials`)
+  },
+  setMaterial(projectId: string, materialId: string, excluded: boolean): Promise<{excluded: boolean}> {
+    return apiRequest(`/projects/${encodeURIComponent(projectId)}/memory/materials/${encodeURIComponent(materialId)}`, {
+      method: 'PUT', body: { excluded },
+    })
+  },
+  decisions(projectId: string): Promise<DecisionEvent[]> {
+    return apiRequest(`/projects/${encodeURIComponent(projectId)}/memory/decisions`)
+  },
+  context(projectId: string): Promise<Array<{kind: string; content: string; source_mode?: string}>> {
+    return apiRequest(`/projects/${encodeURIComponent(projectId)}/memory/context`)
+  },
   /** Загружает записи памяти проекта (сначала свежие). */
   list(projectId: string, signal?: AbortSignal): Promise<ProjectMemoryOut[]> {
     return apiRequest<ProjectMemoryOut[]>(`/projects/${encodeURIComponent(projectId)}/memory`, {
@@ -53,13 +93,14 @@ export const memoryApi = {
         content: payload.content.trim(),
         ...(payload.source_mode ? { source_mode: payload.source_mode } : {}),
         ...(payload.source_message_id ? { source_message_id: payload.source_message_id } : {}),
+        ...(payload.reason ? { reason: payload.reason } : {}),
       },
     })
   },
 
-  update(projectId: string, entry: ProjectMemoryOut, kind: MemoryKind, content: string) {
+  update(projectId: string, entry: ProjectMemoryOut, kind: MemoryKind, content: string, reason = '') {
     return apiRequest<ProjectMemoryOut>(`/projects/${encodeURIComponent(projectId)}/memory/${encodeURIComponent(entry.id)}`, {
-      method: 'PATCH', body: { kind, content: content.trim(), expected_updated_at: entry.updated_at },
+      method: 'PATCH', body: { kind, content: content.trim(), expected_updated_at: entry.updated_at, reason: reason.trim() },
     })
   },
 

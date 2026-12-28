@@ -143,6 +143,14 @@ export const chatApi = {
     })
   },
 
+  listBranches(threadId: string, signal?: AbortSignal): Promise<Array<{ id: string; title: string }>> {
+    return apiRequest(`/chat/threads/${encodeURIComponent(threadId)}/branches`, { signal })
+  },
+
+  createBranch(threadId: string, messageId: string): Promise<ChatThreadOut> {
+    return apiRequest(`/chat/threads/${encodeURIComponent(threadId)}/branches/${encodeURIComponent(messageId)}`, { method: 'POST' })
+  },
+
   createThread(payload: ChatThreadCreate, signal?: AbortSignal): Promise<ChatThreadOut> {
     return apiRequest<ChatThreadOut>('/chat/threads', {
       method: 'POST',
@@ -151,8 +159,13 @@ export const chatApi = {
     })
   },
 
-  getThread(threadId: string, signal?: AbortSignal): Promise<ChatThreadDetailOut> {
-    return apiRequest<ChatThreadDetailOut>(`/chat/threads/${encodeURIComponent(threadId)}`, {
+  getThread(threadId: string, signal?: AbortSignal, page?: { limit?: number; before?: string; q?: string }): Promise<ChatThreadDetailOut> {
+    const params = new URLSearchParams()
+    if (page?.limit) params.set('limit', String(page.limit))
+    if (page?.before) params.set('before', page.before)
+    if (page?.q) params.set('q', page.q)
+    const query = params.toString()
+    return apiRequest<ChatThreadDetailOut>(`/chat/threads/${encodeURIComponent(threadId)}${query ? `?${query}` : ''}`, {
       signal,
     })
   },

@@ -47,3 +47,15 @@
 @media (prefers-reduced-motion:no-preference) { .map-node { transition:box-shadow .18s ease,border-color .18s ease } }
 
 .map-minimap-preview { width:110px; height:58px; padding:4px; background:var(--gm-panel); border:1px solid var(--gm-edge); border-radius:8px }
+
+.map-modes {display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.map-modes button[aria-pressed=true],.map-progress button[aria-pressed=true] {border-color:var(--gm-accent-blue);outline:2px solid var(--gm-accent-blue)}
+.map-progress {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin:14px 0}
+.project-map .map-progress button {display:grid;gap:8px;text-align:left;align-content:start;padding:16px;min-height:110px}
+.map-progress small {color:var(--gm-body)}
+.project-map[data-presentation=true] {position:fixed;inset:0;z-index:1000;background:var(--gm-panel);overflow:auto}
+@media print {body:has(.project-map) * {visibility:hidden!important} body:has(.project-map) .project-map,body:has(.project-map) .project-map * {visibility:visible!important} body:has(.project-map) .project-map {position:absolute;inset:0;width:100%;overflow:visible} .project-map button:not(.map-node),.map-controls,.map-minimap {display:none!important}}
+
+.map-history input[type=range] {display:block;width:min(100%,600px);margin:14px 0;accent-color:var(--gm-accent-blue)}
+.map-connections {margin:14px 0;padding:14px;border:1px solid var(--gm-edge);border-radius:14px;overflow-wrap:anywhere}
+.map-connections summary {cursor:pointer;font-weight:600}

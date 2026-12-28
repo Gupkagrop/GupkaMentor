@@ -160,3 +160,16 @@
   @keyframes editor-in { from { opacity: .3; transform: translateY(4px) } }
   .workspace .workspace-home { transition: background-color .16s }
 }
+
+.workspace[data-concentrate=true] { grid-template-columns:minmax(0,1fr) }
+.workspace[data-concentrate=true] .workspace-sidebar { display:none }
+.gm-side-resize { position:absolute; inset-block:0; width:8px; cursor:col-resize; z-index:4; touch-action:none }
+.gm-side-resize:hover,.gm-side-resize:focus-visible { background:color-mix(in srgb,var(--gm-accent-blue) 30%,transparent) }
+.gm-screen-mode { display:grid;place-items:center; width:36px;height:36px;border:0;border-radius:10px;background:transparent;color:var(--gm-body);cursor:pointer }
+.gm-screen-mode:is(:hover,[aria-pressed=true]) { color:var(--gm-accent-blue);background:var(--gm-subsurface-hover) }
+
+@media (orientation:landscape) and (max-height:500px) and (pointer:coarse) {
+  .workspace .project-header--workspace { min-height:44px;padding-block:0 }
+  .workspace .workspace-mobile-panels { margin-block:0; padding-block:2px }
+  .workspace .workspace-sidebar { overflow-y:auto; overscroll-behavior:contain }
+}

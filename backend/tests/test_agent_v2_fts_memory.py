@@ -20,7 +20,7 @@ from app.llm.base import ChatCompletionRequest, LLMRequest
 from app.llm.prompts import build_initial_messages, enforce_input_budget
 from app.storage.database import begin_immediate
 from app.storage.fts import build_fts5_match_query
-from app.storage.models import Material
+from app.storage.models import Artifact, Material
 
 
 async def _register_and_create_project(
@@ -150,6 +150,22 @@ async def test_fts5_triggers_sync_vacuum_and_search_materials_isolation(
         new_hit = await registry.dispatch("search_materials", {"query": "телескоп"}, ctx)
         assert new_hit.status == "ok"
 
+        pref_path = f"/api/v1/projects/{p1}/memory/materials/{m1_id}"
+        assert (await client.put(pref_path, headers=h2, json={"excluded": True})).status_code == 404
+        assert (await client.put(pref_path, headers=h1, json={"excluded": True})).status_code == 200
+        settings_response = await client.get(f"/api/v1/projects/{p1}/memory/materials", headers=h1)
+        assert settings_response.json()[0]["excluded"] is True
+        hidden = await registry.dispatch("search_materials", {"query": "телескоп"}, ctx)
+        assert hidden.status == "empty"
+        unreadable = await registry.dispatch("get_materials", {"source_ids": [m1_code]}, ctx)
+        assert m1_code not in unreadable.source_codes
+        assert (
+            await client.put(pref_path, headers=h1, json={"excluded": False})
+        ).status_code == 200
+        assert (
+            await registry.dispatch("search_materials", {"query": "телескоп"}, ctx)
+        ).status == "ok"
+
         # Синтаксическая инъекция FTS5 не ломает запрос.
         inj_q = await registry.dispatch(
             "search_materials", {"query": '") OR materials_fts MATCH ("*'}, ctx
@@ -172,13 +188,31 @@ async def test_project_memory_crud_isolation_and_compaction(
 ) -> None:
     """CRUD project_memory изолирует проекты, попадает в nonce-обёртку и сжимается в бюджете."""
     settings = test_settings_factory(db_name="memory_crud.sqlite")
-    async with app_client_factory(settings=settings) as (_app, client):
+    async with app_client_factory(settings=settings) as (app, client):
         h1, p1 = await _register_and_create_project(
             client, email="mem1@example.com", title="Память 1"
         )
         h2, _p2 = await _register_and_create_project(
             client, email="mem2@example.com", title="Память 2"
         )
+        async with begin_immediate(app.state.session_factory) as session:
+            session.add(
+                Artifact(
+                    project_id=p1,
+                    module_type="canvas",
+                    current_version=2,
+                    status="in_progress",
+                    data_json={"problem": "Пример"},
+                )
+            )
+        impact_path = f"/api/v1/projects/{p1}/memory/impact?source=research_plan"
+        impact = await client.get(impact_path, headers=h1)
+        assert impact.status_code == 200
+        assert impact.json() == [{"module": "canvas", "version": 2, "status": "in_progress"}]
+        assert (await client.get(impact_path, headers=h2)).status_code == 404
+        assert (
+            await client.get(f"/api/v1/projects/{p1}/memory/impact?source=bad", headers=h1)
+        ).status_code == 422
 
         created = await client.post(
             f"/api/v1/projects/{p1}/memory",
@@ -187,6 +221,7 @@ async def test_project_memory_crud_isolation_and_compaction(
                 "kind": "decision",
                 "content": "Запускаем MVP только для студентов",
                 "source_mode": "ikr",
+                "reason": "Первые интервью показали интерес студентов",
             },
         )
         assert created.status_code == 201, created.text
@@ -196,6 +231,18 @@ async def test_project_memory_crud_isolation_and_compaction(
         assert listed.status_code == 200
         assert len(listed.json()) == 1
         assert listed.json()[0]["kind"] == "decision"
+        context = await client.get(f"/api/v1/projects/{p1}/memory/context", headers=h1)
+        assert context.status_code == 200
+        assert any("Запускаем MVP" in item["content"] for item in context.json())
+        history = await client.get(f"/api/v1/projects/{p1}/memory/decisions", headers=h1)
+        assert history.status_code == 200
+        assert history.json()[0]["reason"] == "Первые интервью показали интерес студентов"
+        assert (
+            await client.get(f"/api/v1/projects/{p1}/memory/decisions", headers=h2)
+        ).status_code == 404
+        assert (
+            await client.get(f"/api/v1/projects/{p1}/memory/context", headers=h2)
+        ).status_code == 404
 
         # Чужой пользователь получает 404.
         forbidden = await client.get(f"/api/v1/projects/{p1}/memory", headers=h2)
@@ -212,9 +259,13 @@ async def test_project_memory_crud_isolation_and_compaction(
         assert updated.status_code == 200
         assert updated.json()["content"] == patch["content"]
         assert (await client.patch(path, headers=h1, json=patch)).status_code == 409
+        events = (await client.get(f"/api/v1/projects/{p1}/memory/decisions", headers=h1)).json()
+        assert [event["action"] for event in events] == ["updated", "created"]
         deleted = await client.delete(f"/api/v1/projects/{p1}/memory/{mem_id}", headers=h1)
         assert deleted.status_code == 204
         assert (await client.get(f"/api/v1/projects/{p1}/memory", headers=h1)).json() == []
+        events = (await client.get(f"/api/v1/projects/{p1}/memory/decisions", headers=h1)).json()
+        assert [event["action"] for event in events] == ["updated", "created"]
 
     # Детерминированная компакция истории.
     pairs = [(f"Вопрос команды {i}", "ikr", f"Ответ тренера {i}") for i in range(1, 10)]

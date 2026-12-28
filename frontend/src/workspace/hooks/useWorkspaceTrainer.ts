@@ -505,7 +505,7 @@ export function useWorkspaceTrainer(params: {
     if (!targetId || cachedDialogs.current[targetId] || sendingDialogRef.current === targetId) return
     const controller = new AbortController()
     const generation = invalidateDialog(targetId)
-    void trainerApi.getDialog(projectId, targetId, controller.signal).then(detail => {
+    void trainerApi.getDialog(projectId, targetId, controller.signal, { limit: 50 }).then(detail => {
       if (controller.signal.aborted || cacheGeneration.current.get(targetId) !== generation) return
       setDialogCache(current => ({ ...current, [detail.id]: dialogDetailToView(detail) }))
     }).catch(error => {

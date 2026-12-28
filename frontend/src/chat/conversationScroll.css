@@ -26,3 +26,9 @@
 .conversation-search button, .conversation-pin { border:1px solid var(--gm-edge); border-radius:8px; padding:6px 9px; color:var(--gm-body); background:var(--gm-raised); cursor:pointer; font:inherit; font-size:12px; min-height:36px; }
 .conversation-search button[aria-pressed="true"], .conversation-pin[aria-pressed="true"] { color:var(--gm-accent-blue); border-color:var(--gm-accent-blue); }
 .conversation-pin { justify-self:start; }
+
+.conversation-date { align-self:center; color:var(--gm-body); font-size:12px; margin:12px auto; }
+
+.conversation-connection { color:var(--gm-body); font-size:12px; margin:8px 12px; }
+
+.conversation-jump button.conversation-first { right:64px; width:max-content; max-width:calc(100% - 74px); font-size:12px; padding:6px 12px; border-radius:16px }

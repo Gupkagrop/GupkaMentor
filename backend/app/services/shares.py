@@ -52,7 +52,7 @@ class ProjectShareUpsertRequest(BaseModel):
         min_length=1,
         max_length=6,
     )
-    expires_in_days: Literal[7, 30] | None = None
+    expires_in_days: int | None = Field(default=None, ge=1, le=365)
     rotate: bool = False
 
     @field_validator("sections")
@@ -219,13 +219,14 @@ async def upsert_project_share(
             )
             session.add(share)
         else:
-            must_rotate = payload.rotate or share.revoked_at is not None
+            must_rotate = payload.rotate or not _is_share_active(share, now)
             if must_rotate:
                 issued_token = secrets.token_urlsafe(32)
                 share.token_digest = _digest_token(issued_token)
                 share.revoked_at = None
             share.sections_json = list(payload.sections)
-            share.expires_at = expires_at
+            if "expires_in_days" in payload.model_fields_set:
+                share.expires_at = expires_at
             share.created_by = user_id
             share.updated_at = now
         await session.flush()
@@ -284,7 +285,14 @@ async def get_public_share_snapshot(session: AsyncSession, token: str) -> Public
     if not _is_share_active(share, now) or project.archived_at is not None:
         raise not_found_err
 
-    sections = _sanitize_sections(share.sections_json)
+    return await build_share_snapshot(session, project, share.sections_json, share.expires_at)
+
+
+async def build_share_snapshot(
+    session: AsyncSession, project: Project, raw_sections: list[str], expires_at: datetime | None
+) -> PublicShareOut:
+    """Формирует проекцию после проверки конкретного способа доступа."""
+    sections = _sanitize_sections(raw_sections)
     section_set = set(sections)
 
     artifacts_rows = list(
@@ -430,5 +438,5 @@ async def get_public_share_snapshot(session: AsyncSession, token: str) -> Public
         artifacts=artifacts_out,
         backlog=backlog_out,
         sprints=sprints_out,
-        expires_at=share.expires_at,
+        expires_at=expires_at,
     )

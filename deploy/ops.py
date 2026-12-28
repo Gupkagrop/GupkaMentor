@@ -3,6 +3,7 @@
 import contextlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sqlite3
@@ -39,6 +40,53 @@ def atomic(path, content, mode=0o600):
         handle.flush()
         os.fsync(handle.fileno())
     os.replace(handle.name, path)
+
+
+def obsolete_releases(root, current, previous):
+    """Отбираем только проверенные каталоги выпусков, сохраняя цепочку отката."""
+    if root.is_symlink() or root.resolve() != root.absolute():
+        raise ValueError("Недопустимый каталог сборок")
+    valid = {}
+    for folder in root.iterdir():
+        if not re.fullmatch(r"[a-f0-9]{12}-[a-f0-9]{8}", folder.name):
+            continue
+        if folder.is_symlink() or not folder.is_dir() or folder.is_mount():
+            continue
+        metadata = folder / "release.json"
+        if metadata.is_symlink() or not metadata.is_file():
+            continue
+        if json.loads(metadata.read_text()).get("sha") == folder.name[:12]:
+            valid[folder.name] = folder
+    if current not in valid.values() or previous not in valid.values():
+        raise ValueError("Не удалось подтвердить текущую и резервную сборки")
+    keep = {current, previous}
+    for release in (current, previous):
+        visited = set()
+        while len(keep) < 4 and (release / "parent").is_file():
+            if release in visited:
+                break
+            visited.add(release)
+            parent = valid.get((release / "parent").read_text().strip())
+            if not parent:
+                break
+            if release == parent:
+                break
+            keep.add(parent)
+            release = parent
+    candidates = sorted(set(valid.values()) - keep, key=lambda p:p.stat().st_mtime_ns, reverse=True)
+    return candidates[4-len(keep):]
+
+
+def prune_releases():
+    """Вызывается под блокировкой выпуска после проверки новой версии."""
+    root = ROOT / "releases"
+    current = CURRENT.resolve(strict=True)
+    previous = (ROOT / "previous").resolve(strict=True)
+    for folder in obsolete_releases(root, current, previous):
+        if folder.resolve(strict=True).parent != root or folder.is_symlink():
+            raise ValueError("Путь сборки изменился")
+        shutil.rmtree(folder)
+        print("Удалена устаревшая сборка", folder.name)
 
 
 def verify(connection):

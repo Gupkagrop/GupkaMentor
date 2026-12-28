@@ -63,6 +63,8 @@ class LLMGateway:
                 ),
             )
 
+        self._primary_name = self._entries[0].name
+
     @property
     def provider_name(self) -> str:
         """Возвращает идентификатор основного подключённого транспорта провайдера."""
@@ -70,6 +72,13 @@ class LLMGateway:
 
     async def prepare_auth(self, *, deadline: float) -> None:
         """Фаза A: проактивно подготавливает авторизацию основного провайдера до входа в семафор."""
+        if len(self._entries) > 1:
+            now = asyncio.get_running_loop().time()
+            available = tuple(
+                e for e in self._entries if not self._locks.provider_paused(e.name, now)
+            )
+            if available:
+                self._entries = available
         first = self._entries[0]
         if len(self._entries) == 1:
             async with asyncio.timeout_at(deadline):
@@ -159,7 +168,7 @@ class LLMGateway:
                         request,
                         telemetry.repair_triggered,
                         telemetry=telemetry,
-                        fallback=idx > 0,
+                        fallback=idx > 0 or entry.name != self._primary_name,
                     ),
                 ):
                     response = await self._call_single_entry(
@@ -174,6 +183,12 @@ class LLMGateway:
             except InsufficientRemainingTimeError:
                 raise
             except AppError as exc:
+                if (
+                    self._is_chain
+                    and exc.code not in {"LLM_INPUT_LIMIT_EXCEEDED", "LLM_BUSY"}
+                    and _is_failover_app_error(exc)
+                ):
+                    self._locks.provider_failure(entry.name, loop.time())
                 if request.first_delta_at is not None:
                     raise
                 last_error = exc
@@ -194,6 +209,8 @@ class LLMGateway:
                     continue
                 raise
             except TimeoutError as exc:
+                if self._is_chain:
+                    self._locks.provider_failure(entry.name, loop.time())
                 logger.warning(
                     "LLM timeout provider=%s attempt=%d elapsed_ms=%d remaining_ms=%d tools=%s",
                     entry.name,
@@ -215,6 +232,9 @@ class LLMGateway:
                     continue
                 raise
 
+            if self._is_chain:
+                self._locks.provider_success(entry.name)
+            telemetry.resolved_provider = entry.name
             telemetry.prompt_tokens += response.usage.prompt_tokens
             telemetry.completion_tokens += response.usage.completion_tokens
             telemetry.precached_prompt_tokens += response.usage.precached_prompt_tokens

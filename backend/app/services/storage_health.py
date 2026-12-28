@@ -38,7 +38,18 @@ def resource_history(settings: Settings) -> list[ResourcePoint]:
     return []
 
 
+def service_memory(metric: Literal["current", "peak", "max"]) -> int | None:
+    """Читаем только собственную группу службы в systemd."""
+    directory = Path("/sys/fs/cgroup/system.slice/gupkamentor.service")
+    with contextlib.suppress(OSError, ValueError):
+        return int((directory / f"memory.{metric}").read_text().strip())
+    return None
+
+
 class StorageHealth(BaseModel):
+    service_memory_bytes: int | None = Field(default_factory=lambda: service_memory("current"))
+    service_peak_bytes: int | None = Field(default_factory=lambda: service_memory("peak"))
+    service_max_bytes: int | None = Field(default_factory=lambda: service_memory("max"))
     history: list[ResourcePoint] = Field(default_factory=list)
     memory_available_bytes: int | None = Field(default_factory=memory_available)
     load_1m: float | None = Field(default_factory=load_average)

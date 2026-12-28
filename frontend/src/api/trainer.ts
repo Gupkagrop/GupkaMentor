@@ -21,6 +21,7 @@ import type {
 export type DraftOperation = 'applying' | 'dismissing'
 
 export type Message = {
+  created_at?: string
   model_id?: string | null
   my_rating?: 'up'|'down'|null
   id: string
@@ -150,6 +151,7 @@ export function dialogDetailToView(detail: DialogDetailOut): Dialog {
   for (const turn of detail.turns ?? []) {
     messages.push({
       id: turn.user_message.id,
+      created_at: turn.user_message.created_at,
       role: 'user',
       author_name: turn.user_message.author_name,
       mode: turn.user_message.mode,
@@ -161,6 +163,7 @@ export function dialogDetailToView(detail: DialogDetailOut): Dialog {
     if (turn.assistant_message) {
       messages.push({
         id: turn.assistant_message.id,
+        created_at: turn.assistant_message.created_at,
         role: 'trainer',
         mode: turn.user_message.mode,
         text: turn.assistant_message.reply,
@@ -474,8 +477,13 @@ export const trainerApi = {
   },
 
   /** Загружает историю ходов конкретного диалога. */
-  getDialog(projectId: string, dialogId: string, signal?: AbortSignal): Promise<DialogDetailOut> {
-    return apiRequest<DialogDetailOut>(`/projects/${projectId}/dialogs/${dialogId}`, { signal })
+  getDialog(projectId: string, dialogId: string, signal?: AbortSignal, page?: { limit?: number; before?: string; q?: string }): Promise<DialogDetailOut> {
+    const params = new URLSearchParams()
+    if (page?.limit) params.set('limit', String(page.limit))
+    if (page?.before) params.set('before', page.before)
+    if (page?.q) params.set('q', page.q)
+    const query = params.toString()
+    return apiRequest<DialogDetailOut>(`/projects/${projectId}/dialogs/${dialogId}${query ? `?${query}` : ''}`, { signal })
   },
 
   /** Лениво создаёт диалог и отправляет первое сообщение. */

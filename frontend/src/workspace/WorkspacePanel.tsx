@@ -1,3 +1,4 @@
+import { DocumentApprovals } from './DocumentApprovals'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ArtifactModule, ProjectOverviewOut } from '../api/types'
 import { moduleKeyToToolId } from '../api/projects'
@@ -38,7 +39,7 @@ const WORKSPACE_TOOL_RENDERERS: Record<NonTheoryToolId, ToolRenderer> = {
   trainer: () => <TrainerPanel />,
   overview: ({ state, actions }, panel) => (
     <ProjectOverview
-      lab={<><ProjectLab key={state.project.id}/>{!state.project.archived_at && <ProjectReview key={state.project.id+'-review'}/>}</>}
+      lab={<><DocumentApprovals projectId={state.project.id} userId={state.profile.id} members={state.members} versions={{ikr:state.ikrEditor.version??0, research_plan:state.researchEditor.version??0, research_analysis:state.analysisEditor.version??0, smarter:state.smarterEditor.version??0, canvas:state.canvasEditor.version??0, story_map:state.storyMapEditor.version??0}}/><ProjectLab key={state.project.id}/>{!state.project.archived_at && <ProjectReview key={state.project.id+'-review'}/>}</>}
       project={state.project}
       members={state.members}
       overview={state.overview}

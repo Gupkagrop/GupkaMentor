@@ -30,6 +30,7 @@ from ops import (
     backup,
     copy_db,
     lock,
+    prune_releases,
 )
 
 SOURCE = Path(__file__).resolve().parents[1]
@@ -430,6 +431,11 @@ def main():
         activate(target, current, rollback, args.restore_snapshot)
         if not current:
             backup()
+        elif not rollback and (CONFIG / "keep-four-releases").is_file():
+            try:
+                prune_releases()
+            except (OSError,ValueError) as error:
+                print("Очистка сборок отложена:", error, file=sys.stderr)
 
 
 if __name__ == "__main__":

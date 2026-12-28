@@ -25,11 +25,13 @@ function Content({value}:{value:unknown}) {
     <dt>{labels[key]??key.replaceAll('_',' ')}</dt><dd><Content value={v}/></dd>
   </div>)}</dl>
 }
-export default function PublicShare({token}:{token:string}) {
-  useEffect(()=>applyDocumentSeo(resolveRouteSeo({name:'share',token})),[token])
-  const {data,loading,error,reload} = useResource<Snapshot>(token?'/public/share/'+encodeURIComponent(token):null,false)
-  return <main className="ev-public">
-    <header><span>GupkaMentor</span><ThemeToggleButton/></header>
+export default function PublicShare({token,sharedId}:{token:string;sharedId?:string}) {
+  useEffect(()=>{if(!sharedId) return applyDocumentSeo(resolveRouteSeo({name:'share',token}))},[token,sharedId])
+  const path = sharedId ? '/shared-with-me/'+encodeURIComponent(sharedId) : token?'/public/share/'+encodeURIComponent(token):null
+  const {data,loading,error,reload} = useResource<Snapshot>(path,Boolean(sharedId))
+  const Container=sharedId?'section':'main'
+  return <Container className="ev-public">
+    {!sharedId&&<header><span>GupkaMentor</span><ThemeToggleButton/></header>}
     {loading ? <p role="status">Загружаем витрину…</p> : !data ? <>
       <h1>Витрина недоступна</h1><p>Проверьте ссылку или попросите владельца прислать новую.</p>
       {error && <button className="ev-button" onClick={reload}>Повторить</button>}
@@ -42,5 +44,5 @@ export default function PublicShare({token}:{token:string}) {
         <h3>{t.title}</h3><Content value={t.acceptance_criteria}/></article>)}</section>}
       {data.sprints && <section><h2>Спринты</h2>{data.sprints.map((s,i)=><article key={i}><h3>{s.title}</h3>{s.goal} · {s.items_done} из {s.items_total}</article>)}</section>}
     </>}
-  </main>
+  </Container>
 }
