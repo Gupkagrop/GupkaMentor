@@ -13,9 +13,11 @@ base=/opt/gupkamentor
 trap 'sudo journalctl -u gupkamentor.service --no-pager -n 25' ERR
 deploy install
 first=$(readlink "$base/current")
-curl -fsS --max-time 8 http://127.0.0.1:8000/ | grep 'modulepreload.*LandingPage-'
-curl -fsS --max-time 8 http://127.0.0.1:8000/ | grep 'preload.*as="style".*LandingPage-'
-curl -fsS --max-time 8 http://127.0.0.1:8000/ | grep 'preload.*as="image".*imagesrcset=.*hero-mobile-640-'
+landing_html=$(curl -fsS --max-time 8 http://127.0.0.1:8000/)
+grep 'modulepreload.*LandingPage-' <<< "$landing_html"
+grep 'preload.*as="style".*LandingPage-' <<< "$landing_html"
+grep 'preload.*as="image".*imagesrcset=.*hero-mobile-640-' <<< "$landing_html"
+grep 'preload.*as="font".*crossorigin.*media="(max-width: 600px)".*inter-cyrillic-400-.*\.woff2' <<< "$landing_html"
 sudo systemd-analyze verify /etc/systemd/system/gupkamentor*.service /etc/systemd/system/gupkamentor*.timer
 for unit in gupkamentor.service gupkamentor-backup.timer gupkamentor-monitor.timer gupkamentor-digest.timer; do
   sudo systemctl is-active "$unit"

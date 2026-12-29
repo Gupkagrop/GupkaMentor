@@ -355,14 +355,7 @@ export function LandingPage({
                 style={shouldReduceMotion ? undefined : { opacity: copyOpacity, visibility: copyVisibility }}
               >
                 <div className="gm-hero-copy">
-                  <motion.h1
-                    className="gm-hero-title"
-                    initial={shouldReduceMotion ? false : { opacity: 0.01, y: 18 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.6, ease: [0.23, 1, 0.32, 1] }}
-                  >
-                    {HERO_COPY.title}
-                  </motion.h1>
+                  <h1 className="gm-hero-title">{HERO_COPY.title}</h1>
                   <motion.p
                     className="gm-hero-support"
                     initial={shouldReduceMotion ? false : { opacity: 0.01, y: 14 }}

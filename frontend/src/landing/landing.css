@@ -1121,6 +1121,16 @@
 }
 
 @media (max-width: 600px) {
+  /* Пропускаем начальную раскладку дальних секций. После просмотра браузер запомнит их высоту. */
+  .gm-landing :is(.gm-stories, .gm-bento, .gm-discovery-section, .gm-faq-section, .gm-footer) {
+    content-visibility: auto;
+  }
+  .gm-stories { contain-intrinsic-block-size: auto 950px; }
+  .gm-bento { contain-intrinsic-block-size: auto 3400px; }
+  .gm-discovery-section { contain-intrinsic-block-size: auto 360px; }
+  .gm-faq-section { contain-intrinsic-block-size: auto 690px; }
+  .gm-footer { contain-intrinsic-block-size: auto 750px; }
+
   .gm-header-inner {
     padding: 0 16px;
   }

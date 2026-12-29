@@ -107,6 +107,7 @@ function seoOriginPlugin(siteUrl: string): Plugin {
   let landingStyles: string[] = []
   let mobileHero: string | undefined
   let compactHero: string | undefined
+  let heroCyrillicFont: string | undefined
   const canonicalToken = 'https://gupkamentor-canonical.invalid/'
   return {
     name: 'gupkamentor-seo-origin',
@@ -124,6 +125,7 @@ function seoOriginPlugin(siteUrl: string): Plugin {
       const assets = Object.keys(bundle)
       mobileHero = assets.find(name => /\/hero-mobile-(?!640-)[\w-]+\.webp$/.test(name))
       compactHero = assets.find(name => /\/hero-mobile-640-[\w-]+\.webp$/.test(name))
+      heroCyrillicFont = assets.find(name => /\/inter-cyrillic-400-normal-[\w-]+\.woff2$/.test(name))
     },
     transformIndexHtml: {
       order: 'pre',
@@ -150,6 +152,9 @@ function seoOriginPlugin(siteUrl: string): Plugin {
           if (mobileHero && compactHero) {
             const srcset = `/${escapeHtml(compactHero)} 640w, /${escapeHtml(mobileHero)} 852w`
             preloads.push(`<link rel="preload" as="image" media="(max-width: 600px)" imagesrcset="${srcset}" imagesizes="100vw">`)
+          }
+          if (heroCyrillicFont) {
+            preloads.push(`<link rel="preload" as="font" type="font/woff2" crossorigin media="(max-width: 600px)" href="/${escapeHtml(heroCyrillicFont)}">`)
           }
           writeFileSync(resolve(outDir, 'landing.html'), baseHtml.replace('</head>', `  ${preloads.join('\n    ')}\n  </head>`), 'utf8')
         }
