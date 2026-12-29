@@ -1,12 +1,13 @@
 import { useElapsed } from '../useGeneration'
 import { latestReply, useConversationScroll } from '../chat/useConversationScroll'
+import { ConversationRows } from '../chat/ConversationRows'
 import { useMessagePins } from '../chat/useMessagePins'
 import { ConnectionNotice } from '../chat/ConnectionNotice'
 import { exportConversation, messageDay, quoteMessage } from '../chat/conversationTools'
 import { MAX_MESSAGE_CHARS, MESSAGE_LIMIT_NOTICE, messageCounter, messageLength } from '../api/messageLimits'
 import { AnswerTools } from '../platform/AnswerTools'
 import { ProposalChanges } from './ProposalChanges'
-import { Fragment, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { MAX_IMPORT_FILE_BYTES, type MaterialImportOptions } from '../api/artifacts'
 import { BACKLOG_TYPE_LABELS } from '../api/backlog'
 import { errorMessage } from '../api/client'
@@ -1094,8 +1095,10 @@ export function Trainer({
           }
         }}>
           {!messageSearch.trim() && !pins.showPinned && (allMessages.length > visibleCount || (!historyDone && allMessages.filter(item => item.role === 'user').length >= 50)) && <button type="button" className="conversation-pin" onClick={() => allMessages.length > visibleCount ? scroll.prepend(() => setVisibleCount(count => count + 100)) : void loadHistory()}>Загрузить предыдущие сообщения</button>}
-          {displayedMessages.map((message, index) => ({ message, index })).filter(({ message, index }) => (messageSearch.trim() || pins.showPinned || index >= displayedMessages.length - visibleCount) && (!pins.showPinned || pins.pins.includes(message.id)) && message.text.toLocaleLowerCase().includes(messageSearch.trim().toLocaleLowerCase())).map(({ message, index }) => (
-            <Fragment key={`${dialog.id}-${message.id}`}>
+          <ConversationRows box={scroll.list.ref} reveal={scroll.reveal}
+            items={displayedMessages.map((message, index) => ({ message, index, id: message.id }))
+              .filter(({ message, index }) => (messageSearch.trim() || pins.showPinned || index >= displayedMessages.length - visibleCount) && (!pins.showPinned || pins.pins.includes(message.id)) && message.text.toLocaleLowerCase().includes(messageSearch.trim().toLocaleLowerCase()))}
+            render={({ message, index }) => <>
             {messageDay(message.created_at) && messageDay(message.created_at) !== messageDay(displayedMessages[index - 1]?.created_at) && <div className="conversation-date">{messageDay(message.created_at)}</div>}
             <div data-response={message.id} className={`trainer-message trainer-message--${message.role}`}>
               {message.role === 'trainer' && (
@@ -1256,8 +1259,7 @@ export function Trainer({
                 )}
               </div>
             </div>
-            </Fragment>
-          ))}
+            </>} />
           {busy && (
             <div className="trainer-live-card" role="status" aria-live="polite">
               <div className="trainer-live-status">

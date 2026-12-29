@@ -1,7 +1,6 @@
 import { MAX_MESSAGE_CHARS, MESSAGE_LIMIT_NOTICE, messageCounter, messageLength } from '../api/messageLimits'
 import { AnswerTools, RolePicker } from '../platform/AnswerTools'
 import {
-  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -47,6 +46,7 @@ import type { HeaderAccountProps } from '../ui'
 import { ChatMarkdown } from './ChatMarkdown'
 import './chat.css'
 import { latestReply, useConversationScroll } from './useConversationScroll'
+import { ConversationRows } from './ConversationRows'
 import { draftKey, readDraft, writeDraft } from './draftStorage'
 import { useLocalDraft } from './useLocalDraft'
 import { ConnectionNotice } from './ConnectionNotice'
@@ -936,8 +936,9 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
               </div>
             )}
 
-            {(messageSearch.trim() ? searchMessages : showPinned ? pinnedMessages : messages).map((msg, index) => ({msg, index})).filter(({msg}) => !pins.showPinned || pins.pins.includes(msg.id)).map(({msg, index}) => (
-              <Fragment key={msg.id}>
+            <ConversationRows box={scroll.list.ref} reveal={scroll.reveal}
+              items={(messageSearch.trim() ? searchMessages : showPinned ? pinnedMessages : messages).filter(msg => !showPinned || pins.pins.includes(msg.id))}
+              render={(msg, index) => <>
               {messageDay(msg.created_at) && messageDay(msg.created_at) !== messageDay((messageSearch.trim() ? searchMessages : showPinned ? pinnedMessages : messages)[index - 1]?.created_at) && <div className="conversation-date">{messageDay(msg.created_at)}</div>}
               <article data-response={msg.id} className={msg.role === 'user' ? 'chat-msg chat-msg--user' : 'chat-msg chat-msg--assistant'}>
                 <div className="chat-msg-meta">
@@ -991,8 +992,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
                   <p className="chat-user-text">{msg.content}</p>
                 )}
               </article>
-              </Fragment>
-            ))}
+              </>} />
 
             {sending && <article className="chat-msg chat-msg--user">
               <div className="chat-msg-meta">Вы</div>

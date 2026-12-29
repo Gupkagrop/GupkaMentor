@@ -18,11 +18,18 @@
 .chat-messages, .trainer-messages { overscroll-behavior-y: contain; }
 .chat-messages > *, .trainer-messages > * { flex-shrink: 0; }
 
-.chat-messages[data-long-history="true"] > .chat-msg,
-.trainer-messages[data-long-history="true"] > .trainer-message {
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto 9rem;
+.conversation-inline-row { display: contents; }
+.conversation-virtual-layer { position: relative; width: 100%; }
+.conversation-virtual-row {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 14px;
 }
+.conversation-virtual-row > .chat-msg { flex-shrink: 0; }
+.chat-messages:has(.conversation-virtual-layer),
+.trainer-messages:has(.conversation-virtual-layer) { overflow-anchor: none; }
 
 .conversation-search { display:flex; align-items:center; gap:8px; padding:8px 12px; color:var(--gm-body); font-size:12px; }
 .conversation-search input { min-width:0; flex:1; min-height:40px; border:1px solid var(--gm-edge); border-radius:10px; padding:8px 10px; background:var(--gm-raised); color:var(--gm-heading); }

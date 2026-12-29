@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.storage.fts import ensure_materials_fts_schema
+from app.storage.message_search import MESSAGE_TABLES, ensure_message_search
 from app.storage.models import AgentRun, Base, ChatLlmRun, utc_now
 
 
@@ -79,6 +80,8 @@ async def init_db(engine: AsyncEngine) -> None:
         await conn.run_sync(Base.metadata.create_all)
         if engine.dialect.name == "sqlite":
             await conn.run_sync(ensure_materials_fts_schema)
+            for table in MESSAGE_TABLES:
+                await conn.run_sync(ensure_message_search, table)
 
 
 async def _execute_immediate_attempt(

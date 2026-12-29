@@ -28,6 +28,7 @@ from app.services.feedback import AiFeedbackRating, load_user_ai_ratings
 from app.services.membership import get_accessible_project, require_active_project
 from app.storage.database import begin_immediate as begin_immediate
 from app.storage.database import begin_read_snapshot
+from app.storage.message_search import message_candidates
 from app.storage.models import AgentRun, AiDraft, Dialog, Message, User, utc_now
 
 _DEFAULT_DIALOG_TITLES: dict[str, str] = {
@@ -358,13 +359,14 @@ async def get_dialog_detail(
                 else []
             )
         elif q:
-            rows = await session.stream(
-                select(Message.id, Message.role, Message.content, Message.reply_to_id)
-                .where(Message.dialog_id == dialog_id)
-                .execution_options(yield_per=100)
-            )
-            matching_turns: set[str] = set()
             needle = q.casefold()
+            search = select(Message.id, Message.role, Message.content, Message.reply_to_id).where(
+                Message.dialog_id == dialog_id
+            )
+            if len(needle) >= 3 and "\x00" not in needle:
+                search = search.where(Message.id.in_(message_candidates("messages", needle)))
+            rows = await session.stream(search.execution_options(yield_per=100))
+            matching_turns: set[str] = set()
             try:
                 async for message_id, role, content, reply_to_id in rows:
                     if needle in (content or "").casefold():

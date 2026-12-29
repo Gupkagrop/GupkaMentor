@@ -128,10 +128,9 @@ export async function getArtifact<M extends ArtifactModule>(
   return normalizeArtifact(raw)
 }
 
-export async function getProjectArtifacts(projectId: string, signal?: AbortSignal) {
-  const raw = await apiRequest<{ [M in ArtifactModule]: ArtifactOut<M> }>(
-    `/projects/${encodeURIComponent(projectId)}/artifacts`, { signal },
-  )
+export type ProjectArtifacts = { [M in ArtifactModule]: ArtifactOut<M> }
+
+export function normalizeProjectArtifacts(raw: ProjectArtifacts) {
   return {
     ikr: normalizeArtifact(raw.ikr),
     researchPlan: normalizeArtifact(raw.research_plan),

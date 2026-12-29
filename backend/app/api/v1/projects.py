@@ -4,10 +4,15 @@ import json
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Response, status
+from pydantic import BaseModel
 
 from app.api.deps import DbSessionDep, SessionFactoryDep, SettingsDep
 from app.core.errors import COMMON_ERROR_RESPONSES
 from app.core.security import CurrentUserDep
+from app.schemas.artifact import ArtifactModule, ArtifactOut
+from app.schemas.backlog import BacklogListResponse
+from app.schemas.material import MaterialOut
+from app.schemas.membership import ProjectMemberOut
 from app.schemas.project import (
     OnboardingPayload,
     ProjectCreate,
@@ -23,6 +28,11 @@ from app.schemas.project import (
     ProjectTemplateOut,
     ProjectUpdate,
 )
+from app.schemas.team_review import TeamReviewOut
+from app.services.artifact import list_project_artifacts
+from app.services.backlog import list_backlog_items
+from app.services.material import list_materials
+from app.services.membership import list_project_members
 from app.services.project import (
     archive_project,
     create_project,
@@ -50,6 +60,7 @@ from app.services.project_export import (
     render_project_markdown,
 )
 from app.services.project_templates import list_project_templates
+from app.services.team_review import list_team_reviews
 from app.services.timeline import (
     ProjectEventType,
     ProjectTimelineOut,
@@ -57,8 +68,32 @@ from app.services.timeline import (
     list_project_timeline,
     recent_actions,
 )
+from app.storage.database import begin_read_snapshot
 
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"], responses=COMMON_ERROR_RESPONSES)
+
+
+class WorkspaceResourcesOut(BaseModel):
+    artifacts: dict[ArtifactModule, ArtifactOut]
+    backlog: BacklogListResponse
+    materials: list[MaterialOut]
+    members: list[ProjectMemberOut]
+    reviews: list[TeamReviewOut]
+
+
+@router.get("/{project_id}/workspace-resources")
+async def get_workspace_resources(
+    project_id: str, user: CurrentUserDep, session_factory: SessionFactoryDep
+) -> WorkspaceResourcesOut:
+    """Возвращает данные редакторов и команды из одного снимка чтения."""
+    async with begin_read_snapshot(session_factory) as session:
+        return WorkspaceResourcesOut(
+            artifacts=await list_project_artifacts(session, project_id, user.id),
+            backlog=await list_backlog_items(session, project_id, user.id),
+            materials=await list_materials(session, project_id, user.id),
+            members=await list_project_members(session, project_id, user.id),
+            reviews=await list_team_reviews(session, project_id, user.id),
+        )
 
 
 @router.get("")

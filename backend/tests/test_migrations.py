@@ -74,7 +74,7 @@ def test_alembic_upgrade_head_on_empty_db(tmp_path: Path) -> None:
         }.issubset(tables)
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         version = conn.execute("SELECT version_num FROM alembic_version").fetchone()
-        assert version == ("0023_chat_branches",)
+        assert version == ("0024_message_search",)
         triggers = {
             row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'")
         }
@@ -303,6 +303,7 @@ def test_alembic_upgrade_populated_stage1_preserves_drafts_and_constraints(
     command.upgrade(cfg, "head")
 
     with sqlite3.connect(db_path) as conn:
+        conn.create_function("unicode_casefold", 1, str.casefold, deterministic=True)
         conn.execute("PRAGMA foreign_keys = ON")
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
 
@@ -355,6 +356,15 @@ def test_alembic_upgrade_populated_stage1_preserves_drafts_and_constraints(
             "'m-u2-same', 'd1', 'user', 'u2', 'ikr', 'От участника', '{}', 'cm-1', "
             "'2026-12-01 11:01:00+00:00')"
         )
+        indexed = (
+            "SELECT k.message_id FROM messages_search_fts "
+            "JOIN messages_search_keys k ON k.rowid=messages_search_fts.rowid "
+            "WHERE messages_search_fts MATCH ?"
+        )
+        assert conn.execute(indexed, ('"частника"',)).fetchall() == [("m-u2-same",)]
+        conn.execute("UPDATE messages SET content='История обновлена' WHERE id='m-u2-same'")
+        assert conn.execute(indexed, ('"частника"',)).fetchall() == []
+        assert conn.execute(indexed, ('"обновлена"',)).fetchall() == [("m-u2-same",)]
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute(
                 "INSERT INTO messages ("

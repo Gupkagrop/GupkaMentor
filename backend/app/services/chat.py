@@ -45,6 +45,7 @@ from app.services.feedback import AiFeedbackRating, load_user_ai_ratings
 from app.services.file_import import extract_text_from_upload
 from app.services.quotas import enforce_daily_ai_quota
 from app.storage.database import begin_immediate
+from app.storage.message_search import message_candidates
 from app.storage.models import (
     Artifact,
     ChatBranch,
@@ -495,8 +496,9 @@ async def get_thread_detail(
     else:
         query = query.order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
     if q:
-        # SQLite lower() не поддерживает Unicode casefold для кириллицы.
         needle = q.casefold()
+        if len(needle) >= 3 and "\x00" not in needle:
+            query = query.where(ChatMessage.id.in_(message_candidates("chat_messages", needle)))
         rows = await session.stream_scalars(query.execution_options(yield_per=100))
         messages = []
         try:

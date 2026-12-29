@@ -9,13 +9,12 @@ from app.agent.memory import (
     ProjectMemoryCreate,
     ProjectMemoryOut,
     ProjectMemoryUpdate,
-    bounded_project_review_context,
     create_project_memory,
     delete_project_memory,
     list_decision_events,
     list_project_memory,
     load_project_memory_context,
-    project_stage_context,
+    project_artifact_context,
     update_project_memory,
 )
 from app.api.deps import DbSessionDep, SessionFactoryDep
@@ -138,10 +137,8 @@ async def get_project_memory_context(
     artifacts = list(
         (await session.scalars(select(Artifact).where(Artifact.project_id == project_id))).all()
     )
-    return (
-        await load_project_memory_context(session, project_id)
-        + [project_stage_context(artifacts)]
-        + bounded_project_review_context(artifacts)
+    return await load_project_memory_context(session, project_id) + project_artifact_context(
+        artifacts
     )
 
 

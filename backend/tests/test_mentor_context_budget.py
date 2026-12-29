@@ -1,6 +1,10 @@
 from datetime import UTC, datetime, timedelta
 
-from app.agent.memory import bounded_project_review_context, project_stage_context
+from app.agent.memory import (
+    bounded_project_review_context,
+    project_artifact_context,
+    project_stage_context,
+)
 from app.storage.models import Artifact
 
 
@@ -37,3 +41,21 @@ def test_stage_summary_reflects_saved_versions_and_review_trigger() -> None:
     assert "ikr: done, v2" in summary["content"]
     assert "research_plan: in_progress, v1, проверить после изменения ikr" in summary["content"]
     assert "Первый незавершённый этап: research_plan" in summary["content"]
+
+
+def test_cached_context_keeps_versions_and_returned_values_isolated() -> None:
+    artifact = Artifact(
+        id="artifact-context-test",
+        module_type="canvas",
+        status="done",
+        current_version=1,
+        updated_at=datetime.now(UTC),
+        data_json={"problem": "Первая версия"},
+    )
+    initial = project_artifact_context([artifact])
+    assert "Первая версия" in initial[1]["content"]
+    initial[1]["content"] = "Изменение вызывающей стороны"
+    assert "Первая версия" in project_artifact_context([artifact])[1]["content"]
+    artifact.current_version = 2
+    artifact.data_json = {"problem": "Вторая версия"}
+    assert "Вторая версия" in project_artifact_context([artifact])[1]["content"]

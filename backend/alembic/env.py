@@ -12,6 +12,7 @@ from sqlalchemy import create_engine, event, text
 from alembic import context
 from app.config import get_settings
 from app.storage.fts import is_fts5_internal_table
+from app.storage.message_search import is_message_search_table
 from app.storage.models import Base
 
 
@@ -23,7 +24,9 @@ def _include_object(
     _compare_to: Any,
 ) -> bool:
     """Исключает виртуальную таблицу materials_fts и её shadow-таблицы из autogenerate."""
-    return not (type_ == "table" and is_fts5_internal_table(name))
+    return not (
+        type_ == "table" and (is_fts5_internal_table(name) or is_message_search_table(name))
+    )
 
 
 config = context.config
@@ -73,6 +76,12 @@ def run_migrations_online() -> None:
 
         @event.listens_for(connectable, "connect")
         def _disable_sqlite_fks(dbapi_connection: Any, _record: Any) -> None:
+            dbapi_connection.create_function(
+                "unicode_casefold",
+                1,
+                lambda value: value.casefold() if isinstance(value, str) else "",
+                deterministic=True,
+            )
             # Выключаем FK до транзакции, чтобы batch_alter_table не запускал CASCADE.
             cursor = dbapi_connection.cursor()
             try:

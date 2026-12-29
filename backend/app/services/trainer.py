@@ -17,10 +17,9 @@ from sqlalchemy.orm import aliased
 
 from app.agent.events import append_draft_ready_step, sanitize_agent_steps
 from app.agent.memory import (
-    bounded_project_review_context,
     compact_older_history,
     load_project_memory_context,
-    project_stage_context,
+    project_artifact_context,
 )
 from app.agent.runner import AgentRunner
 from app.config import Settings
@@ -1564,8 +1563,7 @@ async def _execute_locked_turn(
                     [(pair[0], pair[1], pair[3]) for pair in older_pairs]
                 )
                 project_memory_ctx = await load_project_memory_context(session, project_id)
-                project_memory_ctx.append(project_stage_context(project_artifacts))
-                project_memory_ctx.extend(bounded_project_review_context(project_artifacts))
+                project_memory_ctx.extend(project_artifact_context(project_artifacts))
                 history: list[dict[str, str]] = []
                 for (
                     user_content,

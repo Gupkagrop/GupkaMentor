@@ -1,11 +1,8 @@
 import { useEffect, useState } from 'react'
-import { getProjectArtifacts, materialsApi, type NormalizedArtifactOut } from '../../api/artifacts'
-import { backlogApi } from '../../api/backlog'
-import { ApiError, errorMessage } from '../../api/client'
-import { membersApi } from '../../api/members'
+import { normalizeProjectArtifacts, type NormalizedArtifactOut, type ProjectArtifacts } from '../../api/artifacts'
+import { ApiError, apiRequest, errorMessage } from '../../api/client'
 import { projectApi } from '../../api/projects'
 import { sprintsApi } from '../../api/sprints'
-import { teamReviewsApi } from '../../api/teamReviews'
 import { trainerApi } from '../../api/trainer'
 import type {
   BacklogListResponse,
@@ -55,37 +52,29 @@ async function fetchInitialWorkspaceData(
     workspace,
     preferences,
     overview,
-    members,
-    artifacts,
-    materials,
-    backlog,
+    resources,
     sprints,
-    reviews,
     rawDialogs,
   ] = await Promise.all([
     loadWorkspace(projectId, signal),
     loadUserPreferences(signal),
     projectApi.getOverview(projectId, signal),
-    membersApi.list(projectId, signal),
-    getProjectArtifacts(projectId, signal),
-    materialsApi.list(projectId, { signal }),
-    backlogApi.list(projectId, { signal }),
+    apiRequest<Pick<WorkspaceInitialData, 'members' | 'materials' | 'backlog' | 'reviews'> & {
+      artifacts: ProjectArtifacts
+    }>(`/projects/${encodeURIComponent(projectId)}/workspace-resources`, { signal }),
     sprintsApi.listDetails(projectId, signal),
-    teamReviewsApi.list(projectId, { signal }),
     trainerApi.listDialogs(projectId, signal),
   ])
 
   const dialogs = sortDialogsByActivity(rawDialogs)
+  const { artifacts, ...data } = resources
   return {
     workspace,
     preferences,
     overview,
-    members,
-    ...artifacts,
-    materials,
-    backlog,
+    ...data,
+    ...normalizeProjectArtifacts(artifacts),
     sprints,
-    reviews,
     dialogs,
   }
 }

@@ -14,6 +14,7 @@ export function latestReply(messages:readonly {role:string;id:string}[]|undefine
 /** Обновляем только ленту. Чтение истории имеет приоритет над новыми ответами. */
 export function useConversationScroll(id: string | undefined, keepPosition = false, responseId?: string) {
   const box = useRef<HTMLDivElement>(null)
+  const reveal = useRef<((id: string) => boolean) | null>(null)
   const pinned = useRef(true)
   const [reading, setReading] = useState(false)
 
@@ -66,6 +67,7 @@ export function useConversationScroll(id: string | undefined, keepPosition = fal
 
   return {
     prepend,
+    reveal,
     list: {
       ref: box,
       tabIndex: 0,
@@ -81,6 +83,7 @@ export function useConversationScroll(id: string | undefined, keepPosition = fal
           if(!node) return
           const target=Array.from(node.querySelectorAll<HTMLElement>('[data-response]')).find(el=>el.dataset.response===unread)
           if(target) node.scrollTop+=target.getBoundingClientRect().top-node.getBoundingClientRect().top
+          else reveal.current?.(unread)
           setUnread(undefined)
         }}>К первому непрочитанному</button>}
         <button type="button" aria-label="К последним сообщениям" title="К последним сообщениям"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import OrderedDict
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, Literal
@@ -348,6 +349,30 @@ def project_stage_context(artifacts: Sequence[Artifact]) -> dict[str, str]:
         + ". Первый незавершённый этап: "
         + (current or "нет"),
     }
+
+
+_ARTIFACT_CONTEXT_CACHE: OrderedDict[
+    tuple[tuple[str, str, str, int, datetime], ...], tuple[dict[str, str], ...]
+] = OrderedDict()
+
+
+def project_artifact_context(artifacts: Sequence[Artifact]) -> list[dict[str, str]]:
+    """Переиспользует сводку только для того же набора версий и статусов."""
+    key = tuple(
+        sorted(
+            (item.id, item.module_type, item.status, item.current_version, item.updated_at)
+            for item in artifacts
+        )
+    )
+    cached = _ARTIFACT_CONTEXT_CACHE.get(key)
+    if cached is None:
+        cached = (project_stage_context(artifacts), *bounded_project_review_context(artifacts))
+        _ARTIFACT_CONTEXT_CACHE[key] = cached
+        if len(_ARTIFACT_CONTEXT_CACHE) > 128:
+            _ARTIFACT_CONTEXT_CACHE.popitem(last=False)
+    else:
+        _ARTIFACT_CONTEXT_CACHE.move_to_end(key)
+    return [entry.copy() for entry in cached]
 
 
 async def recent_decisions(session: AsyncSession, project_id: str) -> list[tuple[str, str, str]]:
