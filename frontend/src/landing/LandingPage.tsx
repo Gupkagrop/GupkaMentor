@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import mobileObservatory from './assets/hero-mobile.webp'
+import compactMobileObservatory from './assets/hero-mobile-640.webp'
 import heroObservatory from './assets/hero-observatory.webp'
 import mediumObservatory from './assets/hero-observatory-1100.webp'
 import closingLighthouse from './assets/closing-lighthouse.webp'
@@ -332,7 +333,8 @@ export function LandingPage({
           <section ref={heroRef} className="gm-hero" aria-label="Вступление">
             <div className="gm-hero-pin">
               <motion.picture className="gm-hero-media" style={{ y: parallaxY, scale: parallaxScale }}>
-                <source media="(max-width: 600px)" srcSet={mobileObservatory} />
+                <source media="(max-width: 600px)"
+                  srcSet={`${compactMobileObservatory} 640w, ${mobileObservatory} 852w`} sizes="100vw" />
                 <img
                   src={heroObservatory}
                   srcSet={`${mediumObservatory} 1100w, ${heroObservatory} 1672w`}

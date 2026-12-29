@@ -104,6 +104,7 @@ export function rewriteSitemapXml(content: string, siteUrl: string): string {
 function seoOriginPlugin(siteUrl: string): Plugin {
   let outDir = ''
   let landingChunk: string | undefined
+  let landingStyles: string[] = []
   const canonicalToken = 'https://gupkamentor-canonical.invalid/'
   return {
     name: 'gupkamentor-seo-origin',
@@ -112,10 +113,12 @@ function seoOriginPlugin(siteUrl: string): Plugin {
       outDir = resolve(config.root, config.build.outDir)
     },
     generateBundle(_, bundle) {
-      landingChunk = Object.values(bundle).find(item =>
+      const landing = Object.values(bundle).find(item =>
         item.type === 'chunk' && item.name === 'LandingPage',
-      )?.fileName
-      if (!landingChunk) this.error('Не найден модуль лендинга для предварительной загрузки')
+      )
+      if (landing?.type !== 'chunk') this.error('Не найден модуль лендинга для предварительной загрузки')
+      landingChunk = landing.fileName
+      landingStyles = [...(landing.viteMetadata?.importedCss ?? [])]
     },
     transformIndexHtml: {
       order: 'pre',
@@ -135,8 +138,11 @@ function seoOriginPlugin(siteUrl: string): Plugin {
         const baseHtml = rewriteSeoHtml(restored, siteUrl)
         writeFileSync(indexPath, baseHtml, 'utf8')
         if (landingChunk) {
-          const preload = `<link rel="modulepreload" crossorigin href="/${escapeHtml(landingChunk)}">`
-          writeFileSync(resolve(outDir, 'landing.html'), baseHtml.replace('</head>', `  ${preload}\n  </head>`), 'utf8')
+          const preloads = [
+            `<link rel="modulepreload" crossorigin href="/${escapeHtml(landingChunk)}">`,
+            ...landingStyles.map(file => `<link rel="preload" as="style" href="/${escapeHtml(file)}">`),
+          ]
+          writeFileSync(resolve(outDir, 'landing.html'), baseHtml.replace('</head>', `  ${preloads.join('\n    ')}\n  </head>`), 'utf8')
         }
         for (const entry of PUBLIC_ROUTE_SEO_MANIFEST) {
           if (entry.path === '/') continue
