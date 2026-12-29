@@ -3,7 +3,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import type { ArtifactModule, ProjectOverviewOut } from '../api/types'
 import { moduleKeyToToolId } from '../api/projects'
 import './workspaceTabFocus.css'
-import { Backlog } from './Backlog'
 import { lazy, Suspense } from 'react'
 import { Canvas } from './Canvas'
 import { ConflictBar } from './ConflictBar'
@@ -14,18 +13,19 @@ import { Ikr } from './Ikr'
 import { ProjectLab } from './ProjectLab'
 import { ProjectReview } from './ProjectReview'
 import { ProjectOverview } from './ProjectOverview'
-import { Research } from './Research'
 import { Smarter } from './Smarter'
-import { Sprints } from './Sprints'
 import { StoryMap } from './StoryMap'
-import { Theory } from './Theory'
 import { Favorite } from '../platform/NavigationContext'
-import { TrainerPanel } from './TrainerPanel'
 import { useWorkspaceContext, type WorkspaceContextValue } from './WorkspaceContext'
 import { isTheoryTab, tabCount, tabLimit, theorySection, theoryTab, type Panel, type TheoryTab, type ToolId } from './panels'
 import { groups, pickerToolIds, tools } from './tools'
 
 const ProjectMap = lazy(() => import('./ProjectCanvas').then(module=>({default:module.ProjectMap})))
+const Backlog = lazy(() => import('./Backlog').then(module => ({ default: module.Backlog })))
+const Research = lazy(() => import('./Research').then(module => ({ default: module.Research })))
+const Sprints = lazy(() => import('./Sprints').then(module => ({ default: module.Sprints })))
+const Theory = lazy(() => import('./Theory').then(module => ({ default: module.Theory })))
+const TrainerPanel = lazy(() => import('./TrainerPanel').then(module => ({ default: module.TrainerPanel })))
 
 type NonTheoryToolId = Exclude<ToolId, TheoryTab>
 type ToolRenderer = (ctx: WorkspaceContextValue, panel: Panel) => ReactNode
@@ -759,7 +759,9 @@ export function WorkspacePanel({ panel, other }: { panel: Panel; other: Panel | 
           setTabsMenuOpen(false)
         }}
       >
-        <WorkspacePanelContent panel={panel} />
+        <Suspense fallback={<p role="status">Загружаем раздел…</p>}>
+          <WorkspacePanelContent panel={panel} />
+        </Suspense>
       </div>
     </section>
   )

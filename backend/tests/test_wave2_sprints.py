@@ -254,6 +254,10 @@ async def test_sprints_hours_capacity_unestimated_and_lifecycle(
     )
     assert detail_resp.status_code == 200, detail_resp.text
     assert [it["id"] for it in detail_resp.json()["items"]] == [item1_id, item2_id, unest_id]
+    details = await client.get(f"/api/v1/projects/{project_id}/sprints/details", headers=headers)
+    assert details.status_code == 200, details.text
+    assert [s["id"] for s in details.json()] == [sprint2_id, sprint1_id]
+    assert details.json()[1] == detail_resp.json()
 
 
 async def test_sprints_sp_mode_over_capacity_rollback_and_active_conflict(

@@ -3,9 +3,7 @@ import { apiRequest, errorMessage } from '../api/client'
 import { readLocalDraft, storeLocalDraft } from "../api/client"
 import { Maximize,Minimize,Scan,Ellipsis } from 'lucide-react'
 import { AppHeader, SkipLink } from '../ui'
-import { ArtifactHistory } from './ArtifactHistory'
-import { TeamMembersModal } from './TeamMembersModal'
-import { TrainerPanel } from './TrainerPanel'
+import { lazy, Suspense } from 'react'
 import { WorkspaceSearch } from './WorkspaceSearch'
 import { WorkspaceProvider, useWorkspaceContext, type WorkspaceProps } from './WorkspaceContext'
 import { WorkspacePanel } from './WorkspacePanel'
@@ -13,6 +11,10 @@ import { WorkspaceSidebar } from './WorkspaceSidebar'
 import { useWorkspaceInitialData } from './hooks/useWorkspaceData'
 import { toolIds } from './tools'
 import { useNavigation } from '../platform/NavigationContext'
+
+const ArtifactHistory = lazy(() => import('./ArtifactHistory').then(module => ({ default: module.ArtifactHistory })))
+const TeamMembersModal = lazy(() => import('./TeamMembersModal').then(module => ({ default: module.TeamMembersModal })))
+const TrainerPanel = lazy(() => import('./TrainerPanel').then(module => ({ default: module.TrainerPanel })))
 import './workspace.css'
 import './workspaceNarrowPanels.css'
 import './projectView.css'
@@ -693,7 +695,9 @@ function WorkspaceShell() {
                     ✕
                   </button>
                 </div>
-                <TrainerPanel />
+                <Suspense fallback={<p role="status">Загружаем наставника…</p>}>
+                  <TrainerPanel />
+                </Suspense>
               </aside>
             </>
           )}
@@ -704,7 +708,8 @@ function WorkspaceShell() {
           </p>
         )}
       </main>
-      <TeamMembersModal
+      <Suspense fallback={<p role="status">Загружаем окно…</p>}>
+      {state.teamModalOpen && <TeamMembersModal
         open={state.teamModalOpen}
         projectId={state.project.id}
         projectName={state.project.title}
@@ -713,7 +718,7 @@ function WorkspaceShell() {
         onAddMember={actions.addMember}
         onRemoveMember={actions.removeMember}
         onClose={() => actions.setTeamModalOpen(false)}
-      />
+      />}
       {state.artifactHistoryModule && (
         <ArtifactHistory
           key={state.artifactHistoryModule}
@@ -726,6 +731,7 @@ function WorkspaceShell() {
           onClose={actions.closeArtifactHistory}
         />
       )}
+      </Suspense>
     </div>
   )
 }

@@ -121,6 +121,21 @@ async def test_chat_crud_autoname_isolation_and_idempotency(client: AsyncClient)
     )
     assert replay.status_code == 200, replay.text
     assert replay.json()["assistant_message"]["id"] == payload["assistant_message"]["id"]
+    newer = await client.post(
+        f"/api/v1/chat/threads/{thread_id}/messages",
+        headers=headers_a,
+        json={"content": "Оцени идею сервиса для поиска попутчиков", "client_message_id": "idem-2"},
+    )
+    assert newer.status_code == 200
+    limited = await client.get(
+        f"/api/v1/chat/threads/{thread_id}",
+        params={"q": "СОСТАВИТЬ ПЛАН ЗАПУСКА", "limit": 1},
+        headers=headers_a,
+    )
+    assert limited.status_code == 200
+    assert [message["id"] for message in limited.json()["messages"]] == [
+        payload["assistant_message"]["id"]
+    ]
 
     # Изоляция: Боб не видит тред Алисы и не может его читать, менять или удалять.
     b_list = await client.get("/api/v1/chat/threads", headers=headers_b)

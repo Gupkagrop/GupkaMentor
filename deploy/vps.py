@@ -3,8 +3,10 @@
 import argparse
 import base64
 import getpass
+import hashlib
 import json
 import os
+import platform
 import pwd
 import re
 import secrets
@@ -12,6 +14,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import sysconfig
 import tarfile
 import tempfile
 import time
@@ -30,6 +33,7 @@ from ops import (
     backup,
     copy_db,
     lock,
+    prune_pre_release_backups,
     prune_releases,
 )
 
@@ -182,12 +186,53 @@ def app_command(release, *args):
     )
 
 
-def build(release, origin):
+def prepare_python(backend, step):
+    pool = ROOT / "python-envs"
+    pool.mkdir(exist_ok=True)
+    identity = hashlib.sha256()
+    identity.update((backend / "requirements.txt").read_bytes())
+    identity.update(repr((sys.version, sysconfig.get_platform(), platform.libc_ver())).encode())
+    identity.update(Path(sys.executable).resolve().read_bytes())
+    environment = pool / identity.hexdigest()
+    marker = environment / ".ready"
+    if not marker.is_file():
+        if environment.exists():
+            shutil.rmtree(environment)
+        environment.mkdir()
+        shutil.chown(environment, BUILD, BUILD)
+        try:
+            step(sys.executable, "-m", "venv", environment, cwd=backend)
+            python = environment / "bin/python"
+            step(python, "-m", "pip", "install", "-r", "requirements.txt", cwd=backend)
+            step(python, "-m", "pip", "check", cwd=backend)
+            run("chown", "-hR", "root:root", environment)
+            atomic(marker, "ready\n", 0o644)
+        except BaseException:
+            shutil.rmtree(environment)
+            raise
+    (backend / ".venv").symlink_to(environment, target_is_directory=True)
+
+
+def extract_frontend(archive, front, origin):
+    dist = front / "dist"
+    dist.mkdir()
+    with tarfile.open(archive, "r:gz") as source:
+        total = 0
+        for count, item in enumerate(source, 1):
+            total += item.size
+            if count > 3000 or total > 80 * 1024**2:
+                raise ValueError("Сборка фронтенда превышает лимит")
+            if not (item.isfile() or item.isdir()):
+                raise ValueError("Сборка фронтенда содержит ссылку или специальный файл")
+            source.extract(item, dist, filter="data")
+    if f'rel="canonical" href="{origin}/"' not in (dist / "index.html").read_text():
+        raise ValueError("Сборка фронтенда выпущена для другого домена")
+
+
+def build(release, origin, frontend_archive=None):
     front = release / "frontend"
     backend = release / "backend"
-    venv = backend / ".venv"
-    venv.mkdir()
-    run("chown", "-R", BUILD + ":" + BUILD, front, venv)
+    run("chown", "-R", BUILD + ":" + BUILD, front)
     with tempfile.TemporaryDirectory() as home:
         shutil.chown(home, BUILD, BUILD)
         env = {
@@ -200,23 +245,28 @@ def build(release, origin):
         def step(*args, cwd=front):
             run(*args, user=BUILD, cwd=cwd, env=env, timeout=600)
 
-        step(sys.executable, "-m", "venv", venv, cwd=backend)
-        step(
-            venv / "bin/python",
-            "-m",
-            "pip",
-            "install",
-            "-r",
-            "requirements.txt",
-            cwd=backend,
-        )
-        step("npm", "ci", "--no-audit", "--no-fund")
-        step("npm", "run", "build")
-    run("chown", "-hR", "root:root", front, venv)
-    shutil.rmtree(front / "node_modules")
+        prepare_python(backend, step)
+        if frontend_archive is None:
+            step("npm", "ci", "--no-audit", "--no-fund")
+            step("npm", "run", "build")
+    if frontend_archive is not None:
+        extract_frontend(frontend_archive, front, origin)
+    run("chown", "-hR", "root:root", front)
+    for path in front.iterdir():
+        if path.name != "dist":
+            if path.is_dir() and not path.is_symlink():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+    tests = backend / "tests"
+    if tests.is_dir():
+        shutil.rmtree(tests)
+    files = sorted(str(path.relative_to(front / "dist/assets"))
+                   for path in (front / "dist/assets").rglob("*") if path.is_file())
+    atomic(release / "assets.json", json.dumps(files), 0o644)
 
 
-def stage():
+def stage(frontend_archive=None):
     origin = config()["CORS_ORIGINS"]
 
     def git(*args):
@@ -256,7 +306,7 @@ def stage():
         0o644,
     )
     try:
-        build(release, origin)
+        build(release, origin, frontend_archive)
         app_command(release, "scripts.preflight")
     except BaseException:
         # Каталог создан этим запуском и ещё не подключён к сервису.
@@ -275,7 +325,14 @@ def sync_assets(source, target):
     # Файлы текущей и предыдущей сборки доступны и после отката.
     src = source / "frontend/dist/assets"
     dest = target / "frontend/dist/assets"
-    for item in src.rglob("*"):
+    manifest = source / "assets.json"
+    names = (json.loads(manifest.read_text()) if manifest.is_file()
+             else [str(path.relative_to(src)) for path in src.rglob("*") if path.is_file()])
+    for name in names:
+        relative = Path(name)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError("Недопустимый путь статического файла")
+        item = src / relative
         other = dest / item.relative_to(src)
         if item.is_file() and not other.exists():
             other.parent.mkdir(parents=True, exist_ok=True)
@@ -388,11 +445,14 @@ def main():
         "command", choices=["init", "install", "update", "check", "rollback", "backup"]
     )
     parser.add_argument("--restore-snapshot", action="store_true")
+    parser.add_argument("--frontend-archive", type=Path)
     parser.add_argument("--domain")
     parser.add_argument(
         "--provider", choices=["openrouter", "cloudru"], default="cloudru"
     )
     args = parser.parse_args()
+    if args.frontend_archive and args.command not in ("install", "update"):
+        parser.error("--frontend-archive доступен при установке и обновлении")
     if os.geteuid() or sys.version_info < (3, 12):
         raise ValueError("Запускайте от root на Python 3.12+")
     if args.restore_snapshot and args.command != "rollback":
@@ -425,15 +485,19 @@ def main():
             app_command(current, "alembic", "check")
             return
         rollback = args.command == "rollback"
-        target = PREVIOUS.resolve(strict=True) if rollback else stage()
+        target = PREVIOUS.resolve(strict=True) if rollback else stage(args.frontend_archive)
         if rollback:
             app_command(target, "scripts.preflight")
         activate(target, current, rollback, args.restore_snapshot)
         if not current:
             backup()
-        elif not rollback and (CONFIG / "keep-four-releases").is_file():
+        elif not rollback and any(
+            (CONFIG / flag).is_file()
+            for flag in ("keep-three-releases", "keep-four-releases")
+        ):
             try:
                 prune_releases()
+                prune_pre_release_backups()
             except (OSError,ValueError) as error:
                 print("Очистка сборок отложена:", error, file=sys.stderr)
 

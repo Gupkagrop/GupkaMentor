@@ -22,6 +22,7 @@ BACKUPS = Path("/var/backups/gupkamentor")
 OPS = Path("/var/lib/gupkamentor-ops")
 CONFIG = Path("/etc/gupkamentor")
 CURRENT = ROOT / "current"
+RETAINED_RELEASES = 3
 
 
 @contextlib.contextmanager
@@ -62,7 +63,7 @@ def obsolete_releases(root, current, previous):
     keep = {current, previous}
     for release in (current, previous):
         visited = set()
-        while len(keep) < 4 and (release / "parent").is_file():
+        while len(keep) < RETAINED_RELEASES and (release / "parent").is_file():
             if release in visited:
                 break
             visited.add(release)
@@ -74,7 +75,7 @@ def obsolete_releases(root, current, previous):
             keep.add(parent)
             release = parent
     candidates = sorted(set(valid.values()) - keep, key=lambda p:p.stat().st_mtime_ns, reverse=True)
-    return candidates[4-len(keep):]
+    return candidates[RETAINED_RELEASES-len(keep):]
 
 
 def prune_releases():
@@ -87,6 +88,25 @@ def prune_releases():
             raise ValueError("Путь сборки изменился")
         shutil.rmtree(folder)
         print("Удалена устаревшая сборка", folder.name)
+    pool = ROOT / "python-envs"
+    if not pool.is_dir() or pool.resolve() != pool:
+        return
+    referenced = {
+        (release / "backend/.venv").resolve()
+        for release in root.iterdir()
+        if release.is_dir()
+    }
+    for folder in pool.iterdir():
+        if (
+            re.fullmatch(r"[a-f0-9]{64}", folder.name)
+            and folder.is_dir()
+            and folder.resolve() == folder
+            and not folder.is_mount()
+            and folder not in referenced
+            and (folder / ".ready").is_file()
+        ):
+            shutil.rmtree(folder)
+            print("Удалено неиспользуемое Python-окружение", folder.name)
 
 
 def verify(connection):
@@ -94,6 +114,18 @@ def verify(connection):
         raise RuntimeError("Нарушена целостность SQLite")
     if not connection.execute("SELECT version_num FROM alembic_version").fetchone():
         raise RuntimeError("Не определена версия схемы")
+
+
+def prune_pre_release_backups():
+    """Хранит последние семь снимков и отдельные ссылки для штатного отката."""
+    snapshots = sorted(
+        (path for path in BACKUPS.iterdir()
+         if re.fullmatch(r"before-[0-9]{8}T[0-9]{12}Z\.sqlite", path.name)
+         and not path.is_symlink() and path.is_file()),
+        reverse=True,
+    )
+    for snapshot in snapshots[7:]:
+        snapshot.unlink()
 
 
 def copy_db(source, target, *, offline=False):

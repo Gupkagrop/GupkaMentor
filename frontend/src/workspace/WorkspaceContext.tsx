@@ -385,7 +385,6 @@ export function WorkspaceProvider({
     restoreWorkspace(
       initialData.workspace,
       initialData.preferences.theory_seen_tools,
-      initialData.activeDialog?.module_type ??
         initialData.dialogs.find(d => d.id === initialData.workspace.state.active_dialog_id)?.module_type,
     ),
   )
@@ -573,7 +572,7 @@ export function WorkspaceProvider({
     initialDraftMode: initialData.workspace.state.trainer_draft_mode,
     authorName: profile.name,
     initialDialogs: initialData.dialogs,
-    initialActiveDialog: initialData.activeDialog,
+    initialActiveDialog: null,
     initialActiveDialogs: initialWorkspace.activeDialogs,
     scope: layoutState.scope,
     dialogScope: layoutState.dialogScope,

@@ -9,7 +9,6 @@ import { teamReviewsApi } from '../../api/teamReviews'
 import { trainerApi } from '../../api/trainer'
 import type {
   BacklogListResponse,
-  DialogDetailOut,
   DialogOut,
   MaterialOut,
   ProjectMemberOut,
@@ -37,7 +36,6 @@ export interface WorkspaceInitialData {
   sprints: SprintDetailOut[]
   reviews: TeamReviewOut[]
   dialogs: DialogOut[]
-  activeDialog: DialogDetailOut | null
 }
 
 export type WorkspaceLoadState =
@@ -88,17 +86,6 @@ async function fetchInitialWorkspaceData(
   ])
 
   const dialogs = sortDialogsByActivity(rawDialogs)
-  const savedDialogId = workspace.state.active_dialog_id
-  let activeDialog: DialogDetailOut | null = null
-  if (savedDialogId && dialogs.some(dialog => dialog.id === savedDialogId)) {
-    try {
-      activeDialog = await trainerApi.getDialog(projectId, savedDialogId, signal, { limit: 50 })
-    } catch (error) {
-      if (signal.aborted) throw error
-      if (!(error instanceof ApiError && error.status === 404)) throw error
-    }
-  }
-
   return {
     workspace,
     preferences,
@@ -115,7 +102,6 @@ async function fetchInitialWorkspaceData(
     sprints,
     reviews,
     dialogs,
-    activeDialog,
   }
 }
 

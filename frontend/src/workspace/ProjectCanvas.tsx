@@ -49,16 +49,18 @@ function VersionChange({id,entry,close}:{id:string;entry:RecordEntry;close:()=>v
   </Modal>
 }
 
-function useHistory(id:string, revision:string) {
+function useHistory(id:string, revision:string, full:boolean) {
   const [history,set] = useState<RecordEntry[]>([])
   const [partial,fail] = useState(false)
+  const [hasOlder, setHasOlder] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
     void Promise.allSettled(documents.map(async artifact => {
       const versions = await listArtifactVersions(id,artifact,{signal})
       let page = versions
-      while (page.length === 25) {
+      const older = page.length === 25 && page.some(item => item.version > 1)
+      while (full && page.length === 25) {
         const before = Math.min(...page.map(item=>item.version))
         if (!Number.isFinite(before) || before <= 1) break
         const next = await listArtifactVersions(id,artifact,{signal,before})
@@ -66,19 +68,21 @@ function useHistory(id:string, revision:string) {
         versions.push(...next)
         page = next
       }
-      return versions.map(v => ({
+      const entries = versions.map(v => ({
         module: artifact === 'research_analysis' ? 'research_plan' : artifact, artifact,
         date:v.created_at, author:v.author_name, version:v.version,
         title: (artifact === 'research_analysis' ? 'Анализ · ' : '') + 'Версия '+v.version + (v.summary ? ' · '+v.summary : ''),
       }))
+      return { entries, older: older && !full }
     })).then(results => {
       if (signal.aborted) return
       fail(results.some(r => r.status === 'rejected'))
-      set(results.flatMap(r => r.status === 'fulfilled' ? r.value : []))
+      set(results.flatMap(r => r.status === 'fulfilled' ? r.value.entries : []))
+      setHasOlder(results.some(r => r.status === 'fulfilled' && r.value.older))
     })
     return () => controller.abort()
-  },[id,revision])
-  return { history, partial }
+  },[id,revision,full])
+  return { history, partial, hasOlder }
 }
 
 function makeMap(title:string,rows:{key:string;title:string;status:string;needs_review?:boolean}[],events:RecordEntry[]){
@@ -146,7 +150,8 @@ export function ProjectMap({ children }: { children:ReactNode }) {
     const params = new URLSearchParams(window.location.search)
     return params.get('section')==='lean' || (params.get('tool')==='canvas' && params.has('item'))
   })
-  const {history,partial} = useHistory(project.id,JSON.stringify(overview.phases)+state.canvasEditor.version)
+  const [fullHistory, setFullHistory] = useState(false)
+  const {history,partial,hasOlder} = useHistory(project.id,JSON.stringify(overview.phases)+state.canvasEditor.version,fullHistory)
   const events = activity(backlog,sprints,teamReviews,history)
   const chronological = [...history].sort((a,b)=>Date.parse(a.date)-Date.parse(b.date))
   const snapshotEntry = historyIndex === null ? null : chronological[Math.min(historyIndex,chronological.length-1)]
@@ -200,6 +205,7 @@ export function ProjectMap({ children }: { children:ReactNode }) {
       {(fromDate || toDate) && <button onClick={()=>{setFromDate('');setToDate('');extend(12)}}>Всё время</button>}
     </div>
     {partial && <p role="status">Не вся история документов доступна.</p>}
+    {hasOlder && <p role="status">Показаны последние версии документов. <button disabled={fullHistory} onClick={() => setFullHistory(true)}>{fullHistory ? 'Загружаем историю…' : 'Загрузить всю историю версий'}</button></p>}
     {!entries.length && <p>Пока нет сохранённых изменений.</p>}
     {preview && <VersionChange entry={preview} id={project.id} close={()=>open(null)}/>}
     <ol>{entries.slice(0,limit).map((e,i) => <li key={e.module+e.date+i}>

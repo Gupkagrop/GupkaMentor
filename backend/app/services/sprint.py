@@ -1,6 +1,6 @@
 """Сервисный слой планирования спринтов, контроля ёмкости и переходов состояний."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date
 from typing import Any, cast
 
@@ -259,11 +259,12 @@ def _resolve_patch_capacity_limit(
     return sprint.capacity_limit
 
 
-async def list_sprints(
+async def list_sprints[T: SprintOut](
     session_factory: async_sessionmaker[AsyncSession],
     project_id: str,
     user_id: str,
-) -> list[SprintOut]:
+    render: Callable[[Sprint, Sequence[BacklogItem]], T],
+) -> list[T]:
     """Возвращает спринты проекта в порядке убывания номера в едином WAL-снимке."""
     async with begin_read_snapshot(session_factory) as session:
         await get_accessible_project(session, project_id, user_id)
@@ -292,7 +293,16 @@ async def list_sprints(
         for sprint_id, item in rows:
             items_by_sprint.setdefault(sprint_id, []).append(item)
 
-        return [build_sprint_out(sprint, items_by_sprint.get(sprint.id, [])) for sprint in sprints]
+        return [render(sprint, items_by_sprint.get(sprint.id, [])) for sprint in sprints]
+
+
+async def list_sprint_details(
+    session_factory: async_sessionmaker[AsyncSession],
+    project_id: str,
+    user_id: str,
+) -> list[SprintDetailOut]:
+    """Возвращает детали всех спринтов из одного снимка проекта."""
+    return await list_sprints(session_factory, project_id, user_id, _to_sprint_detail_out)
 
 
 async def get_sprint_detail(

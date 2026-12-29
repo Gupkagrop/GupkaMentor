@@ -240,6 +240,12 @@ class LLMGateway:
             telemetry.precached_prompt_tokens += response.usage.precached_prompt_tokens
             if response.model_id:
                 telemetry.model_id = response.model_id
+            logger.info(
+                "LLM response provider=%s attempt=%d elapsed_ms=%d",
+                entry.name,
+                idx + 1,
+                int((loop.time() - attempt_started) * 1000),
+            )
             return response
 
         if last_error is not None:

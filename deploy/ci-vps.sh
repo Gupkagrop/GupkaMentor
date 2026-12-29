@@ -21,12 +21,18 @@ sudo systemctl stop gupkamentor-monitor.timer
 sudo systemctl start gupkamentor-backup.service
 sudo systemctl is-active gupkamentor.service
 sudo test -s /var/lib/gupkamentor-ops/backup.json
+archive="$(mktemp)"
+sudo tar -czf "$archive" -C "$first/frontend/dist" .
 echo 'first release' | sudo tee "$first/frontend/dist/assets/previous-release-check.js" >/dev/null
-deploy update
+sudo /usr/bin/python3 -c 'import json,sys; from pathlib import Path; p=Path(sys.argv[1]); p.write_text(json.dumps(json.loads(p.read_text()) + ["previous-release-check.js"]))' "$first/assets.json"
+deploy update --frontend-archive "$archive"
+unlink "$archive"
 second=$(readlink "$base/current")
 [[ "$first" != "$second" ]]
+[[ "$(readlink -f "$first/backend/.venv")" == "$(readlink -f "$second/backend/.venv")" ]]
 curl -fsS --max-time 8 http://127.0.0.1:8000/assets/previous-release-check.js >/dev/null
 echo 'second release' | sudo tee "$second/frontend/dist/assets/new-release-check.js" >/dev/null
+sudo /usr/bin/python3 -c 'import json,sys; from pathlib import Path; p=Path(sys.argv[1]); p.write_text(json.dumps(json.loads(p.read_text()) + ["new-release-check.js"]))' "$second/assets.json"
 deploy check
 deploy rollback
 [[ "$(readlink "$base/current")" == "$first" ]]

@@ -15,9 +15,11 @@ from app.schemas.sprint import (
     SprintUpdate,
 )
 from app.services.sprint import (
+    build_sprint_out,
     complete_sprint,
     create_sprint,
     get_sprint_detail,
+    list_sprint_details,
     list_sprints,
     replace_sprint_items,
     start_sprint,
@@ -38,7 +40,18 @@ async def get_sprints(
         session_factory=session_factory,
         project_id=project_id,
         user_id=current_user.id,
+        render=build_sprint_out,
     )
+
+
+@router.get("/projects/{project_id}/sprints/details")
+async def get_sprint_details(
+    project_id: str,
+    current_user: CurrentUserDep,
+    session_factory: SessionFactoryDep,
+) -> list[SprintDetailOut]:
+    """Возвращает спринты проекта с задачами и ёмкостью одним запросом."""
+    return await list_sprint_details(session_factory, project_id, current_user.id)
 
 
 @router.post("/projects/{project_id}/sprints", status_code=status.HTTP_201_CREATED)

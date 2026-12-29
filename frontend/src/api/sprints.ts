@@ -130,10 +130,9 @@ export const sprintsApi = {
     return apiRequest<SprintDetailOut>(`/projects/${projectId}/sprints/${sprintId}`, { signal })
   },
 
-  /** Загружает список спринтов и параллельно догружает детали каждого спринта. */
-  async listDetails(projectId: string, signal?: AbortSignal): Promise<SprintDetailOut[]> {
-    const sprints = await sprintsApi.list(projectId, signal)
-    return Promise.all(sprints.map(sprint => sprintsApi.get(projectId, sprint.id, signal)))
+  /** Загружает состав всех спринтов одним запросом. */
+  listDetails(projectId: string, signal?: AbortSignal): Promise<SprintDetailOut[]> {
+    return apiRequest<SprintDetailOut[]>(`/projects/${projectId}/sprints/details`, { signal })
   },
 
   /** Создаёт новый спринт. */

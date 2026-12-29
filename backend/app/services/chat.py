@@ -488,12 +488,23 @@ async def get_thread_detail(
     if limit is None:
         query = query.order_by(ChatMessage.created_at.asc(), ChatMessage.id.asc())
     else:
-        query = query.order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc()).limit(limit)
+        query = query.order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
     if q:
         # SQLite lower() не поддерживает Unicode casefold для кириллицы.
+        needle = q.casefold()
         rows = await session.stream_scalars(query.execution_options(yield_per=100))
-        messages = [message async for message in rows if q.casefold() in message.content.casefold()]
+        messages = []
+        try:
+            async for message in rows:
+                if needle in message.content.casefold():
+                    messages.append(message)
+                    if limit is not None and len(messages) == limit:
+                        break
+        finally:
+            await rows.close()
     else:
+        if limit is not None:
+            query = query.limit(limit)
         msgs_res = await session.execute(query)
         messages = list(msgs_res.scalars().all())
     if limit is not None:
