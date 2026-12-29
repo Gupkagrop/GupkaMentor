@@ -22,7 +22,7 @@ sudo systemctl start gupkamentor-backup.service
 sudo systemctl is-active gupkamentor.service
 sudo test -s /var/lib/gupkamentor-ops/backup.json
 archive="$(mktemp)"
-sudo tar -czf "$archive" -C "$first/frontend/dist" .
+sudo tar -czf - -C "$first/frontend/dist" . > "$archive"
 echo 'first release' | sudo tee "$first/frontend/dist/assets/previous-release-check.js" >/dev/null
 sudo /usr/bin/python3 -c 'import json,sys; from pathlib import Path; p=Path(sys.argv[1]); p.write_text(json.dumps(json.loads(p.read_text()) + ["previous-release-check.js"]))' "$first/assets.json"
 deploy update --frontend-archive "$archive"
