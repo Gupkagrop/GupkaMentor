@@ -25,6 +25,7 @@ sudo test -s /var/lib/gupkamentor-ops/backup.json
 archive="$(mktemp)"
 sudo tar -czf - -C "$first/frontend/dist" . > "$archive"
 no_node="$(mktemp -d)"
+chmod 755 "$no_node"
 for program in node npm; do
   printf '#!/bin/sh\nexit 97\n' > "$no_node/$program"
   chmod 755 "$no_node/$program"

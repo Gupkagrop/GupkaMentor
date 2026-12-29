@@ -795,6 +795,8 @@ _ALLOWED_JSON_LOG_KEYS = frozenset(
         "provider",
         "model_id",
         "queue_wait_ms",
+        "first_text_ms",
+        "fallback",
         "model_requests_cnt",
         "precached_prompt_tokens",
         "repair_triggered",
