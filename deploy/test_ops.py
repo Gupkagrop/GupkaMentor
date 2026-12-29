@@ -60,6 +60,19 @@ class Operations(unittest.TestCase):
             ops.encrypted_export(snapshot)
             self.assertEqual((self.root / "latest.sqlite.age").read_bytes(), b"encrypted")
 
+    def test_pre_release_retention_keeps_rollback_and_emergency_files(self):
+        names = [f"before-20261229T0000{second:02}000000Z.sqlite" for second in range(10)]
+        for name in names:
+            (self.root / name).touch()
+        rollback = self.root / "0123456789ab-abcdef01.sqlite"
+        emergency = self.root / "failed-20261229T000000000000Z.sqlite"
+        rollback.touch()
+        emergency.touch()
+        ops.prune_pre_release_backups()
+        self.assertEqual(sorted(path.name for path in self.root.glob("before-*")), names[3:])
+        self.assertTrue(rollback.exists())
+        self.assertTrue(emergency.exists())
+
     def test_history_samples_once_per_quarter_hour(self):
         for tick in range(680):
             ops.record_resources(tick * 900, 1024, 0.4, 4096)

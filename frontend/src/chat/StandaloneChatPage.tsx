@@ -110,6 +110,8 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
   const [branchBusy, setBranchBusy] = useState(false)
   const [searchMessages, setSearchMessages] = useState<ChatMessageOut[]>([])
   const [searchLoading, setSearchLoading] = useState(false)
+  const [searchHasMore, setSearchHasMore] = useState(false)
+  const searchRequest = useRef<AbortController | null>(null)
   const pins = useMessagePins(shellProps.profile?.id ?? 'anonymous', threadId)
   const [attachments, setAttachments] = useState<ChatAttachmentInput[]>([])
   const [filesToRestore, setFilesToRestore] = useState<string[]>([])
@@ -234,18 +236,42 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
 
   useEffect(() => {
     const query = messageSearch.trim()
-    if (!threadId || !query) { setSearchMessages([]); setSearchLoading(false); return }
+    setSearchMessages([])
+    setSearchHasMore(false)
+    if (!threadId || !query) { setSearchLoading(false); return }
     const controller = new AbortController()
+    searchRequest.current = controller
     setSearchLoading(true)
     const timer = window.setTimeout(() => {
-      void chatApi.getThread(threadId, controller.signal, { q: query.slice(0, 200) }).then(detail => {
-        if (!controller.signal.aborted) setSearchMessages(detail.messages)
+      void chatApi.getThread(threadId, controller.signal, { q: query.slice(0, 200), limit: 50 }).then(detail => {
+        if (controller.signal.aborted) return
+        setSearchMessages(detail.messages)
+        setSearchHasMore(detail.messages.length === 50)
       }).catch(error => {
         if (!controller.signal.aborted) setChatError(errorMessage(error, 'Не удалось выполнить поиск.'))
       }).finally(() => { if (!controller.signal.aborted) setSearchLoading(false) })
     }, 250)
     return () => { controller.abort(); window.clearTimeout(timer) }
   }, [messageSearch, threadId])
+
+  async function loadEarlierMatches() {
+    const signal = searchRequest.current?.signal
+    const before = searchMessages[0]?.id
+    if (searchLoading || !threadId || !before || !signal || signal.aborted) return
+    setSearchLoading(true)
+    try {
+      const { messages: earlier } = await chatApi.getThread(threadId, signal, {
+        q: messageSearch.trim().slice(0, 200), before, limit: 50,
+      })
+      if (signal.aborted) return
+      scroll.prepend(() => setSearchMessages(current => [...earlier, ...current]))
+      setSearchHasMore(earlier.length === 50)
+    } catch (error) {
+      if (!signal.aborted) setChatError(errorMessage(error, 'Не удалось загрузить результаты.'))
+    } finally {
+      if (!signal.aborted) setSearchLoading(false)
+    }
+  }
 
   useEffect(() => {
     if (!drawerOpen) return
@@ -864,6 +890,10 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
             if (event.currentTarget.scrollTop < 80 && !threadLoading && !sending && !messageSearch.trim() && !pins.showPinned) void loadHistory(false)
           }}>
             {searchLoading && <p role="status">Поиск по истории…</p>}
+            {messageSearch.trim() && searchHasMore && (
+              <button type="button" className="conversation-pin" disabled={searchLoading}
+                onClick={() => void loadEarlierMatches()}>Показать более ранние совпадения</button>
+            )}
             {!allLoaded && !messageSearch.trim() && messages.length > 0 && <button type="button" className="chat-bar-btn" disabled={olderLoading} onClick={() => void loadHistory(false)}>{olderLoading ? 'Загрузка…' : 'Загрузить предыдущие сообщения'}</button>}
             {threadLoading && <p className="chat-empty-state" role="status">Загрузка сообщений…</p>}
 

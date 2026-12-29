@@ -1,9 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { apiRequest, errorMessage } from '../api/client'
 import { readLocalDraft, storeLocalDraft } from "../api/client"
 import { Maximize,Minimize,Scan,Ellipsis } from 'lucide-react'
 import { AppHeader, SkipLink } from '../ui'
-import { lazy, Suspense } from 'react'
 import { WorkspaceSearch } from './WorkspaceSearch'
 import { WorkspaceProvider, useWorkspaceContext, type WorkspaceProps } from './WorkspaceContext'
 import { WorkspacePanel } from './WorkspacePanel'
@@ -11,13 +10,13 @@ import { WorkspaceSidebar } from './WorkspaceSidebar'
 import { useWorkspaceInitialData } from './hooks/useWorkspaceData'
 import { toolIds } from './tools'
 import { useNavigation } from '../platform/NavigationContext'
+import './workspace.css'
+import './workspaceNarrowPanels.css'
+import './projectView.css'
 
 const ArtifactHistory = lazy(() => import('./ArtifactHistory').then(module => ({ default: module.ArtifactHistory })))
 const TeamMembersModal = lazy(() => import('./TeamMembersModal').then(module => ({ default: module.TeamMembersModal })))
 const TrainerPanel = lazy(() => import('./TrainerPanel').then(module => ({ default: module.TrainerPanel })))
-import './workspace.css'
-import './workspaceNarrowPanels.css'
-import './projectView.css'
 
 export type { WorkspaceProps }
 
@@ -709,28 +708,30 @@ function WorkspaceShell() {
         )}
       </main>
       <Suspense fallback={<p role="status">Загружаем окно…</p>}>
-      {state.teamModalOpen && <TeamMembersModal
-        open={state.teamModalOpen}
-        projectId={state.project.id}
-        projectName={state.project.title}
-        members={state.members}
-        currentUserId={state.profile.id}
-        onAddMember={actions.addMember}
-        onRemoveMember={actions.removeMember}
-        onClose={() => actions.setTeamModalOpen(false)}
-      />}
-      {state.artifactHistoryModule && (
-        <ArtifactHistory
-          key={state.artifactHistoryModule}
-          projectId={state.project.id}
-          projectTitle={state.project.title}
-          overview={state.overview}
-          currentUserId={state.profile.id}
-          initialModule={state.artifactHistoryModule}
-          onRestore={actions.restoreArtifactVersion}
-          onClose={actions.closeArtifactHistory}
-        />
-      )}
+        {state.teamModalOpen && (
+          <TeamMembersModal
+            open={state.teamModalOpen}
+            projectId={state.project.id}
+            projectName={state.project.title}
+            members={state.members}
+            currentUserId={state.profile.id}
+            onAddMember={actions.addMember}
+            onRemoveMember={actions.removeMember}
+            onClose={() => actions.setTeamModalOpen(false)}
+          />
+        )}
+        {state.artifactHistoryModule && (
+          <ArtifactHistory
+            key={state.artifactHistoryModule}
+            projectId={state.project.id}
+            projectTitle={state.project.title}
+            overview={state.overview}
+            currentUserId={state.profile.id}
+            initialModule={state.artifactHistoryModule}
+            onRestore={actions.restoreArtifactVersion}
+            onClose={actions.closeArtifactHistory}
+          />
+        )}
       </Suspense>
     </div>
   )

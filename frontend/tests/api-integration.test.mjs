@@ -471,7 +471,7 @@ test('artifacts: version 0 с {} нормализуется без PUT, SMARTER 
   assert.equal(artifactsMod.CANVAS_BLOCK_META.length, 9)
 })
 
-test('backlog + sprints + teamReviews: REST-методы, listDetails через Promise.all и доменные хелперы', async () => {
+test('backlog + sprints + teamReviews: REST-методы, единый запрос деталей и доменные хелперы', async () => {
   clientMod.setAccessToken('jwt-work')
 
   const item1 = {
@@ -541,9 +541,15 @@ test('backlog + sprints + teamReviews: REST-методы, listDetails через
     assert.equal(url, '/api/v1/projects/p1/sprints')
     return jsonResponse([sprintSummary])
   })
+  assert.deepEqual(await sprintsMod.sprintsApi.list('p1'), [sprintSummary])
   mockFetch(url => {
     assert.equal(url, '/api/v1/projects/p1/sprints/s1')
     return jsonResponse({ ...sprintSummary, items: [item1] })
+  })
+  assert.deepEqual(await sprintsMod.sprintsApi.get('p1', 's1'), { ...sprintSummary, items: [item1] })
+  mockFetch(url => {
+    assert.equal(url, '/api/v1/projects/p1/sprints/details')
+    return jsonResponse([{ ...sprintSummary, items: [item1] }])
   })
   const details = await sprintsMod.sprintsApi.listDetails('p1')
   assert.equal(details.length, 1)
