@@ -471,12 +471,17 @@ async def get_thread_detail(
     limit: int | None = None,
     before: str | None = None,
     q: str | None = None,
+    ids: list[str] | None = None,
 ) -> ChatThreadDetailOut:
     """Возвращает тред со всеми сообщениями строго для его владельца."""
     thread = await _get_owned_thread(session, user_id, thread_id)
     query = select(ChatMessage).where(ChatMessage.thread_id == thread.id)
+    if ids is not None:
+        query = query.where(ChatMessage.id.in_(ids))
     if before:
-        anchor = await session.scalar(query.where(ChatMessage.id == before))
+        anchor = await session.scalar(
+            select(ChatMessage).where(ChatMessage.thread_id == thread.id, ChatMessage.id == before)
+        )
         if anchor is None:
             raise AppError("CHAT_MESSAGE_NOT_FOUND", "Сообщение не найдено", 404)
         query = query.where(

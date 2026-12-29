@@ -128,6 +128,20 @@ export async function getArtifact<M extends ArtifactModule>(
   return normalizeArtifact(raw)
 }
 
+export async function getProjectArtifacts(projectId: string, signal?: AbortSignal) {
+  const raw = await apiRequest<{ [M in ArtifactModule]: ArtifactOut<M> }>(
+    `/projects/${encodeURIComponent(projectId)}/artifacts`, { signal },
+  )
+  return {
+    ikr: normalizeArtifact(raw.ikr),
+    researchPlan: normalizeArtifact(raw.research_plan),
+    researchAnalysis: normalizeArtifact(raw.research_analysis),
+    smarter: normalizeArtifact(raw.smarter),
+    canvas: normalizeArtifact(raw.canvas),
+    storyMap: normalizeArtifact(raw.story_map),
+  }
+}
+
 /** Сохраняет артефакт модуля с оптимистичной блокировкой по версии и контролем размера 64 КБ. */
 export async function putArtifact<M extends ArtifactModule>(
   projectId: string,
@@ -153,6 +167,14 @@ export function listArtifactVersions(
   const basePath = `/projects/${encodeURIComponent(projectId)}/artifacts/${module}/versions`
   const query = options?.before ? `?before=${options.before}` : ''
   return apiRequest<ArtifactVersionInfo[]>(`${basePath}${query}`, { signal: options?.signal })
+}
+
+export function listProjectVersions(projectId: string, signal: AbortSignal, before?: string) {
+  const query = before ? `?before=${encodeURIComponent(before)}` : ''
+  return apiRequest<{
+    items: (Pick<ArtifactVersionInfo, 'version' | 'created_at' | 'author_name' | 'summary'> & { module: ArtifactModule })[]
+    next_cursor: string | null
+  }>(`/projects/${encodeURIComponent(projectId)}/artifact-history${query}`, { signal })
 }
 
 // --- ИКР ---

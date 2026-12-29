@@ -267,10 +267,13 @@ async def get_chat_thread(
     limit: Annotated[int | None, Query(ge=1, le=200)] = None,
     before: Annotated[str | None, Query(max_length=100)] = None,
     q: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+    ids: Annotated[
+        list[Annotated[str, Query(min_length=1, max_length=100)]] | None, Query(max_length=100)
+    ] = None,
 ) -> ChatThreadDetailOut:
     """Возвращает тред чата и историю его сообщений."""
     return await chat_service.get_thread_detail(
-        session, user.id, thread_id, limit=limit, before=before, q=q
+        session, user.id, thread_id, limit=limit, before=before, q=q, ids=ids
     )
 
 

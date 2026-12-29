@@ -14,10 +14,33 @@ from app.schemas.artifact import (
     ArtifactRestoreRequest,
     ArtifactVersionDetail,
     ArtifactVersionInfo,
+    ProjectVersionPage,
 )
 from app.services import artifact as artifact_service
 
 router = APIRouter(prefix="/api/v1", tags=["artifacts"], responses=COMMON_ERROR_RESPONSES)
+
+
+@router.get("/projects/{project_id}/artifacts")
+async def get_project_artifacts(
+    project_id: str,
+    user: CurrentUserDep,
+    session: DbSessionDep,
+) -> dict[ArtifactModule, ArtifactOut]:
+    """Возвращает текущие артефакты всех модулей проекта."""
+    return await artifact_service.list_project_artifacts(session, project_id, user.id)
+
+
+@router.get("/projects/{project_id}/artifact-history")
+async def get_project_version_page(
+    project_id: str,
+    user: CurrentUserDep,
+    session: DbSessionDep,
+    before: Annotated[str | None, Query(min_length=1, max_length=36)] = None,
+    limit: Annotated[int, Query(ge=1, le=150)] = 100,
+) -> ProjectVersionPage:
+    """Возвращает хронологию версий документов проекта."""
+    return await artifact_service.list_project_versions(session, project_id, user.id, before, limit)
 
 
 @router.get("/projects/{project_id}/artifacts/{module}")

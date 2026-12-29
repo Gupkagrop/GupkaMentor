@@ -26,7 +26,6 @@ sudo tar -czf - -C "$first/frontend/dist" . > "$archive"
 echo 'first release' | sudo tee "$first/frontend/dist/assets/previous-release-check.js" >/dev/null
 sudo /usr/bin/python3 -c 'import json,sys; from pathlib import Path; p=Path(sys.argv[1]); p.write_text(json.dumps(json.loads(p.read_text()) + ["previous-release-check.js"]))' "$first/assets.json"
 deploy update --frontend-archive "$archive"
-unlink "$archive"
 second=$(readlink "$base/current")
 [[ "$first" != "$second" ]]
 [[ "$(readlink -f "$first/backend/.venv")" == "$(readlink -f "$second/backend/.venv")" ]]
@@ -44,4 +43,10 @@ deploy rollback --restore-snapshot
 [[ "$(readlink "$base/current")" == "$first" ]]
 deploy check
 sudo systemctl is-active gupkamentor.service
+sudo touch /etc/gupkamentor/keep-two-releases
+deploy update --frontend-archive "$archive"
+unlink "$archive"
+[[ "$(readlink "$base/previous")" == "$first" ]]
+sudo test ! -e "$second"
+[[ "$(find "$base/releases" -mindepth 1 -maxdepth 1 -type d | wc -l)" == 2 ]]
 echo "VPS OK"

@@ -39,7 +39,8 @@ class Operations(unittest.TestCase):
             releases.append(folder)
         (self.root/"backup").mkdir()
         (self.root/"0123456789ab-abcdef12").mkdir()
-        self.assertEqual(set(ops.obsolete_releases(self.root,releases[-1],releases[-2])),set(releases[:4]))
+        self.assertEqual(set(ops.obsolete_releases(self.root,releases[-1],releases[-2])),set(releases[:5]))
+        self.assertEqual(set(ops.obsolete_releases(self.root,releases[-2],releases[-1])),set(releases[:5]))
         with self.assertRaises(ValueError):
             ops.obsolete_releases(self.root,releases[-1],self.root/"backup")
 

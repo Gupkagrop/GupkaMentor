@@ -18,6 +18,12 @@
 .chat-messages, .trainer-messages { overscroll-behavior-y: contain; }
 .chat-messages > *, .trainer-messages > * { flex-shrink: 0; }
 
+.chat-messages[data-long-history="true"] > .chat-msg,
+.trainer-messages[data-long-history="true"] > .trainer-message {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 9rem;
+}
+
 .conversation-search { display:flex; align-items:center; gap:8px; padding:8px 12px; color:var(--gm-body); font-size:12px; }
 .conversation-search input { min-width:0; flex:1; min-height:40px; border:1px solid var(--gm-edge); border-radius:10px; padding:8px 10px; background:var(--gm-raised); color:var(--gm-heading); }
 .conversation-search input:focus-visible { outline:2px solid var(--gm-accent-blue); outline-offset:2px; }

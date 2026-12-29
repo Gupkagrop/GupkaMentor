@@ -477,11 +477,12 @@ export const trainerApi = {
   },
 
   /** Загружает историю ходов конкретного диалога. */
-  getDialog(projectId: string, dialogId: string, signal?: AbortSignal, page?: { limit?: number; before?: string; q?: string }): Promise<DialogDetailOut> {
+  getDialog(projectId: string, dialogId: string, signal?: AbortSignal, page?: { limit?: number; before?: string; q?: string; ids?: string[] }): Promise<DialogDetailOut> {
     const params = new URLSearchParams()
     if (page?.limit) params.set('limit', String(page.limit))
     if (page?.before) params.set('before', page.before)
     if (page?.q) params.set('q', page.q)
+    for (const id of page?.ids ?? []) params.append('ids', id)
     const query = params.toString()
     return apiRequest<DialogDetailOut>(`/projects/${projectId}/dialogs/${dialogId}${query ? `?${query}` : ''}`, { signal })
   },

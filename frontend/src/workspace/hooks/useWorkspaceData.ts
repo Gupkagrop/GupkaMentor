@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getArtifact, materialsApi, type NormalizedArtifactOut } from '../../api/artifacts'
+import { getProjectArtifacts, materialsApi, type NormalizedArtifactOut } from '../../api/artifacts'
 import { backlogApi } from '../../api/backlog'
 import { ApiError, errorMessage } from '../../api/client'
 import { membersApi } from '../../api/members'
@@ -56,12 +56,7 @@ async function fetchInitialWorkspaceData(
     preferences,
     overview,
     members,
-    ikr,
-    researchPlan,
-    researchAnalysis,
-    smarter,
-    canvas,
-    storyMap,
+    artifacts,
     materials,
     backlog,
     sprints,
@@ -72,12 +67,7 @@ async function fetchInitialWorkspaceData(
     loadUserPreferences(signal),
     projectApi.getOverview(projectId, signal),
     membersApi.list(projectId, signal),
-    getArtifact(projectId, 'ikr', signal),
-    getArtifact(projectId, 'research_plan', signal),
-    getArtifact(projectId, 'research_analysis', signal),
-    getArtifact(projectId, 'smarter', signal),
-    getArtifact(projectId, 'canvas', signal),
-    getArtifact(projectId, 'story_map', signal),
+    getProjectArtifacts(projectId, signal),
     materialsApi.list(projectId, { signal }),
     backlogApi.list(projectId, { signal }),
     sprintsApi.listDetails(projectId, signal),
@@ -91,12 +81,7 @@ async function fetchInitialWorkspaceData(
     preferences,
     overview,
     members,
-    ikr,
-    researchPlan,
-    researchAnalysis,
-    smarter,
-    canvas,
-    storyMap,
+    ...artifacts,
     materials,
     backlog,
     sprints,

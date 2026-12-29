@@ -22,7 +22,6 @@ BACKUPS = Path("/var/backups/gupkamentor")
 OPS = Path("/var/lib/gupkamentor-ops")
 CONFIG = Path("/etc/gupkamentor")
 CURRENT = ROOT / "current"
-RETAINED_RELEASES = 3
 
 
 @contextlib.contextmanager
@@ -44,7 +43,7 @@ def atomic(path, content, mode=0o600):
 
 
 def obsolete_releases(root, current, previous):
-    """Отбираем только проверенные каталоги выпусков, сохраняя цепочку отката."""
+    """Отбираем проверенные каталоги за пределами текущего выпуска и точки отката."""
     if root.is_symlink() or root.resolve() != root.absolute():
         raise ValueError("Недопустимый каталог сборок")
     valid = {}
@@ -60,22 +59,7 @@ def obsolete_releases(root, current, previous):
             valid[folder.name] = folder
     if current not in valid.values() or previous not in valid.values():
         raise ValueError("Не удалось подтвердить текущую и резервную сборки")
-    keep = {current, previous}
-    for release in (current, previous):
-        visited = set()
-        while len(keep) < RETAINED_RELEASES and (release / "parent").is_file():
-            if release in visited:
-                break
-            visited.add(release)
-            parent = valid.get((release / "parent").read_text().strip())
-            if not parent:
-                break
-            if release == parent:
-                break
-            keep.add(parent)
-            release = parent
-    candidates = sorted(set(valid.values()) - keep, key=lambda p:p.stat().st_mtime_ns, reverse=True)
-    return candidates[RETAINED_RELEASES-len(keep):]
+    return sorted(set(valid.values()) - {current, previous})
 
 
 def prune_releases():

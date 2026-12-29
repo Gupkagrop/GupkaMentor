@@ -3834,6 +3834,29 @@ async def test_artifact_versions_contribution_trail_two_members_and_draft_isolat
     assert items_v2[0]["summary"] == draft_1["summary"].strip()
     assert items_v2[0]["cited_source_ids"] == ["M01"]
     assert items_v2[0]["rationale"] == "Подтвердили вывод по M01"
+    batch = await client.get(f"/api/v1/projects/{project_id}/artifacts", headers=_headers(token_a))
+    assert batch.status_code == 200
+    assert len(batch.json()) == 6 and batch.json()["research_analysis"]["version"] == 2
+    history_path = f"/api/v1/projects/{project_id}/artifact-history"
+    first_page = await client.get(history_path, params={"limit": 1}, headers=_headers(token_a))
+    assert first_page.status_code == 200
+    first_history = first_page.json()
+    assert first_history["items"][0]["module"] == "research_analysis"
+    assert first_history["items"][0]["summary"] == draft_1["summary"].strip()
+    second_page = await client.get(
+        history_path,
+        params={"limit": 1, "before": first_history["next_cursor"]},
+        headers=_headers(token_a),
+    )
+    assert second_page.status_code == 200
+    assert second_page.json()["items"][0]["version"] == 1
+    pinned_turn = await client.get(
+        f"/api/v1/projects/{project_id}/dialogs/{dialog_id}",
+        params={"ids": turn1.json()["assistant_message"]["id"]},
+        headers=_headers(token_a),
+    )
+    assert pinned_turn.status_code == 200
+    assert len(pinned_turn.json()["turns"]) == 1
 
     detail_v2 = await client.get(
         f"/api/v1/projects/{project_id}/artifacts/research_analysis/versions/2",

@@ -261,6 +261,29 @@ async def get_or_create_module_dialog(
         return to_dialog_out(dialog)
 
 
+async def _load_selected_turns(
+    session: AsyncSession, dialog_id: str, user_ids: set[str]
+) -> tuple[list[Message], list[Message]]:
+    if not user_ids:
+        return [], []
+    messages = await session.scalars(
+        select(Message)
+        .where(
+            Message.dialog_id == dialog_id,
+            or_(
+                and_(Message.role == "user", Message.id.in_(user_ids)),
+                and_(Message.role == "assistant", Message.reply_to_id.in_(user_ids)),
+            ),
+        )
+        .order_by(Message.created_at, Message.id)
+    )
+    rows = messages.all()
+    return (
+        [message for message in rows if message.role == "user"],
+        [message for message in rows if message.role == "assistant"],
+    )
+
+
 async def get_dialog_detail(
     session_factory: async_sessionmaker[AsyncSession],
     project_id: str,
@@ -271,13 +294,26 @@ async def get_dialog_detail(
     limit: int | None = None,
     before: str | None = None,
     q: str | None = None,
+    ids: list[str] | None = None,
 ) -> DialogDetailOut:
     """Возвращает ходы общего диалога с авторами и статусами из снимка чтения WAL."""
     async with begin_read_snapshot(session_factory) as session:
         dialog = await get_accessible_dialog(session, project_id, dialog_id, user_id)
         if before and limit is None:
             raise AppError("VALIDATION_ERROR", "Для курсора нужен размер страницы", 400)
-        if limit is not None and limit > 0:
+        if ids is not None:
+            selected = select(Message.id, Message.role, Message.reply_to_id).where(
+                Message.dialog_id == dialog_id, Message.id.in_(ids)
+            )
+            pinned_turns = {
+                turn_id
+                for message_id, role, reply_to_id in (await session.execute(selected)).all()
+                if (turn_id := message_id if role == "user" else reply_to_id)
+            }
+            user_messages, assistant_messages = await _load_selected_turns(
+                session, dialog_id, pinned_turns
+            )
+        elif limit is not None and limit > 0:
             condition = [Message.dialog_id == dialog_id, Message.role == "user"]
             if before:
                 anchor = await session.scalar(
@@ -328,35 +364,18 @@ async def get_dialog_detail(
                 .execution_options(yield_per=100)
             )
             matching_turns: set[str] = set()
-            async for message_id, role, content, reply_to_id in rows:
-                if q.casefold() in (content or "").casefold():
-                    if role == "user":
-                        matching_turns.add(message_id)
-                    elif reply_to_id:
-                        matching_turns.add(reply_to_id)
-            user_messages = list(
-                (
-                    await session.scalars(
-                        select(Message)
-                        .where(
-                            Message.dialog_id == dialog_id,
-                            Message.role == "user",
-                            Message.id.in_(matching_turns),
-                        )
-                        .order_by(Message.created_at.asc(), Message.id.asc())
-                    )
-                ).all()
-            )
-            assistant_messages = list(
-                (
-                    await session.scalars(
-                        select(Message).where(
-                            Message.dialog_id == dialog_id,
-                            Message.role == "assistant",
-                            Message.reply_to_id.in_(matching_turns),
-                        )
-                    )
-                ).all()
+            needle = q.casefold()
+            try:
+                async for message_id, role, content, reply_to_id in rows:
+                    if needle in (content or "").casefold():
+                        if role == "user":
+                            matching_turns.add(message_id)
+                        elif reply_to_id:
+                            matching_turns.add(reply_to_id)
+            finally:
+                await rows.close()
+            user_messages, assistant_messages = await _load_selected_turns(
+                session, dialog_id, matching_turns
             )
         else:
             all_messages = (

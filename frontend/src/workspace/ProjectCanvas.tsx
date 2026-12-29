@@ -1,6 +1,6 @@
 import { RussianDateInput } from './RussianDateInput'
 import { useEffect, useState, type ReactNode } from 'react'
-import { listArtifactVersions } from '../api/artifacts'
+import { listProjectVersions } from '../api/artifacts'
 import { BACKLOG_STATUS_LABELS } from '../api/backlog'
 import { ProjectDocument } from './ProjectDocument'
 import { Modal } from '../platform/Actions'
@@ -49,40 +49,42 @@ function VersionChange({id,entry,close}:{id:string;entry:RecordEntry;close:()=>v
   </Modal>
 }
 
-function useHistory(id:string, revision:string, full:boolean) {
-  const [history,set] = useState<RecordEntry[]>([])
-  const [partial,fail] = useState(false)
-  const [hasOlder, setHasOlder] = useState(false)
+function useHistory(id: string, revision: string) {
+  const key = JSON.stringify([id, revision])
+  const [page, setPage] = useState<{ key: string; history: RecordEntry[]; next: string | null }>()
+  const [request, setRequest] = useState<{ key: string; before?: string; attempt: number }>()
+  const before = request?.key === key ? request.before : undefined
+  const attempt = request?.key === key ? request.attempt : 0
+  const [loading, setLoading] = useState(true)
+  const [partial, fail] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    void Promise.allSettled(documents.map(async artifact => {
-      const versions = await listArtifactVersions(id,artifact,{signal})
-      let page = versions
-      const older = page.length === 25 && page.some(item => item.version > 1)
-      while (full && page.length === 25) {
-        const before = Math.min(...page.map(item=>item.version))
-        if (!Number.isFinite(before) || before <= 1) break
-        const next = await listArtifactVersions(id,artifact,{signal,before})
-        if (next.some(item=>item.version >= before)) throw new Error('Неверная страница истории')
-        versions.push(...next)
-        page = next
-      }
-      const entries = versions.map(v => ({
-        module: artifact === 'research_analysis' ? 'research_plan' : artifact, artifact,
-        date:v.created_at, author:v.author_name, version:v.version,
-        title: (artifact === 'research_analysis' ? 'Анализ · ' : '') + 'Версия '+v.version + (v.summary ? ' · '+v.summary : ''),
-      }))
-      return { entries, older: older && !full }
-    })).then(results => {
+    setLoading(true)
+    fail(false)
+    void listProjectVersions(id, signal, before).then(({items, next_cursor}) => {
       if (signal.aborted) return
-      fail(results.some(r => r.status === 'rejected'))
-      set(results.flatMap(r => r.status === 'fulfilled' ? r.value.entries : []))
-      setHasOlder(results.some(r => r.status === 'fulfilled' && r.value.older))
-    })
+      const entries = items.map(v => ({
+        module: v.module === 'research_analysis' ? 'research_plan' : v.module,
+        artifact: v.module, date: v.created_at, author: v.author_name, version: v.version,
+        title: (v.module === 'research_analysis' ? 'Анализ · ' : '') + 'Версия '+v.version + (v.summary ? ' · '+v.summary : ''),
+      }))
+      setPage(current => ({
+        key, next: next_cursor,
+        history: before && current?.key === key ? [...current.history, ...entries] : entries,
+      }))
+    }).catch(() => { if (!signal.aborted) fail(true) })
+      .finally(() => { if (!signal.aborted) setLoading(false) })
     return () => controller.abort()
-  },[id,revision,full])
-  return { history, partial, hasOlder }
+  }, [id, key, before, attempt])
+  const current = page?.key === key ? page : undefined
+  return {
+    history: current?.history ?? [],
+    partial,
+    loading,
+    hasOlder: Boolean(current?.next),
+    loadOlder: () => setRequest({ key, before: current?.next ?? undefined, attempt: attempt + 1 }),
+  }
 }
 
 function makeMap(title:string,rows:{key:string;title:string;status:string;needs_review?:boolean}[],events:RecordEntry[]){
@@ -140,7 +142,7 @@ export function ProjectMap({ children }: { children:ReactNode }) {
   const [selected,select] = useState('')
   const [mode,setMode] = useState<'map'|'timeline'|'progress'>('map')
   const [presentation,setPresentation] = useState(false)
-  const [historyIndex,setHistoryIndex] = useState<number|null>(null)
+  const [historyDate,setHistoryDate] = useState<string|null>(null)
   const [preview,open] = useState<RecordEntry|null>(null)
   const [limit,extend] = useState(12)
   const [fromDate,setFromDate] = useState('')
@@ -150,11 +152,11 @@ export function ProjectMap({ children }: { children:ReactNode }) {
     const params = new URLSearchParams(window.location.search)
     return params.get('section')==='lean' || (params.get('tool')==='canvas' && params.has('item'))
   })
-  const [fullHistory, setFullHistory] = useState(false)
-  const {history,partial,hasOlder} = useHistory(project.id,JSON.stringify(overview.phases)+state.canvasEditor.version,fullHistory)
+  const {history,partial,hasOlder,loading,loadOlder} = useHistory(project.id,JSON.stringify(overview.phases)+state.canvasEditor.version)
   const events = activity(backlog,sprints,teamReviews,history)
   const chronological = [...history].sort((a,b)=>Date.parse(a.date)-Date.parse(b.date))
-  const snapshotEntry = historyIndex === null ? null : chronological[Math.min(historyIndex,chronological.length-1)]
+  const historyIndex = historyDate === null ? -1 : chronological.findIndex(entry => entry.date === historyDate)
+  const snapshotEntry = chronological[historyIndex]
   const snapshot = snapshotEntry ? versionsAt(history,snapshotEntry.date) : []
   const stage = steps.find(s => s.key === selected)
   const tool = resolveToolIdForModuleKey(selected)
@@ -182,7 +184,7 @@ export function ProjectMap({ children }: { children:ReactNode }) {
     {mode==='timeline' && <div className="map-history">
       <p>Выберите дату, чтобы сравнить версии документов. Задачи и спринты показаны в текущем состоянии.</p>
       {!!chronological.length && <><label htmlFor="map-history-position">{snapshotEntry ? 'Версии на '+new Date(snapshotEntry.date).toLocaleString('ru-RU') : 'Последние версии документов'}</label>
-        <input id="map-history-position" type="range" min="0" max={chronological.length-1} value={historyIndex ?? chronological.length-1} onChange={event=>setHistoryIndex(Number(event.target.value))}/>
+        <input id="map-history-position" type="range" min="0" max={chronological.length-1} value={historyIndex < 0 ? chronological.length-1 : historyIndex} onChange={event=>setHistoryDate(chronological[Number(event.target.value)].date)}/>
         <div className="map-progress">{(snapshotEntry ? snapshot : versionsAt(history,chronological[chronological.length-1].date)).map(entry=><button key={entry.artifact} onClick={()=>open(entry)}><strong>{entry.artifact==='research_analysis'?'Анализ исследования':steps.find(step=>step.key===entry.module)?.title ?? entry.artifact}</strong><span>Версия {entry.version}</span><small>{new Date(entry.date).toLocaleString('ru-RU')}</small></button>)}</div>
       </>}
     </div>}
@@ -204,8 +206,8 @@ export function ProjectMap({ children }: { children:ReactNode }) {
       {fromDate && toDate && fromDate>toDate && <p role="alert">Конец периода раньше начала.</p>}
       {(fromDate || toDate) && <button onClick={()=>{setFromDate('');setToDate('');extend(12)}}>Всё время</button>}
     </div>
-    {partial && <p role="status">Не вся история документов доступна.</p>}
-    {hasOlder && <p role="status">Показаны последние версии документов. <button disabled={fullHistory} onClick={() => setFullHistory(true)}>{fullHistory ? 'Загружаем историю…' : 'Загрузить всю историю версий'}</button></p>}
+    {partial && <p role="status">Не удалось загрузить версии документов. <button onClick={loadOlder}>Повторить</button></p>}
+    {hasOlder && !partial && <p role="status">Показаны загруженные версии документов. <button disabled={loading} onClick={loadOlder}>{loading ? 'Загружаем историю…' : 'Загрузить более ранние версии'}</button></p>}
     {!entries.length && <p>Пока нет сохранённых изменений.</p>}
     {preview && <VersionChange entry={preview} id={project.id} close={()=>open(null)}/>}
     <ol>{entries.slice(0,limit).map((e,i) => <li key={e.module+e.date+i}>

@@ -493,7 +493,7 @@ def main():
             backup()
         elif not rollback and any(
             (CONFIG / flag).is_file()
-            for flag in ("keep-three-releases", "keep-four-releases")
+            for flag in ("keep-two-releases", "keep-three-releases", "keep-four-releases")
         ):
             try:
                 prune_releases()

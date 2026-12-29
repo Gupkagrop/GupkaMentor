@@ -113,6 +113,19 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
   const [searchHasMore, setSearchHasMore] = useState(false)
   const searchRequest = useRef<AbortController | null>(null)
   const pins = useMessagePins(shellProps.profile?.id ?? 'anonymous', threadId)
+  const [pinnedMessages, setPinnedMessages] = useState<ChatMessageOut[]>([])
+  const { pins: pinnedIds, showPinned } = pins
+  useEffect(() => {
+    setPinnedMessages([])
+    if (!threadId || !showPinned || !pinnedIds.length) return
+    const controller = new AbortController()
+    void chatApi.getThread(threadId, controller.signal, { ids: pinnedIds }).then(detail => {
+      if (!controller.signal.aborted) setPinnedMessages(detail.messages)
+    }).catch(error => {
+      if (!controller.signal.aborted) setChatError(errorMessage(error, 'Не удалось загрузить закреплённые сообщения.'))
+    })
+    return () => controller.abort()
+  }, [threadId, showPinned, pinnedIds])
   const [attachments, setAttachments] = useState<ChatAttachmentInput[]>([])
   const [filesToRestore, setFilesToRestore] = useState<string[]>([])
   const [extractBusy, setExtractBusy] = useState(false)
@@ -883,9 +896,9 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
                 exportConversation(activeThread?.title ?? 'Чат', items.map(item => ({ role: item.role === 'user' ? 'Вы' : 'Ассистент', text: item.content })))
               } catch (error) { setChatError(errorMessage(error, 'Не удалось экспортировать историю.')) }
             })()}>Экспорт</button>
-            <button type="button" aria-pressed={pins.showPinned} onClick={() => { if (!pins.showPinned) void loadHistory(true); pins.setShowPinned(!pins.showPinned) }}>Закреплённые {pins.pins.length}</button>
+            <button type="button" aria-pressed={pins.showPinned} onClick={() => { setMessageSearch(''); pins.setShowPinned(!pins.showPinned) }}>Закреплённые {pins.pins.length}</button>
           </div>}
-          <div className="chat-messages" role="log" aria-label="Переписка" {...scroll.list} onScroll={event => {
+          <div className="chat-messages" data-long-history={messages.length > 150} role="log" aria-label="Переписка" {...scroll.list} onScroll={event => {
             scroll.list.onScroll()
             if (event.currentTarget.scrollTop < 80 && !threadLoading && !sending && !messageSearch.trim() && !pins.showPinned) void loadHistory(false)
           }}>
@@ -923,9 +936,9 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
               </div>
             )}
 
-            {(messageSearch.trim() ? searchMessages : messages).map((msg, index) => ({msg, index})).filter(({msg}) => !pins.showPinned || pins.pins.includes(msg.id)).map(({msg, index}) => (
+            {(messageSearch.trim() ? searchMessages : showPinned ? pinnedMessages : messages).map((msg, index) => ({msg, index})).filter(({msg}) => !pins.showPinned || pins.pins.includes(msg.id)).map(({msg, index}) => (
               <Fragment key={msg.id}>
-              {messageDay(msg.created_at) && messageDay(msg.created_at) !== messageDay((messageSearch.trim() ? searchMessages : messages)[index - 1]?.created_at) && <div className="conversation-date">{messageDay(msg.created_at)}</div>}
+              {messageDay(msg.created_at) && messageDay(msg.created_at) !== messageDay((messageSearch.trim() ? searchMessages : showPinned ? pinnedMessages : messages)[index - 1]?.created_at) && <div className="conversation-date">{messageDay(msg.created_at)}</div>}
               <article data-response={msg.id} className={msg.role === 'user' ? 'chat-msg chat-msg--user' : 'chat-msg chat-msg--assistant'}>
                 <div className="chat-msg-meta">
                   <span>{msg.role === 'user' ? 'Вы' : 'Ассистент'}</span>
@@ -972,7 +985,7 @@ export default function StandaloneChatPage({ threadId, ...shellProps }: Standalo
                 {msg.role === 'assistant' ? (
                   <><ChatMarkdown content={msg.content} />
                     <AnswerTools key={msg.id} source="chat" initial={msg.my_rating} id={msg.id} text={msg.content} projects={projects}/>
-                    {!messageSearch.trim() && messages[index - 1]?.role === 'user' && messages[index - 1].attachments_meta.length === 0 && <button type="button" className="conversation-pin" disabled={sending || threadLoading}
+                    {!showPinned && !messageSearch.trim() && messages[index - 1]?.role === 'user' && messages[index - 1].attachments_meta.length === 0 && <button type="button" className="conversation-pin" disabled={sending || threadLoading}
                       onClick={() => void handleSend(messages[index - 1].content)}>Ответить заново в текущем контексте</button>}</>
                 ) : (
                   <p className="chat-user-text">{msg.content}</p>

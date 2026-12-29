@@ -1,9 +1,10 @@
 """Сервис чтения и версионированного сохранения проектных артефактов."""
 
 import copy
-from typing import Any, Literal
+from collections.abc import Iterable
+from typing import Any, Literal, get_args
 
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import AppError
@@ -13,6 +14,8 @@ from app.schemas.artifact import (
     ArtifactPutRequest,
     ArtifactVersionDetail,
     ArtifactVersionInfo,
+    ProjectVersionEntry,
+    ProjectVersionPage,
     compute_artifact_status,
     validate_artifact_data,
 )
@@ -36,6 +39,10 @@ async def load_project_needs_review_map(
     artifacts = (
         await session.scalars(select(Artifact).where(Artifact.project_id == project_id))
     ).all()
+    return _needs_review(artifacts)
+
+
+def _needs_review(artifacts: Iterable[Artifact]) -> dict[str, bool]:
     snapshots = [
         ArtifactSnapshot(
             module_type=item.module_type,
@@ -88,11 +95,31 @@ async def get_artifact(
 ) -> ArtifactOut:
     """Возвращает текущий артефакт модуля или пустой снимок версии 0."""
     await get_accessible_project(session, project_id, owner_id)
-    stmt = select(Artifact).where(
-        Artifact.project_id == project_id,
-        Artifact.module_type == module,
-    )
-    artifact = await session.scalar(stmt)
+    artifacts = await _project_artifacts(session, project_id)
+    return _artifact_out(module, artifacts.get(module), _needs_review(artifacts.values()))
+
+
+async def _project_artifacts(session: AsyncSession, project_id: str) -> dict[str, Artifact]:
+    rows = await session.scalars(select(Artifact).where(Artifact.project_id == project_id))
+    return {item.module_type: item for item in rows}
+
+
+async def list_project_artifacts(
+    session: AsyncSession, project_id: str, user_id: str
+) -> dict[ArtifactModule, ArtifactOut]:
+    """Возвращает шесть артефактов и общую карту пересмотра за одно чтение."""
+    await get_accessible_project(session, project_id, user_id)
+    artifacts = await _project_artifacts(session, project_id)
+    review = _needs_review(artifacts.values())
+    return {
+        module: _artifact_out(module, artifacts.get(module), review)
+        for module in get_args(ArtifactModule)
+    }
+
+
+def _artifact_out(
+    module: ArtifactModule, artifact: Artifact | None, review: dict[str, bool]
+) -> ArtifactOut:
     if artifact is None:
         return ArtifactOut(
             id=None,
@@ -102,14 +129,13 @@ async def get_artifact(
             data={},
             needs_review=False,
         )
-    needs_review = await _compute_module_needs_review(session, project_id, module)
     return ArtifactOut(
         id=artifact.id,
         module_type=module,
         status=artifact.status,
         version=artifact.current_version,
         data=copy.deepcopy(artifact.data_json),
-        needs_review=needs_review,
+        needs_review=review.get(module, False),
     )
 
 
@@ -325,6 +351,51 @@ async def list_versions(
             await session.execute(query)
         ).all()
     ]
+
+
+async def list_project_versions(
+    session: AsyncSession, project_id: str, user_id: str, before: str | None, limit: int
+) -> ProjectVersionPage:
+    """Читает страницу истории всех артефактов без загрузки снимков документов."""
+    await get_accessible_project(session, project_id, user_id)
+    base = (
+        select(ArtifactVersion.created_at, ArtifactVersion.id)
+        .join(Artifact, Artifact.id == ArtifactVersion.artifact_id)
+        .where(Artifact.project_id == project_id)
+    )
+    if before:
+        anchor = (await session.execute(base.where(ArtifactVersion.id == before))).one_or_none()
+        if anchor is None:
+            raise AppError("ARTIFACT_VERSION_NOT_FOUND", "Версия артефакта не найдена", 404)
+        base = base.where(tuple_(ArtifactVersion.created_at, ArtifactVersion.id) < tuple_(*anchor))
+    query = (
+        base.add_columns(
+            Artifact.module_type, ArtifactVersion.version_number, User.name, AiDraft.summary
+        )
+        .outerjoin(User, User.id == ArtifactVersion.created_by)
+        .outerjoin(
+            AiDraft,
+            (AiDraft.id == ArtifactVersion.draft_id)
+            & (AiDraft.project_id == project_id)
+            & (AiDraft.status == "applied"),
+        )
+        .order_by(ArtifactVersion.created_at.desc(), ArtifactVersion.id.desc())
+        .limit(limit + 1)
+    )
+    rows = (await session.execute(query)).all()
+    return ProjectVersionPage(
+        items=[
+            ProjectVersionEntry(
+                module=module,
+                version=version,
+                created_at=created,
+                author_name=author,
+                summary=summary,
+            )
+            for created, _, module, version, author, summary in rows[:limit]
+        ],
+        next_cursor=rows[limit - 1][1] if len(rows) > limit else None,
+    )
 
 
 async def _load_version(

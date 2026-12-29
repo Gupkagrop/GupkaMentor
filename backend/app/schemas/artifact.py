@@ -319,6 +319,19 @@ class ArtifactVersionDetail(ArtifactVersionInfo):
     data: dict[str, Any]
 
 
+class ProjectVersionEntry(BaseModel):
+    module: ArtifactModule
+    version: int
+    created_at: datetime
+    author_name: str | None
+    summary: str | None
+
+
+class ProjectVersionPage(BaseModel):
+    items: list[ProjectVersionEntry]
+    next_cursor: str | None
+
+
 class ArtifactRestoreRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_version: int = Field(ge=1)
