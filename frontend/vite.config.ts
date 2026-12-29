@@ -103,12 +103,19 @@ export function rewriteSitemapXml(content: string, siteUrl: string): string {
 
 function seoOriginPlugin(siteUrl: string): Plugin {
   let outDir = ''
+  let landingChunk: string | undefined
   const canonicalToken = 'https://gupkamentor-canonical.invalid/'
   return {
     name: 'gupkamentor-seo-origin',
     apply: 'build',
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir)
+    },
+    generateBundle(_, bundle) {
+      landingChunk = Object.values(bundle).find(item =>
+        item.type === 'chunk' && item.name === 'LandingPage',
+      )?.fileName
+      if (!landingChunk) this.error('Не найден модуль лендинга для предварительной загрузки')
     },
     transformIndexHtml: {
       order: 'pre',
@@ -127,6 +134,10 @@ function seoOriginPlugin(siteUrl: string): Plugin {
         )
         const baseHtml = rewriteSeoHtml(restored, siteUrl)
         writeFileSync(indexPath, baseHtml, 'utf8')
+        if (landingChunk) {
+          const preload = `<link rel="modulepreload" crossorigin href="/${escapeHtml(landingChunk)}">`
+          writeFileSync(resolve(outDir, 'landing.html'), baseHtml.replace('</head>', `  ${preload}\n  </head>`), 'utf8')
+        }
         for (const entry of PUBLIC_ROUTE_SEO_MANIFEST) {
           if (entry.path === '/') continue
           const slug = entry.path.replace(/^\/+|\/+$/g, '')

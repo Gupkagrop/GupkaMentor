@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { apiDownload, apiRequest } from '../api/client'
 import { triggerBlobDownload } from '../api/projects'
 import type { ProjectOut } from '../api/types'
@@ -60,9 +60,26 @@ export function ProjectActions({project,refresh}:{project:ProjectOut;refresh:()=
 
 export function ProjectPulse({project}:{project:ProjectOut}) {
   const path = '/projects/'+encodeURIComponent(project.id)
-  const {data,error,reload} = useResource<Pulse>(path+'/pulse')
+  const section = useRef<HTMLElement>(null)
+  const [nearViewport, setNearViewport] = useState(false)
+  const {data,error,reload} = useResource<Pulse>(nearViewport ? path+'/pulse' : null)
   const action = useAction()
-  return <section className="ev-row ev-summary" aria-label="Готовность проекта">
+  useEffect(() => {
+    if (!section.current || nearViewport) return
+    if (typeof IntersectionObserver === 'undefined') {
+      setNearViewport(true)
+      return
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setNearViewport(true)
+        observer.disconnect()
+      }
+    }, { rootMargin: '160px' })
+    observer.observe(section.current)
+    return () => observer.disconnect()
+  }, [nearViewport])
+  return <section ref={section} className="ev-row ev-summary" aria-label="Готовность проекта">
     {data && <>
       <strong>{data.is_solo?'Соло':'Команда'}</strong>
       <span>Версии с источниками · {data.cited_versions_count}/{data.total_versions_count}</span>

@@ -117,6 +117,28 @@ export function getAccessToken(): string | null {
   return cachedToken
 }
 
+/** Объединяет параллельные чтения одного ресурса в пределах текущей сессии. */
+export function createSharedRead<T>() {
+  const pending = new Map<string, { token: string | null; promise: Promise<T> }>()
+  const read = async (path: string, signal?: AbortSignal): Promise<T> => {
+    signal?.throwIfAborted()
+    const token = getAccessToken()
+    let active = pending.get(path)
+    if (!active || active.token !== token) {
+      const request = apiRequest<T>(path).finally(() => {
+        if (pending.get(path)?.promise === request) pending.delete(path)
+      })
+      active = { token, promise: request }
+      pending.set(path, active)
+    }
+    const data = await active.promise
+    signal?.throwIfAborted()
+    if (getAccessToken() !== token) throw new DOMException('Сессия изменилась', 'AbortError')
+    return data
+  }
+  return Object.assign(read, { invalidate: (path: string) => pending.delete(path) })
+}
+
 /** Сохраняет JWT-токен в кэш памяти и localStorage. */
 export function setAccessToken(token: string | null): void {
   const normalized = token && token.trim() ? token : null

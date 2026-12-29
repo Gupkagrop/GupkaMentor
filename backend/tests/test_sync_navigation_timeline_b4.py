@@ -477,6 +477,9 @@ def test_dashboard_private_spa_route_headers(tmp_path: Path) -> None:
     dist_dir = tmp_path / "dist"
     dist_dir.mkdir()
     (dist_dir / "index.html").write_text("<html><body>GupkaMentor</body></html>", encoding="utf-8")
+    (dist_dir / "landing.html").write_text(
+        '<link rel="modulepreload" href="/assets/LandingPage.js">', encoding="utf-8"
+    )
 
     spa_app = FastAPI()
     settings = Settings(jwt_secret="x" * 32, frontend_dist_dir=str(dist_dir))
@@ -488,3 +491,5 @@ def test_dashboard_private_spa_route_headers(tmp_path: Path) -> None:
     assert "GupkaMentor" in resp.text
     assert resp.headers.get("cache-control") == "no-cache"
     assert resp.headers.get("x-robots-tag") == "noindex, nofollow"
+    assert "LandingPage.js" not in resp.text
+    assert "LandingPage.js" in test_client.get("/").text

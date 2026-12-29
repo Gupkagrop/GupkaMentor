@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { apiRequest, ApiError } from '../api/client'
+import { ApiError } from '../api/client'
 import { changeNavigation, initialNavigation, normalizeNavigation, type Change, type Navigation, type Surface } from './navigation'
-import type { UserPreferencesOut } from '../api/types'
 import { readNavigation } from './navigationStorage'
+import { loadUserPreferences, updateUserPreferences } from '../api/preferences'
 
 type Intent = { device: Surface; edit: Change; selected: boolean }
-const path = '/users/me/preferences'
 const values = (state: Navigation, device: Surface, list: Change['list']) =>
   list === 'favorites' ? state.favorites : state[device][list]
 
@@ -24,7 +23,7 @@ export function replay(state: Navigation, { device, edit, selected }: Intent) {
 }
 
 async function synchronize(id: string, queue: Intent[], signal: AbortSignal) {
-  const remote = await apiRequest<UserPreferencesOut>(path, { signal })
+  const remote = await loadUserPreferences(signal)
   let revision = remote.navigation_revision
   const legacy = revision ? null : await readNavigation(id).catch(() => null)
   let current = revision ? normalizeNavigation(remote.navigation) : legacy ?? initialNavigation()
@@ -36,9 +35,7 @@ async function synchronize(id: string, queue: Intent[], signal: AbortSignal) {
     const navigation = queue.reduce(replay, current)
     try {
       if (migrate || navigation !== current) {
-        const result = await apiRequest<UserPreferencesOut>(path, {
-          method: 'PUT', signal, body: { navigation, expected_navigation_revision: revision },
-        })
+        const result = await updateUserPreferences({ navigation, expected_navigation_revision: revision }, signal)
         revision = result.navigation_revision
         current = normalizeNavigation(result.navigation)
       }

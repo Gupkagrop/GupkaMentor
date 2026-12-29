@@ -71,12 +71,13 @@ async def test_delta_transport(broken):
 
 
 @pytest.mark.asyncio
-async def test_provider_metrics(monkeypatch):
+async def test_provider_metrics(monkeypatch, caplog):
     from collections import defaultdict, deque
 
     from app.llm import metrics
 
     monkeypatch.setattr(metrics, "_samples", defaultdict(lambda: deque(maxlen=200)))
+    caplog.set_level("INFO", logger="gupkamentor.llm.metrics")
     request = ChatCompletionRequest(messages=[], session_id="local")
     timing = metrics.TurnTelemetry(queue_wait_ms=100)
     with metrics.observe("test", "model", request, False, telemetry=timing, fallback=True):
@@ -93,6 +94,15 @@ async def test_provider_metrics(monkeypatch):
     assert (row.queue_p95_ms, row.fallback_attempts) == (25, 1)
     assert row.last_event.failed
     assert [(e.failed, e.fallback) for e in row.incidents] == [(True, False), (False, True)]
+    attempts = [
+        record for record in caplog.records if getattr(record, "event", None) == "llm_attempt"
+    ]
+    assert [(r.queue_wait_ms, r.fallback, r.outcome) for r in attempts] == [
+        (25, True, "succeeded"),
+        (0, False, "failed"),
+    ]
+    assert attempts[0].first_text_ms >= 0
+    assert attempts[1].first_text_ms is None
 
 
 @pytest.mark.asyncio

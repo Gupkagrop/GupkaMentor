@@ -112,6 +112,19 @@ def prune_pre_release_backups():
         snapshot.unlink()
 
 
+def prune_named_release_backups(current, previous):
+    """Оставляет именованные снимки для двух проверенных релизов."""
+    retained = {current.name + ".sqlite", previous.name + ".sqlite"}
+    for snapshot in BACKUPS.iterdir():
+        if (
+            re.fullmatch(r"[a-f0-9]{12}-[a-f0-9]{8}\.sqlite", snapshot.name)
+            and snapshot.name not in retained
+            and not snapshot.is_symlink()
+            and snapshot.is_file()
+        ):
+            snapshot.unlink()
+
+
 def copy_db(source, target, *, offline=False):
     if source.is_symlink() or not source.is_file() or source.stat().st_size == 0:
         raise ValueError("Исходная БД отсутствует или некорректна")

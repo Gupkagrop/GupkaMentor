@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import mobileObservatory from './assets/hero-mobile.webp'
 import heroObservatory from './assets/hero-observatory.webp'
+import mediumObservatory from './assets/hero-observatory-1100.webp'
 import closingLighthouse from './assets/closing-lighthouse.webp'
 import { useTheme } from '../theme'
 import { InteractiveWorkspaceDemo, type StageId } from './InteractiveWorkspaceDemo'
@@ -334,6 +335,8 @@ export function LandingPage({
                 <source media="(max-width: 600px)" srcSet={mobileObservatory} />
                 <img
                   src={heroObservatory}
+                  srcSet={`${mediumObservatory} 1100w, ${heroObservatory} 1672w`}
+                  sizes="100vw"
                   alt="Обсерватория с медным куполом на берегу горного озера"
                   width={1672}
                   height={941}

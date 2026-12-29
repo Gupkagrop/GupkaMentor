@@ -33,6 +33,7 @@ from ops import (
     backup,
     copy_db,
     lock,
+    prune_named_release_backups,
     prune_pre_release_backups,
     prune_releases,
 )
@@ -498,6 +499,7 @@ def main():
             try:
                 prune_releases()
                 prune_pre_release_backups()
+                prune_named_release_backups(target, current)
             except (OSError,ValueError) as error:
                 print("Очистка сборок отложена:", error, file=sys.stderr)
 

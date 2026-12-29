@@ -1,6 +1,6 @@
 import type { ToolId } from '../workspace/panels'
 import { resolveToolIdForModuleKey } from '../workspace/toolRegistry'
-import { ApiError, apiDownload, apiRequest } from './client'
+import { ApiError, apiDownload, apiRequest, createSharedRead } from './client'
 import type {
   OnboardingPayload,
   OverviewModuleOut,
@@ -323,6 +323,8 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
 }
 
 /** HTTP-клиент проектов, онбординга и обзора фаз PDLC. */
+const readRecap = createSharedRead<ProjectRecapOut>()
+
 export const projectApi = {
   /** Загружает список доступных текущему пользователю проектов. */
   listProjects(signal?: AbortSignal): Promise<ProjectOut[]> {
@@ -401,7 +403,7 @@ export const projectApi = {
 
   /** Загружает персональную сводку «Что изменилось для меня» без истории визитов и LLM. */
   getRecap(projectId: string, signal?: AbortSignal): Promise<ProjectRecapOut> {
-    return apiRequest<ProjectRecapOut>(`/projects/${projectId}/recap`, { signal })
+    return readRecap(`/projects/${projectId}/recap`, signal)
   },
 
   /** Скачивает обезличенный серверный снимок проекта (markdown, json или zip). */

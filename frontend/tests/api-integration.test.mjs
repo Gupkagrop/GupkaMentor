@@ -81,6 +81,44 @@ beforeEach(() => {
   clientMod.setUnauthorizedHandler(null)
 })
 
+test('Параллельное чтение объединяется в рамках сессии, последующее чтение получает свежие данные', async () => {
+  const read = clientMod.createSharedRead()
+  clientMod.setAccessToken('session-a')
+  mockFetch(() => jsonResponse({ revision: 1 }))
+  const cancelled = new AbortController()
+  const first = read('/users/me/preferences', cancelled.signal)
+  const second = read('/users/me/preferences')
+  cancelled.abort()
+  await assert.rejects(first, { name: 'AbortError' })
+  assert.deepEqual(await second, { revision: 1 })
+  assert.equal(fetchCalls.length, 1)
+
+  mockFetch(() => jsonResponse({ revision: 2 }))
+  const stale = read('/users/me/preferences')
+  clientMod.setAccessToken('session-b')
+  mockFetch(() => jsonResponse({ revision: 3 }))
+  const current = read('/users/me/preferences')
+  await assert.rejects(stale, { name: 'AbortError' })
+  assert.deepEqual(await current, { revision: 3 })
+  assert.deepEqual(fetchCalls.map(call => call.init.headers.Authorization), [
+    'Bearer session-a', 'Bearer session-a', 'Bearer session-b',
+  ])
+})
+
+test('Проект переиспользует недавние настройки и получает свежую версию после записи', async () => {
+  const { loadUserPreferences, updateUserPreferences } = await load('api/preferences.ts')
+  clientMod.setAccessToken('preferences-user')
+  mockFetch(() => jsonResponse({ theory_seen_tools: [] }))
+  assert.deepEqual(await loadUserPreferences(), { theory_seen_tools: [] })
+  assert.deepEqual(await loadUserPreferences(undefined, true), { theory_seen_tools: [] })
+  assert.equal(fetchCalls.length, 1)
+  mockFetch(() => jsonResponse({ theory_seen_tools: ['ikr'] }))
+  await updateUserPreferences({ theory_seen_tools: ['ikr'] })
+  mockFetch(() => jsonResponse({ theory_seen_tools: ['ikr'] }))
+  assert.deepEqual(await loadUserPreferences(undefined, true), { theory_seen_tools: ['ikr'] })
+  assert.equal(fetchCalls.length, 3)
+})
+
 test('client: отправляет Bearer-токен, парсит ErrorResponse и Retry-After, не отправляет Content-Type без body', async () => {
   clientMod.setAccessToken('jwt-token-1')
   assert.equal(storage.get(clientMod.TOKEN_STORAGE_KEY), 'jwt-token-1')

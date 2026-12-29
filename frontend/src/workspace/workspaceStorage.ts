@@ -1,4 +1,5 @@
 import { apiRequest } from '../api/client'
+import { updateUserPreferences } from '../api/preferences'
 import type {
   DialogModule,
   TrainerStyle,
@@ -299,17 +300,9 @@ export function saveWorkspace(
   })
 }
 
-/** Загружает глобальные предпочтения пользователя (просмотренные разделы теории). */
-export function loadUserPreferences(signal?: AbortSignal): Promise<UserPreferencesOut> {
-  return apiRequest<UserPreferencesOut>('/users/me/preferences', { signal })
-}
-
 /** Сохраняет глобальные предпочтения пользователя (список просмотренной теории). */
 export function saveUserPreferences(theorySeen: readonly StageId[]): Promise<UserPreferencesOut> {
-  return apiRequest<UserPreferencesOut>('/users/me/preferences', {
-    method: 'PUT',
-    body: {
-      theory_seen_tools: mergeMonotonicTools([], theorySeen.map(moduleKey)),
-    },
+  return updateUserPreferences({
+    theory_seen_tools: mergeMonotonicTools([], theorySeen.map(moduleKey)),
   })
 }

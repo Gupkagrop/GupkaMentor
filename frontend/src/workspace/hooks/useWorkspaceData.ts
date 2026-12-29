@@ -15,7 +15,8 @@ import type {
   UserPreferencesOut,
   WorkspaceOut,
 } from '../../api/types'
-import { loadUserPreferences, loadWorkspace } from '../workspaceStorage'
+import { loadUserPreferences } from '../../api/preferences'
+import { loadWorkspace } from '../workspaceStorage'
 
 export interface WorkspaceInitialData {
   workspace: WorkspaceOut
@@ -57,7 +58,7 @@ async function fetchInitialWorkspaceData(
     rawDialogs,
   ] = await Promise.all([
     loadWorkspace(projectId, signal),
-    loadUserPreferences(signal),
+    loadUserPreferences(signal, true),
     projectApi.getOverview(projectId, signal),
     apiRequest<Pick<WorkspaceInitialData, 'members' | 'materials' | 'backlog' | 'reviews'> & {
       artifacts: ProjectArtifacts

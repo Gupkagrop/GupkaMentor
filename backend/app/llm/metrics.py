@@ -1,6 +1,7 @@
 """Скользящее окно без содержимого сообщений и пользовательских идентификаторов."""
 
 import asyncio
+import logging
 import math
 from collections import defaultdict, deque
 from collections.abc import Iterator
@@ -45,6 +46,7 @@ class Sample(NamedTuple):
 
 
 _samples: dict[tuple[str, str], deque[Sample]] = defaultdict(lambda: deque(maxlen=200))
+logger = logging.getLogger("gupkamentor.llm.metrics")
 
 
 @contextmanager
@@ -73,16 +75,27 @@ def observe(
         task = asyncio.current_task()
         if not task or not task.cancelling():
             first = request.first_delta_at
-            _samples[provider, model].append(
-                Sample(
-                    round((clock() - start) * 1000),
-                    round((first - start) * 1000) if first else None,
-                    failed,
-                    repair,
-                    telemetry.queue_wait_ms - queue_before if telemetry else 0,
-                    fallback,
-                    datetime.now(UTC),
-                )
+            sample = Sample(
+                round((clock() - start) * 1000),
+                round((first - start) * 1000) if first is not None and first >= start else None,
+                failed,
+                repair,
+                telemetry.queue_wait_ms - queue_before if telemetry else 0,
+                fallback,
+                datetime.now(UTC),
+            )
+            _samples[provider, model].append(sample)
+            logger.info(
+                "Замер попытки LLM",
+                extra={
+                    "event": "llm_attempt",
+                    "provider": provider,
+                    "duration_ms": sample.duration,
+                    "queue_wait_ms": sample.queue_ms,
+                    "first_text_ms": sample.first,
+                    "fallback": fallback,
+                    "outcome": "failed" if failed else "succeeded",
+                },
             )
 
 

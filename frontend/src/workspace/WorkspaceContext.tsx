@@ -361,11 +361,13 @@ export function WorkspaceProvider({
 
   const [overview, setOverview] = useState<ProjectOverviewOut>(initialData.overview)
   const overviewReqRef = useRef(0)
+  const overviewLoadedAt = useRef(performance.now())
   const refreshOverview = useCallback(async () => {
     const reqId = ++overviewReqRef.current
     try {
       const fresh = await projectApi.getOverview(projectId, unmountAbortRef.current?.signal)
       if (mountedRef.current && overviewReqRef.current === reqId) {
+        overviewLoadedAt.current = performance.now()
         setOverview(fresh)
       }
     } catch {
@@ -685,13 +687,10 @@ export function WorkspaceProvider({
     })
   }
 
-  const didMountOverviewRef = useRef(false)
   useEffect(() => {
-    if (!didMountOverviewRef.current) {
-      didMountOverviewRef.current = true
-      return
+    if (layoutState.overviewVisible && performance.now() - overviewLoadedAt.current > 5000) {
+      void refreshOverview()
     }
-    if (layoutState.overviewVisible) void refreshOverview()
   }, [layoutState.overviewVisible, refreshOverview])
 
   const [teamModalOpen, setTeamModalOpenState] = useState(false)

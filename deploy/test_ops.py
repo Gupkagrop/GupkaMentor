@@ -74,6 +74,17 @@ class Operations(unittest.TestCase):
         self.assertTrue(rollback.exists())
         self.assertTrue(emergency.exists())
 
+    def test_only_active_releases_keep_named_snapshots(self):
+        names = ["0123456789ab-abcdef01", "0123456789ab-abcdef02", "0123456789ab-abcdef03"]
+        allowed = [self.root / (name + ".sqlite") for name in names]
+        for snapshot in allowed:
+            snapshot.touch()
+        daily = self.root / "daily-20261229T000000000000Z.sqlite"
+        daily.touch()
+        ops.prune_named_release_backups(self.root / names[1], self.root / names[2])
+        self.assertFalse(allowed[0].exists())
+        self.assertTrue(all(path.exists() for path in [daily, *allowed[1:]]))
+
     def test_history_samples_once_per_quarter_hour(self):
         for tick in range(680):
             ops.record_resources(tick * 900, 1024, 0.4, 4096)

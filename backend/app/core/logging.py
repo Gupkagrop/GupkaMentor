@@ -22,6 +22,8 @@ _ALLOWED_JSON_EXTRA_FIELDS: tuple[str, ...] = (
     "provider",
     "model_id",
     "queue_wait_ms",
+    "first_text_ms",
+    "fallback",
     "model_requests_cnt",
     "precached_prompt_tokens",
     "repair_triggered",
